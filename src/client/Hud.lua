@@ -40,6 +40,7 @@ function Hud.new(handlers)
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		-- Кнопки Roblox стоять ліворуч угорі, а наші вікна праворуч, тож верх екрана теж наш.
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+		ClipToDeviceSafeArea = false, -- чорні смуги сцени мають сягати країв екрана й за вирізом камери
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	self.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -432,6 +433,7 @@ function Hud:poseHint(share, size)
 	self:fitHint()
 	if self.moves then
 		self.moves.Size = UDim2.new(1, 0, 0, math.round(154 - 62 * self.hintShare))
+		self.moveScroll.CanvasPosition = Vector2.new(0, self.moveScroll.AbsoluteCanvasSize.Y) -- останні ходи лишаються на видноті
 	end
 end
 
