@@ -18,6 +18,8 @@ local OTHER = { w = "b", b = "w" }
 local COLOR = { w = Chess.WHITE, b = Chess.BLACK }
 local WINNERS = { w = "White wins", b = "Black wins" }
 
+local PIECE_NAMES = { [Chess.KNIGHT] = "Knight", [Chess.BISHOP] = "Bishop" } -- хто може зрадити
+
 local DRAW_REASONS = {
 	stalemate = "Stalemate: draw",
 	insufficient = "Draw: checkmate is impossible",
@@ -363,16 +365,17 @@ function Match:defect()
 	local side = self:turnSide()
 	local sq = self.traitors[side]
 	local kind = math.abs(self.state.board[sq])
-	local name = Config.LETTERS[kind] .. Chess.squareName(sq)
-	self.sans[#self.sans + 1] = "Betrayal:" .. name
+	local square = Chess.squareName(sq)
+	self.sans[#self.sans + 1] = "Betrayal:" .. Config.LETTERS[kind] .. square
 	self.lastFrom, self.lastTo = sq, sq
 	self.betrayed[side] = kind
 	Chess.defect(self.state, sq)
 	self:setTraitor(side, nil)
 
+	local text = "Betrayal! " .. PIECE_NAMES[kind] .. " on " .. square .. " now fights for " .. (if side == "w" then "White" else "Black")
 	for _, seat in pairs(self.seats) do
 		if seat.player then
-			self.notify(seat.player, "Betrayal! " .. name .. " now fights for " .. (if side == "w" then "White" else "Black"))
+			self.notify(seat.player, text)
 		end
 	end
 	self:endTurn(side)
