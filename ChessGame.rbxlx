@@ -2,7 +2,7 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX25"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
+<Item class="Lighting" referent="RBX26"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
 <Item class="ReplicatedStorage" referent="RBX8"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
@@ -2284,7 +2284,7 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX24"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX23"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX22"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX25"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX24"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX23"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2659,20 +2659,18 @@ end)
 -- Позицію бере з атрибута Position, який публікує сервер.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
+local Motions = require(script.Parent:WaitForChild("Motions"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local BoardView = {}
 BoardView.__index = BoardView
 
-local MOVE_TIME = 0.38
 local TRAY_SCALE = 0.62
 local FULL_SET = { 8, 2, 2, 2, 1 }
 
@@ -2741,45 +2739,30 @@ function BoardView:rebuild(board)
 	end
 end
 
--- spins: скільки обертів зробити в польоті.
-function BoardView:glide(record, sq, arc, onDone, spins)
-	local model = record.model
-	local start, goal = model:GetPivot(), self:pieceCFrame(sq, record.piece)
-	local elapsed = 0
-	if record.connection then
-		record.connection:Disconnect()
-	end
-	record.connection = RunService.RenderStepped:Connect(function(dt)
-		if not model.Parent then
-			record.connection:Disconnect()
-			return
-		end
-		elapsed += dt
-		local t = math.min(elapsed / MOVE_TIME, 1)
-		local eased = TweenService:GetValue(t, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-		local turn = CFrame.Angles(0, eased * (spins or 0) * math.pi * 2, 0)
-		model:PivotTo((start:Lerp(goal, eased) + Vector3.yAxis * math.sin(t * math.pi) * arc) * turn)
-		if t >= 1 then
-			record.connection:Disconnect()
-			if onDone then
-				onDone()
-			end
-		end
-	end)
-end
-
-local function fadeOut(record)
-	local info = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, MOVE_TIME * 0.5)
-	for _, part in ipairs(record.model:GetChildren()) do
+-- Збита фігура відлітає в напрямку удару й тане.
+function BoardView:knockAway(victim, square, direction)
+	Motions.settle(victim) -- недограна анімація могла б замінити модель
+	local parts = victim.model:GetChildren()
+	for _, part in ipairs(parts) do
 		part.CanQuery = false
-		TweenService:Create(part, info, { Transparency = 1 }):Play()
 	end
-	task.delay(MOVE_TIME * 0.5 + 0.3, record.model.Destroy, record.model)
+	local pose = Motions.knock(self:pieceCFrame(square, victim.piece), direction)
+	Motions.play(victim, Motions.KNOCK_END, function(t)
+		local transparency = Motions.knockFade(t)
+		for _, part in ipairs(parts) do
+			part.Transparency = transparency
+		end
+		return pose(t)
+	end, {
+		{ Motions.KNOCK_END, function() victim.model:Destroy() end },
+	})
 end
 
-function BoardView:animateMove(from, to, board)
+-- onLand: що ще зробити, коли фігура стане на клітинку.
+function BoardView:animateMove(from, to, board, onLand)
 	local mover = self.pieces[from]
 	local kind = math.abs(mover.piece)
+	local start, landing = self:squarePosition(from), self:squarePosition(to)
 
 	local victimSquare = to
 	if kind == Chess.PAWN and not self.pieces[to] and Chess.fileOf(from) ~= Chess.fileOf(to) then
@@ -2788,25 +2771,41 @@ function BoardView:animateMove(from, to, board)
 	local victim = self.pieces[victimSquare]
 	if victim then
 		self.pieces[victimSquare] = nil
-		fadeOut(victim)
+		self:knockAway(victim, victimSquare, (landing - start).Unit)
 	end
 
 	self.pieces[from] = nil
 	self.pieces[to] = mover
 	local promoted = board[to] ~= mover.piece
-	self:glide(mover, to, if kind == Chess.KNIGHT then 6 else 2, function()
-		if promoted and self.pieces[to] == mover then
-			mover.model:Destroy()
-			self:place(to, mover.piece)
-		end
-		if victim then
-			local colors = Config.COLORS
-			Effects.capture(self:squarePosition(victimSquare), if victim.piece > 0 then colors.whiteTrim else colors.blackTrim)
-		end
-		if self.audible then
-			Sounds.play(if victim then "capture" else "move")
-		end
-	end)
+	local goal = self:pieceCFrame(to, mover.piece)
+	local arc = if kind == Chess.KNIGHT then 6 elseif victim then 3.5 elseif kind == Chess.KING then 1 else 2
+
+	local cues = {
+		{ Motions.MOVE, function()
+			if victim then
+				local colors = Config.COLORS
+				Effects.capture(self:squarePosition(victimSquare), if victim.piece > 0 then colors.whiteTrim else colors.blackTrim)
+			end
+			if promoted then
+				Effects.beam(landing)
+			elseif not victim then
+				Effects.dust(landing)
+			end
+			if self.audible then
+				Sounds.play(if victim then "capture" else "move")
+			end
+			onLand()
+		end },
+	}
+	if promoted then
+		table.insert(cues, { Motions.PROMOTE, function()
+			self:swapModel(mover)
+			Effects.promotion(landing, mover.model)
+		end })
+		Motions.play(mover, Motions.PROMOTE_END, Motions.promote(start, goal, arc), cues)
+	else
+		Motions.play(mover, Motions.MOVE, Motions.leap(start, goal, arc), cues)
+	end
 	mover.piece = board[to]
 
 	if kind == Chess.KING and math.abs(to - from) == 2 then
@@ -2816,24 +2815,78 @@ function BoardView:animateMove(from, to, board)
 		if rook then
 			self.pieces[rookFrom] = nil
 			self.pieces[rookTo] = rook
-			self:glide(rook, rookTo, 5)
+			local leap = Motions.leap(
+				self:squarePosition(rookFrom),
+				self:pieceCFrame(rookTo, rook.piece),
+				8, -- тура перестрибує короля
+				Motions.ROOK_DELAY
+			)
+			local finish = Motions.ROOK_DELAY + Motions.MOVE
+			Motions.play(rook, finish, leap, {
+				{ finish, function() Effects.dust(self:squarePosition(rookTo)) end },
+			})
 		end
 	end
 
 	self:reconcile(board)
 end
 
--- Зрада: у спалаху фігура підстрибує, обертається й міняє колір.
+-- Ставить на місце старої моделі нову: інший колір або інша фігура.
+function BoardView:swapModel(record)
+	local old = record.model
+	record.model = PieceBuilder.create(record.piece)
+	record.model:ScaleTo(old:GetScale())
+	record.model:PivotTo(old:GetPivot())
+	record.model.Parent = self.pieceFolder
+	old:Destroy()
+end
+
 function BoardView:animateDefection(sq, board)
-	self.pieces[sq].model:Destroy()
-	self:place(sq, board[sq])
-	self:glide(self.pieces[sq], sq, 6, nil, 1)
-	Effects.betrayal(self:squarePosition(sq), self.pieces[sq].model)
+	local record = self.pieces[sq]
+	local position = self:squarePosition(sq)
+	Motions.settle(record)
+	record.piece = board[sq]
+	Effects.charge(position, record.model)
+	Motions.play(record, Motions.SLAM, Motions.betray(self:pieceCFrame(sq, record.piece)), {
+		{ Motions.SWAP, function()
+			self:swapModel(record)
+			Effects.flash(position + Vector3.yAxis * 4, record.model)
+		end },
+		{ Motions.SLAM, function()
+			Effects.slam(position)
+			if self.audible then
+				CameraRig.shake()
+			end
+		end },
+	})
 	if self.audible then
-		CameraRig.shake()
 		Sounds.play("betrayal")
 	end
 	self:reconcile(board)
+end
+
+-- Шах: король тремтить, а після спалахів клітинка лишається червоною.
+-- Мат: король падає до середини дошки, щоб не звалитися з краю.
+function BoardView:alarmKing(sq, mated)
+	local alarmed = self.position
+	local record = self.pieces[sq]
+	local position, rest = self:squarePosition(sq), self:pieceCFrame(sq, record.piece)
+	if mated then
+		self:mark(self.markFolders.position, sq, "check")
+		local direction = self.origin.RightVector * (if Chess.fileOf(sq) <= 4 then 1 else -1)
+		Motions.play(record, Motions.TOPPLE_END, Motions.topple(rest, direction), {
+			{ Motions.MATE_TOUCH, function() Effects.mate(position, direction) end },
+		})
+	else
+		Effects.check(position)
+		Motions.play(record, Motions.SHIVER, Motions.shiver(rest), {
+			{ Motions.SHIVER, function()
+				if self.position == alarmed then
+					self:mark(self.markFolders.position, sq, "check")
+				end
+			end },
+		})
+	end
 end
 
 -- Якщо картинка все ж розійшлася з позицією сервера, розставляємо заново.
@@ -2966,7 +3019,12 @@ function BoardView:apply(position)
 		if from == to then
 			self:animateDefection(to, board)
 		else
-			self:animateMove(from, to, board)
+			self:animateMove(from, to, board, function()
+				-- Якщо позиція вже інша, то шах минув.
+				if self.inCheck and self.position == position then
+					self:alarmKing(Chess.kingSquare(state, state.turn), #Chess.legalMoves(state) == 0)
+				end
+			end)
 		end
 	else
 		self:rebuild(board)
@@ -2983,12 +3041,8 @@ function BoardView:apply(position)
 		end
 	end
 	self.inCheck = Chess.inCheck(state)
-	if self.inCheck then
-		local king = Chess.kingSquare(state, state.turn)
-		self:mark(folder, king, "check")
-		if animated and #Chess.legalMoves(state) == 0 then
-			task.delay(MOVE_TIME, Effects.mate, self:squarePosition(king))
-		end
+	if self.inCheck and not (animated and from ~= to) then -- після ходу підсвітку вмикає alarmKing
+		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
 	end
 	self:showSelection(nil)
 	return true
@@ -3032,7 +3086,7 @@ local BOARD_HALF = 18.5 -- половина дошки разом з рамко�
 
 local origin, side
 local mode = 1
-local SHAKE_TIME = 0.45
+local SHAKE_TIME = 0.35
 local SHAKE_ANGLE = math.rad(0.7)
 local steady -- де була б камера без тремтіння
 local shakeLeft = 0
@@ -3102,26 +3156,37 @@ end
 
 return CameraRig
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Ефекти на дошці: зрада, взяття й мат. Живуть лише на екрані гравця.
+<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
+-- Кольори, розміри й тривалості взято з макета «Анімації Traitor Chess» у Claude Design.
 
 local TweenService = game:GetService("TweenService")
 
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+
 local Effects = {}
 
-local BETRAYAL = Color3.fromRGB(125, 45, 235)
-local MATE = Color3.fromRGB(255, 190, 80)
-local LYING = CFrame.Angles(0, 0, math.pi / 2) -- циліндр у Roblox лежить уздовж X, кладемо його плазом
+local VIOLET = Color3.fromRGB(125, 45, 235)
+local LILAC = Color3.fromRGB(181, 123, 255)
+local GOLD = Color3.fromRGB(255, 190, 80)
+local PALE_GOLD = Color3.fromRGB(255, 224, 160)
+local RED = Color3.fromRGB(230, 50, 40)
+local SAND = Color3.fromRGB(240, 217, 181)
+
+local RING_PARTS = 20
+local START_RADIUS = 0.6
+local LYING = CFrame.Angles(0, 0, math.pi / 2) -- циліндр у Roblox лежить уздовж X, ставимо його сторч
 
 local folder = Instance.new("Folder")
 folder.Name = "ChessEffects"
 folder.Parent = workspace
 
-local function newPart(shape, size, cframe, color)
+local function newPart(shape, size, cframe, color, transparency)
 	local part = Instance.new("Part")
 	part.Shape = shape
 	part.Size = size
 	part.CFrame = cframe
 	part.Color = color
+	part.Transparency = transparency
 	part.Material = Enum.Material.Neon
 	part.Anchored = true
 	part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
@@ -3130,14 +3195,21 @@ local function newPart(shape, size, cframe, color)
 	return part
 end
 
-local function tween(instance, seconds, goal)
-	TweenService:Create(instance, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+local function tween(instance, seconds, goal, style, delay)
+	local info = TweenInfo.new(
+		seconds,
+		style or Enum.EasingStyle.Quad,
+		Enum.EasingDirection.Out,
+		0,
+		false,
+		delay or 0
+	)
+	TweenService:Create(instance, info, goal):Play()
 end
 
 -- Іскри, що розлітаються з однієї точки вгору й падають.
 local function sparks(position, color, count, speed, size)
-	local source = newPart(Enum.PartType.Block, Vector3.one * 0.2, CFrame.new(position), color)
-	source.Transparency = 1
+	local source = newPart(Enum.PartType.Block, Vector3.one * 0.2, CFrame.new(position), color, 1)
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Enabled = false
 	emitter.Color = ColorSequence.new(color)
@@ -3154,51 +3226,134 @@ local function sparks(position, color, count, speed, size)
 	task.delay(1.5, source.Destroy, source)
 end
 
--- Кільце світла, що розбігається по дошці.
+-- Порожнисте кільце, що розбігається по дошці (або збігається, якщо radius менший за start).
+local function ring(position, color, start, radius, seconds)
+	local center = CFrame.new(position + Vector3.yAxis * 0.16)
+	local function shape(r, width)
+		return Vector3.new(r * math.pi * 2 / RING_PARTS * 1.1, 0.06, width)
+	end
+	for i = 1, RING_PARTS do
+		local turn = center * CFrame.Angles(0, i / RING_PARTS * math.pi * 2, 0)
+		local segment = newPart(Enum.PartType.Block, shape(start, 0.6), turn * CFrame.new(0, 0, -start), color, 0.15)
+		tween(segment, seconds, { Size = shape(radius, 0.25), CFrame = turn * CFrame.new(0, 0, -radius) })
+		tween(segment, seconds, { Transparency = 1 }, Enum.EasingStyle.Linear)
+		task.delay(seconds, segment.Destroy, segment)
+	end
+end
+
 local function wave(position, color, radius, seconds)
-	local ring = newPart(Enum.PartType.Cylinder, Vector3.new(0.05, 1, 1), CFrame.new(position + Vector3.yAxis * 0.12) * LYING, color)
-	ring.Transparency = 0.35
-	tween(ring, seconds, { Size = Vector3.new(0.05, radius * 2, radius * 2), Transparency = 1 })
-	task.delay(seconds, ring.Destroy, ring)
+	ring(position, color, START_RADIUS, radius, seconds)
 end
 
--- Головний момент гри: спалах ховає зміну кольору, фігура ще мить світиться.
-function Effects.betrayal(position, model)
-	local center = position + Vector3.yAxis * 2.5
-	local flash = newPart(Enum.PartType.Ball, Vector3.one * 2, CFrame.new(center), BETRAYAL)
-	flash.Transparency = 0.1
-	tween(flash, 0.45, { Size = Vector3.one * 9, Transparency = 1 })
-
-	local light = Instance.new("PointLight")
-	light.Color = BETRAYAL
-	light.Range = 22
-	light.Brightness = 6
-	light.Parent = flash
-	tween(light, 0.9, { Brightness = 0 })
-	task.delay(1, flash.Destroy, flash)
-
-	-- Підсвітка лежить окремо від фігури: BoardView чекає в моделі лише деталі.
-	local glow = Instance.new("Highlight")
-	glow.Adornee = model
-	glow.FillColor = BETRAYAL
-	glow.OutlineColor = BETRAYAL
-	glow.FillTransparency = 0
-	glow.DepthMode = Enum.HighlightDepthMode.Occluded
-	glow.Parent = folder
-	tween(glow, 1.4, { FillTransparency = 1, OutlineTransparency = 1 })
-	task.delay(1.4, glow.Destroy, glow)
-
-	wave(position, BETRAYAL, 9, 0.7)
-	sparks(center, BETRAYAL, 45, 24, 1.6)
+-- Клітинка спалахує й згасає.
+local function tile(position, color, transparency, hold, fade)
+	local size = Vector3.new(Config.SQUARE, 0.06, Config.SQUARE)
+	local part = newPart(Enum.PartType.Block, size, CFrame.new(position + Vector3.yAxis * 0.1), color, transparency)
+	part.Material = Enum.Material.SmoothPlastic
+	tween(part, fade, { Transparency = 1 }, Enum.EasingStyle.Linear, hold)
+	task.delay(hold + fade, part.Destroy, part)
 end
 
+-- Світіння самої фігури. Лежить окремо від неї: BoardView чекає в моделі лише деталі.
+local function glow(model, color, from, to, seconds, hold)
+	local highlight = Instance.new("Highlight")
+	highlight.Adornee = model
+	highlight.FillColor, highlight.OutlineColor = color, color
+	highlight.FillTransparency, highlight.OutlineTransparency = from, from
+	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+	highlight.Parent = folder
+	tween(highlight, seconds, { FillTransparency = to, OutlineTransparency = to }, Enum.EasingStyle.Linear, hold)
+	task.delay(seconds + (hold or 0), highlight.Destroy, highlight)
+end
+
+---------------------------------------------------------------------------
+-- Звичайні ходи
+---------------------------------------------------------------------------
+
+-- Трохи пилу, коли фігура стала на клітинку.
+function Effects.dust(position)
+	sparks(position + Vector3.yAxis * 0.2, SAND, 7, 7, 0.7)
+end
+
+-- color: акцентний колір збитої фігури.
 function Effects.capture(position, color)
+	wave(position, color, 4, 0.4)
 	sparks(position + Vector3.yAxis, color, 18, 14, 1.1)
 end
 
-function Effects.mate(position)
-	wave(position, MATE, 7, 0.9)
-	sparks(position + Vector3.yAxis * 4, MATE, 30, 18, 1.2)
+-- Стовп світла там, де пішак перетворюється.
+function Effects.beam(position)
+	local size = Vector3.new(10, 3.8, 3.8)
+	local beam = newPart(Enum.PartType.Cylinder, size, CFrame.new(position + Vector3.yAxis * 5) * LYING, GOLD, 0.4)
+	tween(beam, 0.57, { Size = Vector3.new(10, 1.9, 1.9), Transparency = 1 }, Enum.EasingStyle.Linear)
+	task.delay(0.57, beam.Destroy, beam)
+	wave(position, GOLD, 5.5, 0.6)
+end
+
+function Effects.promotion(position, model)
+	glow(model, PALE_GOLD, 0.2, 1, 0.38)
+	sparks(position + Vector3.yAxis * 2, GOLD, 22, 17, 1.1)
+end
+
+---------------------------------------------------------------------------
+-- Шах і мат
+---------------------------------------------------------------------------
+
+-- Два червоні спалахи; рівну підсвітку короля малює BoardView.
+function Effects.check(position)
+	local function pulse()
+		tile(position, RED, 0.05, 0, 0.3)
+		wave(position, RED, 3.6, 0.3)
+	end
+	pulse()
+	task.delay(0.3, pulse)
+end
+
+-- Король торкнувся дошки: дві золоті хвилі. direction — куди він упав.
+function Effects.mate(position, direction)
+	wave(position, GOLD, 9, 0.9)
+	sparks(position + direction * 2.5 + Vector3.yAxis, GOLD, 30, 20, 1.3)
+	task.delay(0.25, function()
+		wave(position, PALE_GOLD, 9, 0.9)
+		sparks(position + direction + Vector3.yAxis, PALE_GOLD, 14, 16, 1)
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Зрада: замах, спалах, удар
+---------------------------------------------------------------------------
+
+function Effects.charge(position, model)
+	tile(position, VIOLET, 0.25, 0.7, 0.6)
+	ring(position, LILAC, 5.5, 0.8, 0.2)
+	glow(model, VIOLET, 1, 0.2, 0.2)
+end
+
+-- Спалах ховає мить, коли фігура міняє колір.
+function Effects.flash(position, model)
+	local function ball(size, goal, color, transparency)
+		local part = newPart(Enum.PartType.Ball, Vector3.one * size, CFrame.new(position), color, transparency)
+		tween(part, 0.35, { Size = Vector3.one * goal, Transparency = 1 })
+		task.delay(1, part.Destroy, part)
+		return part
+	end
+	ball(1.2, 6, LILAC, 0.1)
+	local light = Instance.new("PointLight")
+	light.Color = VIOLET
+	light.Range = 22
+	light.Brightness = 6
+	light.Parent = ball(2, 10, VIOLET, 0.45)
+	tween(light, 0.9, { Brightness = 0 })
+
+	glow(model, VIOLET, 0, 1, 1.1, 0.3)
+	sparks(position, LILAC, 16, 14, 1)
+end
+
+function Effects.slam(position)
+	wave(position, LILAC, 10, 0.6)
+	task.delay(0.08, wave, position, VIOLET, 6.5, 0.6)
+	sparks(position + Vector3.yAxis, VIOLET, 28, 24, 1.6)
+	sparks(position + Vector3.yAxis, LILAC, 17, 20, 1.1)
 end
 
 return Effects
@@ -3696,7 +3851,201 @@ end
 
 return Hud
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
+--
+-- Поза — функція від секунд, що повертає CFrame фігури і, якщо треба, її масштаб.
+
+local RunService = game:GetService("RunService")
+
+local Motions = {
+	MOVE = 0.38, -- політ фігури до клітинки
+	HIT = 0.28, -- коли фігура б'є жертву
+	KNOCK_END = 0.68, -- коли збита фігура зникла
+	ROOK_DELAY = 0.12, -- на скільки тура відстає від короля під час рокіровки
+	PROMOTE = 0.42, -- коли замість пішака з'являється нова фігура
+	PROMOTE_END = 0.8,
+	SHIVER = 0.5, -- скільки король тремтить від шаху
+	MATE_TOUCH = 0.4, -- коли переможений король торкається дошки
+	TOPPLE_END = 0.8,
+	SWAP = 0.2, -- коли зрадник міняє колір
+	SLAM = 0.7, -- коли зрадник падає на дошку
+}
+
+local LEAN = 9 -- нахил уперед під час ходу, градуси
+local LYING_LIFT = 1.1 -- на скільки підняти лежачу фігуру, щоб вона не провалилася в дошку
+
+---------------------------------------------------------------------------
+-- Плавність: частка шляху 0..1
+---------------------------------------------------------------------------
+
+-- Яка частина відрізка часу від a до b уже минула.
+local function part(t, a, b)
+	return math.clamp((t - a) / (b - a), 0, 1)
+end
+
+local function sine(p)
+	return (1 - math.cos(p * math.pi)) / 2
+end
+
+local function out(p)
+	return 1 - (1 - p) ^ 2
+end
+
+-- Трохи перелітає за 1 й повертається.
+local function overshoot(p)
+	return 1 + 2.7 * (p - 1) ^ 3 + 1.7 * (p - 1) ^ 2
+end
+
+local function bounce(p)
+	if p < 1 / 2.75 then
+		return 7.5625 * p ^ 2
+	elseif p < 2 / 2.75 then
+		return 7.5625 * (p - 1.5 / 2.75) ^ 2 + 0.75
+	elseif p < 2.5 / 2.75 then
+		return 7.5625 * (p - 2.25 / 2.75) ^ 2 + 0.9375
+	end
+	return 7.5625 * (p - 2.625 / 2.75) ^ 2 + 0.984375
+end
+
+---------------------------------------------------------------------------
+-- Програвання
+---------------------------------------------------------------------------
+
+-- Одразу завершує попередній рух фігури разом з усіма його подіями.
+function Motions.settle(record)
+	if record.settle then
+		record.settle()
+	end
+end
+
+-- cues: події { секунда, функція } за зростанням часу. Подія може замінити record.model.
+function Motions.play(record, seconds, pose, cues)
+	Motions.settle(record)
+	local elapsed, nextCue = 0, 1
+	local connection
+
+	local function advance(t)
+		local cframe, scale = pose(t)
+		if scale then
+			record.model:ScaleTo(scale)
+		end
+		record.model:PivotTo(cframe)
+		while cues and cues[nextCue] and cues[nextCue][1] <= t do
+			nextCue += 1
+			cues[nextCue - 1][2]()
+		end
+	end
+
+	local function stop()
+		connection:Disconnect()
+		record.settle = nil
+	end
+
+	record.settle = function()
+		stop()
+		if record.model.Parent then
+			advance(seconds)
+		end
+	end
+	connection = RunService.RenderStepped:Connect(function(dt)
+		if not record.model.Parent then -- дошку розставили заново
+			stop()
+			return
+		end
+		elapsed = math.min(elapsed + dt, seconds)
+		if elapsed >= seconds then
+			stop()
+		end
+		advance(elapsed)
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Пози
+---------------------------------------------------------------------------
+
+-- Нахил фігури в горизонтальному напрямку.
+local function tilt(direction, degrees)
+	return CFrame.fromAxisAngle(Vector3.yAxis:Cross(direction), math.rad(degrees))
+end
+
+-- Дуга до клітинки з нахилом уперед.
+function Motions.leap(start, goal, arc, delay)
+	local from = delay or 0
+	local direction = (goal.Position - start).Unit
+	return function(t)
+		local p = part(t, from, from + Motions.MOVE)
+		local lift = math.sin(p * math.pi)
+		local position = start:Lerp(goal.Position, sine(p)) + Vector3.yAxis * (lift * arc)
+		return CFrame.new(position) * tilt(direction, lift * LEAN) * goal.Rotation
+	end
+end
+
+-- Пішак доходить до краю, а нова фігура виростає на його місці.
+function Motions.promote(start, goal, arc)
+	local leap = Motions.leap(start, goal, arc)
+	return function(t)
+		if t < Motions.PROMOTE then
+			return leap(t)
+		end
+		return goal, 0.3 + 0.7 * overshoot(part(t, Motions.PROMOTE, Motions.PROMOTE_END))
+	end
+end
+
+-- Збита фігура стоїть до удару, а тоді відлітає й падає набік.
+function Motions.knock(rest, direction)
+	return function(t)
+		local p = part(t, Motions.HIT, Motions.KNOCK_END)
+		local angle = 95 * out(p)
+		local lift = math.sin(p * math.pi) * 2 + math.sin(math.rad(angle)) * LYING_LIFT
+		local position = rest.Position + direction * (5 * out(p)) + Vector3.yAxis * lift
+		return CFrame.new(position) * tilt(direction, angle) * rest.Rotation
+	end
+end
+
+-- Прозорість збитої фігури в цю мить.
+function Motions.knockFade(t)
+	return part(t, Motions.HIT, Motions.KNOCK_END) ^ 2
+end
+
+function Motions.shiver(rest)
+	return function(t)
+		return rest * CFrame.Angles(0, 0, math.rad(math.sin(t * 50) * 6 * (1 - part(t, 0, Motions.SHIVER))))
+	end
+end
+
+-- Король відхиляється назад, падає в заданий бік і раз відскакує.
+function Motions.topple(rest, direction)
+	return function(t)
+		local angle = if t < 0.15
+			then -8 * out(part(t, 0, 0.15))
+			else -8 + 98 * bounce(part(t, 0.15, Motions.TOPPLE_END))
+		local lift = math.max(0, math.sin(math.rad(angle))) * LYING_LIFT
+		return CFrame.new(rest.Position + Vector3.yAxis * lift) * tilt(direction, angle) * rest.Rotation
+	end
+end
+
+-- Зрадник тремтить і підіймається, у спалаху міняє колір, робить два оберти й падає на дошку.
+function Motions.betray(rest)
+	return function(t)
+		local height
+		if t < 0.45 then
+			height = 1.5 * out(part(t, 0, Motions.SWAP)) + 3.5 * sine(part(t, Motions.SWAP, 0.45))
+		else
+			height = 5 * (1 - part(t, 0.45, Motions.SLAM) ^ 2)
+		end
+		local raised = CFrame.new(Vector3.yAxis * height) * rest
+		if t < Motions.SWAP then
+			-- Ще стара фігура: вона дивиться в протилежний бік.
+			return raised * CFrame.Angles(0, math.pi, math.rad(math.sin(t * 90) * 5))
+		end
+		return raised * CFrame.Angles(0, sine(part(t, Motions.SWAP, Motions.SLAM)) * math.pi * 4, 0)
+	end
+end
+
+return Motions
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")

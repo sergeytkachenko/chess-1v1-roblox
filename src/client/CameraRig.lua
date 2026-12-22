@@ -12,7 +12,7 @@ local BOARD_HALF = 18.5 -- половина дошки разом з рамко�
 
 local origin, side
 local mode = 1
-local SHAKE_TIME = 0.45
+local SHAKE_TIME = 0.35
 local SHAKE_ANGLE = math.rad(0.7)
 local steady -- де була б камера без тремтіння
 local shakeLeft = 0

@@ -2,20 +2,18 @@
 -- Позицію бере з атрибута Position, який публікує сервер.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
+local Motions = require(script.Parent:WaitForChild("Motions"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local BoardView = {}
 BoardView.__index = BoardView
 
-local MOVE_TIME = 0.38
 local TRAY_SCALE = 0.62
 local FULL_SET = { 8, 2, 2, 2, 1 }
 
@@ -84,45 +82,30 @@ function BoardView:rebuild(board)
 	end
 end
 
--- spins: скільки обертів зробити в польоті.
-function BoardView:glide(record, sq, arc, onDone, spins)
-	local model = record.model
-	local start, goal = model:GetPivot(), self:pieceCFrame(sq, record.piece)
-	local elapsed = 0
-	if record.connection then
-		record.connection:Disconnect()
-	end
-	record.connection = RunService.RenderStepped:Connect(function(dt)
-		if not model.Parent then
-			record.connection:Disconnect()
-			return
-		end
-		elapsed += dt
-		local t = math.min(elapsed / MOVE_TIME, 1)
-		local eased = TweenService:GetValue(t, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-		local turn = CFrame.Angles(0, eased * (spins or 0) * math.pi * 2, 0)
-		model:PivotTo((start:Lerp(goal, eased) + Vector3.yAxis * math.sin(t * math.pi) * arc) * turn)
-		if t >= 1 then
-			record.connection:Disconnect()
-			if onDone then
-				onDone()
-			end
-		end
-	end)
-end
-
-local function fadeOut(record)
-	local info = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, MOVE_TIME * 0.5)
-	for _, part in ipairs(record.model:GetChildren()) do
+-- Збита фігура відлітає в напрямку удару й тане.
+function BoardView:knockAway(victim, square, direction)
+	Motions.settle(victim) -- недограна анімація могла б замінити модель
+	local parts = victim.model:GetChildren()
+	for _, part in ipairs(parts) do
 		part.CanQuery = false
-		TweenService:Create(part, info, { Transparency = 1 }):Play()
 	end
-	task.delay(MOVE_TIME * 0.5 + 0.3, record.model.Destroy, record.model)
+	local pose = Motions.knock(self:pieceCFrame(square, victim.piece), direction)
+	Motions.play(victim, Motions.KNOCK_END, function(t)
+		local transparency = Motions.knockFade(t)
+		for _, part in ipairs(parts) do
+			part.Transparency = transparency
+		end
+		return pose(t)
+	end, {
+		{ Motions.KNOCK_END, function() victim.model:Destroy() end },
+	})
 end
 
-function BoardView:animateMove(from, to, board)
+-- onLand: що ще зробити, коли фігура стане на клітинку.
+function BoardView:animateMove(from, to, board, onLand)
 	local mover = self.pieces[from]
 	local kind = math.abs(mover.piece)
+	local start, landing = self:squarePosition(from), self:squarePosition(to)
 
 	local victimSquare = to
 	if kind == Chess.PAWN and not self.pieces[to] and Chess.fileOf(from) ~= Chess.fileOf(to) then
@@ -131,25 +114,41 @@ function BoardView:animateMove(from, to, board)
 	local victim = self.pieces[victimSquare]
 	if victim then
 		self.pieces[victimSquare] = nil
-		fadeOut(victim)
+		self:knockAway(victim, victimSquare, (landing - start).Unit)
 	end
 
 	self.pieces[from] = nil
 	self.pieces[to] = mover
 	local promoted = board[to] ~= mover.piece
-	self:glide(mover, to, if kind == Chess.KNIGHT then 6 else 2, function()
-		if promoted and self.pieces[to] == mover then
-			mover.model:Destroy()
-			self:place(to, mover.piece)
-		end
-		if victim then
-			local colors = Config.COLORS
-			Effects.capture(self:squarePosition(victimSquare), if victim.piece > 0 then colors.whiteTrim else colors.blackTrim)
-		end
-		if self.audible then
-			Sounds.play(if victim then "capture" else "move")
-		end
-	end)
+	local goal = self:pieceCFrame(to, mover.piece)
+	local arc = if kind == Chess.KNIGHT then 6 elseif victim then 3.5 elseif kind == Chess.KING then 1 else 2
+
+	local cues = {
+		{ Motions.MOVE, function()
+			if victim then
+				local colors = Config.COLORS
+				Effects.capture(self:squarePosition(victimSquare), if victim.piece > 0 then colors.whiteTrim else colors.blackTrim)
+			end
+			if promoted then
+				Effects.beam(landing)
+			elseif not victim then
+				Effects.dust(landing)
+			end
+			if self.audible then
+				Sounds.play(if victim then "capture" else "move")
+			end
+			onLand()
+		end },
+	}
+	if promoted then
+		table.insert(cues, { Motions.PROMOTE, function()
+			self:swapModel(mover)
+			Effects.promotion(landing, mover.model)
+		end })
+		Motions.play(mover, Motions.PROMOTE_END, Motions.promote(start, goal, arc), cues)
+	else
+		Motions.play(mover, Motions.MOVE, Motions.leap(start, goal, arc), cues)
+	end
 	mover.piece = board[to]
 
 	if kind == Chess.KING and math.abs(to - from) == 2 then
@@ -159,24 +158,78 @@ function BoardView:animateMove(from, to, board)
 		if rook then
 			self.pieces[rookFrom] = nil
 			self.pieces[rookTo] = rook
-			self:glide(rook, rookTo, 5)
+			local leap = Motions.leap(
+				self:squarePosition(rookFrom),
+				self:pieceCFrame(rookTo, rook.piece),
+				8, -- тура перестрибує короля
+				Motions.ROOK_DELAY
+			)
+			local finish = Motions.ROOK_DELAY + Motions.MOVE
+			Motions.play(rook, finish, leap, {
+				{ finish, function() Effects.dust(self:squarePosition(rookTo)) end },
+			})
 		end
 	end
 
 	self:reconcile(board)
 end
 
--- Зрада: у спалаху фігура підстрибує, обертається й міняє колір.
+-- Ставить на місце старої моделі нову: інший колір або інша фігура.
+function BoardView:swapModel(record)
+	local old = record.model
+	record.model = PieceBuilder.create(record.piece)
+	record.model:ScaleTo(old:GetScale())
+	record.model:PivotTo(old:GetPivot())
+	record.model.Parent = self.pieceFolder
+	old:Destroy()
+end
+
 function BoardView:animateDefection(sq, board)
-	self.pieces[sq].model:Destroy()
-	self:place(sq, board[sq])
-	self:glide(self.pieces[sq], sq, 6, nil, 1)
-	Effects.betrayal(self:squarePosition(sq), self.pieces[sq].model)
+	local record = self.pieces[sq]
+	local position = self:squarePosition(sq)
+	Motions.settle(record)
+	record.piece = board[sq]
+	Effects.charge(position, record.model)
+	Motions.play(record, Motions.SLAM, Motions.betray(self:pieceCFrame(sq, record.piece)), {
+		{ Motions.SWAP, function()
+			self:swapModel(record)
+			Effects.flash(position + Vector3.yAxis * 4, record.model)
+		end },
+		{ Motions.SLAM, function()
+			Effects.slam(position)
+			if self.audible then
+				CameraRig.shake()
+			end
+		end },
+	})
 	if self.audible then
-		CameraRig.shake()
 		Sounds.play("betrayal")
 	end
 	self:reconcile(board)
+end
+
+-- Шах: король тремтить, а після спалахів клітинка лишається червоною.
+-- Мат: король падає до середини дошки, щоб не звалитися з краю.
+function BoardView:alarmKing(sq, mated)
+	local alarmed = self.position
+	local record = self.pieces[sq]
+	local position, rest = self:squarePosition(sq), self:pieceCFrame(sq, record.piece)
+	if mated then
+		self:mark(self.markFolders.position, sq, "check")
+		local direction = self.origin.RightVector * (if Chess.fileOf(sq) <= 4 then 1 else -1)
+		Motions.play(record, Motions.TOPPLE_END, Motions.topple(rest, direction), {
+			{ Motions.MATE_TOUCH, function() Effects.mate(position, direction) end },
+		})
+	else
+		Effects.check(position)
+		Motions.play(record, Motions.SHIVER, Motions.shiver(rest), {
+			{ Motions.SHIVER, function()
+				if self.position == alarmed then
+					self:mark(self.markFolders.position, sq, "check")
+				end
+			end },
+		})
+	end
 end
 
 -- Якщо картинка все ж розійшлася з позицією сервера, розставляємо заново.
@@ -309,7 +362,12 @@ function BoardView:apply(position)
 		if from == to then
 			self:animateDefection(to, board)
 		else
-			self:animateMove(from, to, board)
+			self:animateMove(from, to, board, function()
+				-- Якщо позиція вже інша, то шах минув.
+				if self.inCheck and self.position == position then
+					self:alarmKing(Chess.kingSquare(state, state.turn), #Chess.legalMoves(state) == 0)
+				end
+			end)
 		end
 	else
 		self:rebuild(board)
@@ -326,12 +384,8 @@ function BoardView:apply(position)
 		end
 	end
 	self.inCheck = Chess.inCheck(state)
-	if self.inCheck then
-		local king = Chess.kingSquare(state, state.turn)
-		self:mark(folder, king, "check")
-		if animated and #Chess.legalMoves(state) == 0 then
-			task.delay(MOVE_TIME, Effects.mate, self:squarePosition(king))
-		end
+	if self.inCheck and not (animated and from ~= to) then -- після ходу підсвітку вмикає alarmKing
+		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
 	end
 	self:showSelection(nil)
 	return true

@@ -352,11 +352,8 @@ end
 
 -- Які ефекти показано відтоді, як питали востаннє.
 local shown = {}
-for _, name in ipairs({ "betrayal", "capture", "mate" }) do
+for _, name in ipairs({ "dust", "capture", "beam", "promotion", "check", "mate", "charge", "flash", "slam" }) do
 	Effects[name] = function() shown[#shown + 1] = name end
-end
-task.delay = function(_, callback, ...)
-	if callback == Effects.mate then callback(...) end
 end
 local function effects()
 	local text = table.concat(shown, " ")
@@ -374,7 +371,7 @@ do
 	view:apply(table.concat({ 1, 9, sq("c6"), sq("c6"), Chess.toFen(state) }, ";"))
 	STEP()
 	check("betrayal is shown", matches(view, state.board), true)
-	check("betrayal effect", effects(), "betrayal")
+	check("betrayal effect", effects(), "charge flash slam")
 	check("other boards do not shake my camera", SHAKES.count, 0)
 	check("betrayal does not rebuild", rebuilds(), 1)
 	check("nobody is in the tray", view.traySignature, "|")
@@ -390,17 +387,67 @@ do
 	local view = newView()
 	local state, ply, last = Chess.new(), 0, nil
 	view:apply(table.concat({ 1, 0, 0, 0, Chess.toFen(state) }, ";"))
-	for _, pair in ipairs({ { "f2", "f3" }, { "e7", "e5" }, { "g2", "g4" }, { "d8", "h4" } }) do
-		check("no effect before mate", effects(), "")
+	for index, pair in ipairs({ { "f2", "f3" }, { "e7", "e5" }, { "g2", "g4" }, { "d8", "h4" } }) do
+		check("only dust before mate", effects(), if index == 1 then "" else "dust")
 		Chess.make(state, Chess.encode(sq(pair[1]), sq(pair[2])))
 		ply += 1
 		last = table.concat({ 1, ply, sq(pair[1]), sq(pair[2]), Chess.toFen(state) }, ";")
 		view:apply(last)
 		STEP()
 	end
-	check("mate effect", effects(), "mate")
+	check("queen lands first", effects(), "dust")
+	STEP()
+	check("then the king falls", effects(), "mate")
+	check("mated king stays on its square", matches(view, state.board), true)
 	newView():apply(last)
 	check("late visitor sees no effect", effects(), "")
+end
+
+-- Програє один хід на новій дошці й каже, які ефекти показано.
+local function effectsOf(fen, from, to, promotion)
+	local view = newView()
+	local state = Chess.fromFen(fen)
+	local checkMarks = 0
+	local mark = view.mark
+	view.mark = function(self, folder, square, style)
+		if style == "check" then
+			checkMarks += 1
+		end
+		mark(self, folder, square, style)
+	end
+	view:apply(table.concat({ 1, 0, 0, 0, Chess.toFen(state) }, ";"))
+	Chess.make(state, Chess.encode(sq(from), sq(to), promotion))
+	view:apply(table.concat({ 1, 1, sq(from), sq(to), Chess.toFen(state) }, ";"))
+	check("king is not marked before the piece lands " .. from .. to, checkMarks, 0)
+	STEP()
+	STEP()
+	check("king is marked once if in check " .. from .. to, checkMarks, if Chess.inCheck(state) then 1 else 0)
+	check("effects keep the position " .. from .. to, matches(view, state.board), true)
+	return effects()
+end
+check("check effect", effectsOf("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "a1", "a8"), "dust check")
+check("castling effect", effectsOf("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "e1", "g1"), "dust dust")
+check("promotion effect", effectsOf("8/P6k/8/8/8/8/8/K7 w - - 0 1", "a7", "a8", Chess.QUEEN), "beam promotion")
+check(
+	"capturing promotion with check",
+	effectsOf("1r5k/P7/8/8/8/8/8/K7 w - - 0 1", "a7", "b8", Chess.QUEEN),
+	"capture beam check promotion"
+)
+
+-- Наступний хід приходить раніше, ніж догралася анімація: попередня завершується одразу й нічого не губить.
+do
+	local view = newView()
+	local state = Chess.fromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")
+	view:apply(table.concat({ 1, 0, 0, 0, Chess.toFen(state) }, ";"))
+	for ply, move in ipairs({ { "a7", "a8", Chess.QUEEN }, { "e8", "e7" }, { "a8", "a7" } }) do
+		Chess.make(state, Chess.encode(sq(move[1]), sq(move[2]), move[3]))
+		view:apply(table.concat({ 1, ply, sq(move[1]), sq(move[2]), Chess.toFen(state) }, ";"))
+	end
+	check("rushed promotion still swaps the piece, stale check is skipped", effects(), "beam promotion")
+	STEP()
+	STEP()
+	check("rushed moves end in the right position", matches(view, state.board), true)
+	effects()
 end
 
 local seen = { castle = 0, passant = 0, promotion = 0 }
