@@ -13,7 +13,7 @@ function Stats.setup(player)
 	local folder = Instance.new("Folder")
 	folder.Name = "leaderstats"
 	local wins = Instance.new("IntValue")
-	wins.Name = "Перемоги"
+	wins.Name = "Wins"
 	wins.Parent = folder
 	folder.Parent = player
 
@@ -31,7 +31,7 @@ end
 
 function Stats.addWin(player)
 	local folder = player:FindFirstChild("leaderstats")
-	local wins = folder and folder:FindFirstChild("Перемоги")
+	local wins = folder and folder:FindFirstChild("Wins")
 	if wins then
 		wins.Value += 1
 	end
@@ -41,7 +41,7 @@ function Stats.addWin(player)
 				store:IncrementAsync(tostring(player.UserId), 1)
 			end)
 			if not ok then
-				warn("Не вдалося зберегти перемогу: " .. tostring(message))
+				warn("Could not save the win: " .. tostring(message))
 			end
 		end)
 	end

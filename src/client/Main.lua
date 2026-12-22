@@ -19,7 +19,7 @@ local action = remotes:WaitForChild("Action")
 
 player.PlayerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
-local CAMERA_NAMES = { angle = "Камера під кутом", top = "Камера згори", free = "Вільна камера" }
+local CAMERA_NAMES = { angle = "Angled camera", top = "Top camera", free = "Free camera" }
 
 local views = {} -- усі дошки
 local mine, side -- дошка, за якою сидить гравець, і його колір
@@ -31,10 +31,10 @@ local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій па
 
 local PREFIX = { w = "White", b = "Black" }
 local HINTS = {
-	waiting = "Режим «Зрадник»: один кінь або слон суперника таємно працює на тебе. А один із твоїх — на нього!",
-	choosing = "Торкнись коня або слона суперника. З "
+	waiting = "Traitor mode: one enemy knight or bishop secretly works for you. And one of yours works for them!",
+	choosing = "Tap an enemy knight or bishop. From move "
 		.. Config.TRAITOR.fromMove
-		.. "-го ходу він один раз може перейти до тебе. Суперник вибору не бачить.",
+		.. " on, it can switch to your side once. Your opponent can't see your pick.",
 }
 
 local hud, betray
@@ -102,22 +102,22 @@ local function betrayal()
 	end
 	local sq, state = mySecret(), mine.state
 	if not sq then
-		return { text = "Зрадника збито", ready = false }
+		return { text = "Traitor captured", ready = false }
 	elseif state.full < Config.TRAITOR.fromMove then
-		return { text = "Зрада — з " .. Config.TRAITOR.fromMove .. "-го ходу", ready = false }
+		return { text = "Betrayal from move " .. Config.TRAITOR.fromMove, ready = false }
 	elseif not canMove() then
-		return { text = "Зрада — у свій хід", ready = false }
+		return { text = "Betray on your turn", ready = false }
 	elseif mine.inCheck then
-		return { text = "Під шахом зрада неможлива", ready = false }
+		return { text = "Can't betray in check", ready = false }
 	elseif not Chess.canDefect(state, sq, Config.TRAITOR.fromMove) then
-		return { text = "Зрада зараз дала б шах", ready = false }
+		return { text = "Betrayal would give check", ready = false }
 	end
-	return { text = "Зрада!", ready = true }
+	return { text = "Betray!", ready = true }
 end
 
 local function chooseStatus()
 	local seconds = math.max(0, math.ceil(mine.model:GetAttribute("ChooseEnds") - workspace:GetServerTimeNow()))
-	return (if canChoose() then "Вибери зрадника: " else "Суперник вибирає: ") .. seconds
+	return (if canChoose() then "Pick a traitor: " else "Opponent choosing: ") .. seconds
 end
 
 local function select(sq)
@@ -148,15 +148,15 @@ local function refreshHud()
 
 	local status
 	if phase == "waiting" then
-		status = "Чекаємо на суперника"
+		status = "Waiting for opponent"
 	elseif phase == "choosing" then
 		status = chooseStatus()
 	elseif phase == "over" then
-		status = "Партію завершено"
+		status = "Game over"
 	elseif turn == side then
-		status = if mine.inCheck then "Тобі шах! Твій хід" else "Твій хід"
+		status = if mine.inCheck then "Check! Your turn" else "Your turn"
 	else
-		status = if mine.inCheck then "Шах! Думає суперник" else "Думає суперник"
+		status = if mine.inCheck then "Check! Opponent's turn" else "Opponent's turn"
 	end
 
 	hud:render({
@@ -168,7 +168,7 @@ local function refreshHud()
 		hint = if model:GetAttribute("Mode") == "traitor" then HINTS[phase] else nil,
 		betrayal = betrayal(),
 		moves = model:GetAttribute("Moves"),
-		title = if winner == side then "Перемога!" elseif winner == "draw" then "Нічия" else "Поразка",
+		title = if winner == side then "Victory!" elseif winner == "draw" then "Draw" else "Defeat",
 		result = model:GetAttribute("Result"),
 		drawOffered = offer ~= "" and offer ~= side,
 		drawPending = offer == side,

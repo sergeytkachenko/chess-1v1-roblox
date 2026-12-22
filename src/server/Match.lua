@@ -16,13 +16,13 @@ Match.__index = Match
 
 local OTHER = { w = "b", b = "w" }
 local COLOR = { w = Chess.WHITE, b = Chess.BLACK }
-local WINNERS = { w = "Перемога білих", b = "Перемога чорних" }
+local WINNERS = { w = "White wins", b = "Black wins" }
 
 local DRAW_REASONS = {
-	stalemate = "Пат — нічия",
-	insufficient = "Нічия: мат неможливий",
-	repetition = "Нічия: позиція повторилася тричі",
-	fifty = "Нічия за правилом 50 ходів",
+	stalemate = "Stalemate: draw",
+	insufficient = "Draw: checkmate is impossible",
+	repetition = "Draw: same position three times",
+	fifty = "Draw by the 50-move rule",
 }
 
 local byPlayer = {}
@@ -93,9 +93,9 @@ function Match:publish()
 	elseif white and black then
 		status = white .. "  —  " .. black
 	elseif white or black then
-		status = (white or black) .. " чекає на суперника"
+		status = (white or black) .. " is waiting for an opponent"
 	else
-		status = "Вільна, сідай грати!"
+		status = "Free table, come play!"
 	end
 	self.site.status.Text = status
 end
@@ -181,7 +181,7 @@ function Match:leave(player)
 		return
 	end
 	if self.phase == "playing" then
-		self:finish(OTHER[side], player.DisplayName .. " виходить з гри. " .. WINNERS[OTHER[side]])
+		self:finish(OTHER[side], player.DisplayName .. " left the game. " .. WINNERS[OTHER[side]])
 	end
 	self.seats[side] = nil
 	byPlayer[player] = nil
@@ -199,7 +199,7 @@ function Match:leave(player)
 		-- Партія ще не почалася, тож поразки немає: суперник просто чекає далі.
 		self.phase = "waiting"
 		self:resetBoard()
-		self.notify(other.player, player.DisplayName .. " виходить з гри")
+		self.notify(other.player, player.DisplayName .. " left the game")
 	end
 	self:publish()
 end
@@ -289,7 +289,7 @@ function Match:endTurn(side)
 
 	local status = Chess.status(self.state, self.counts)
 	if status == "checkmate" then
-		self:finish(side, "Мат! " .. WINNERS[side])
+		self:finish(side, "Checkmate! " .. WINNERS[side])
 	elseif status ~= "playing" then
 		self:finish(nil, DRAW_REASONS[status])
 	else
@@ -364,7 +364,7 @@ function Match:defect()
 	local sq = self.traitors[side]
 	local kind = math.abs(self.state.board[sq])
 	local name = Config.LETTERS[kind] .. Chess.squareName(sq)
-	self.sans[#self.sans + 1] = "Зрада:" .. name
+	self.sans[#self.sans + 1] = "Betrayal:" .. name
 	self.lastFrom, self.lastTo = sq, sq
 	self.betrayed[side] = kind
 	Chess.defect(self.state, sq)
@@ -372,7 +372,7 @@ function Match:defect()
 
 	for _, seat in pairs(self.seats) do
 		if seat.player then
-			self.notify(seat.player, "Зрада! " .. name .. " тепер за " .. (if side == "w" then "білих" else "чорних"))
+			self.notify(seat.player, "Betrayal! " .. name .. " now fights for " .. (if side == "w" then "White" else "Black"))
 		end
 	end
 	self:endTurn(side)
@@ -426,7 +426,7 @@ end
 function Match:resign(player)
 	local side = self:sideOf(player)
 	if self.phase == "playing" and side then
-		local loser = if side == "w" then "Білі здалися. " else "Чорні здалися. "
+		local loser = if side == "w" then "White resigned. " else "Black resigned. "
 		self:finish(OTHER[side], loser .. WINNERS[OTHER[side]])
 	end
 end
@@ -441,16 +441,16 @@ function Match:offerDraw(player)
 		-- Бот погоджується, лише коли програє щонайменше дві пішаки.
 		local score = ChessAI.evaluate(self.state) * (if self:turnSide() == side then -1 else 1)
 		if score <= -200 then
-			self:finish(nil, "Нічия за згодою")
+			self:finish(nil, "Draw by agreement")
 		else
-			self.notify(player, "Бот відмовляється від нічиєї")
+			self.notify(player, "The bot declines a draw")
 		end
 	elseif self.drawOffer == OTHER[side] then
-		self:finish(nil, "Нічия за згодою")
+		self:finish(nil, "Draw by agreement")
 	elseif not self.drawOffer then
 		self.drawOffer = side
-		self.notify(player, "Нічию запропоновано")
-		self.notify(opponent.player, player.DisplayName .. " пропонує нічию")
+		self.notify(player, "Draw offered")
+		self.notify(opponent.player, player.DisplayName .. " offers a draw")
 		self:publish()
 	end
 end
@@ -469,8 +469,8 @@ function Match:askRematch(player)
 	end
 	self.rematch[side] = true
 	if not opponent.bot and not self.rematch[OTHER[side]] then
-		self.notify(player, "Чекаємо на згоду суперника")
-		self.notify(opponent.player, player.DisplayName .. " хоче зіграти ще раз")
+		self.notify(player, "Waiting for your opponent to agree")
+		self.notify(opponent.player, player.DisplayName .. " wants a rematch")
 		return
 	end
 
@@ -504,9 +504,9 @@ function Match:checkClock()
 	end
 	local rival = OTHER[side]
 	if Chess.isBareKing(self.state, COLOR[rival]) then
-		self:finish(nil, "Час вийшов, але мат неможливий — нічия")
+		self:finish(nil, "Time is up, but checkmate is impossible: draw")
 	else
-		self:finish(rival, "Час вийшов. " .. WINNERS[rival])
+		self:finish(rival, "Time is up. " .. WINNERS[rival])
 	end
 end
 

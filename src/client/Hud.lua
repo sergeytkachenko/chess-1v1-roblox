@@ -180,22 +180,22 @@ function Hud.new(handlers)
 	}, {
 		list(Enum.FillDirection.Vertical, 8),
 		text({
-			Text = "Друг може сісти навпроти. Або обери бота:",
+			Text = "A friend can sit across from you. Or pick a bot:",
 			TextWrapped = true,
 			TextColor3 = MUTED,
 			Size = UDim2.new(1, 0, 0, 42),
 			LayoutOrder = 0,
 		}),
-		button("Легкий бот", GREEN, 1, function() handlers.bot("easy") end),
-		button("Середній бот", Color3.fromRGB(176, 128, 52), 2, function() handlers.bot("medium") end),
-		button("Складний бот", RED, 3, function() handlers.bot("hard") end),
+		button("Easy bot", GREEN, 1, function() handlers.bot("easy") end),
+		button("Medium bot", Color3.fromRGB(176, 128, 52), 2, function() handlers.bot("medium") end),
+		button("Hard bot", RED, 3, function() handlers.bot("hard") end),
 	})
 
 	self.betrayButton = button("", CARD, 7, handlers.betray)
-	self.drawButton = button("Запропонувати нічию", CARD, 8, handlers.draw)
-	self.resignButton = button("Здатися", CARD, 9, function() self:askResign() end)
-	self.leaveButton = button("Встати з-за дошки", CARD, 10, handlers.leave)
-	self.cameraButton = button("Змінити камеру", CARD, 11, handlers.camera)
+	self.drawButton = button("Offer a draw", CARD, 8, handlers.draw)
+	self.resignButton = button("Resign", CARD, 9, function() self:askResign() end)
+	self.leaveButton = button("Leave the board", CARD, 10, handlers.leave)
+	self.cameraButton = button("Change camera", CARD, 11, handlers.camera)
 
 	self.panel = make("Frame", {
 		BackgroundColor3 = PANEL,
@@ -256,7 +256,7 @@ function Hud.new(handlers)
 		make("UIStroke", { Color = GOLD, Thickness = 2 }),
 		self.resultTitle,
 		self.resultText,
-		button("Зіграти ще раз", GREEN, 3, handlers.rematch),
+		button("Play again", GREEN, 3, handlers.rematch),
 	})
 
 	-- Перетворення пішака --------------------------------------------------
@@ -282,7 +282,7 @@ function Hud.new(handlers)
 		text({
 			Font = BOLD,
 			TextSize = 20,
-			Text = "На кого перетворити пішака?",
+			Text = "Promote your pawn to:",
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Size = UDim2.new(1, 0, 0, 26),
 			LayoutOrder = 1,
@@ -326,19 +326,19 @@ end
 function Hud:askResign()
 	if self.confirming then
 		self.confirming = nil
-		self.resignButton.Text = "Здатися"
+		self.resignButton.Text = "Resign"
 		self.resignButton.BackgroundColor3 = CARD
 		self.handlers.resign()
 		return
 	end
 	local token = {}
 	self.confirming = token
-	self.resignButton.Text = "Точно здатися?"
+	self.resignButton.Text = "Really resign?"
 	self.resignButton.BackgroundColor3 = RED
 	task.delay(3, function()
 		if self.confirming == token then
 			self.confirming = nil
-			self.resignButton.Text = "Здатися"
+			self.resignButton.Text = "Resign"
 			self.resignButton.BackgroundColor3 = CARD
 		end
 	end)
@@ -364,7 +364,7 @@ function Hud:askPromotion(color, callback)
 			child:Destroy()
 		end
 	end
-	for order, choice in ipairs({ { 5, "Ферзь" }, { 4, "Тура" }, { 3, "Слон" }, { 2, "Кінь" } }) do
+	for order, choice in ipairs({ { 5, "Queen" }, { 4, "Rook" }, { 3, "Bishop" }, { 2, "Knight" } }) do
 		local camera = Instance.new("Camera")
 		camera.FieldOfView = 40
 		camera.CFrame = CFrame.lookAt(Vector3.new(-4, 5.2, -8.4), Vector3.new(0, 2.7, 0))
@@ -427,7 +427,7 @@ function Hud:render(view)
 	local rival = if view.side == "w" then "b" else "w"
 	for side, card in pairs({ [view.side] = self.me, [rival] = self.opponent }) do
 		local name = view.names[side]
-		card.name.Text = if name == "" then "Вільне місце" else name
+		card.name.Text = if name == "" then "Empty seat" else name
 		card.name.TextColor3 = if name == "" then MUTED else TEXT
 		card.dot.BackgroundColor3 = if side == "w" then Color3.fromRGB(250, 243, 228) else Color3.fromRGB(24, 22, 26)
 		card.outline.Enabled = playing and view.turn == side
@@ -437,7 +437,7 @@ function Hud:render(view)
 	self.hint.Visible = view.hint ~= nil
 	self.hint.Text = view.hint or ""
 	self.moves.Visible = playing or view.phase == "over"
-	local moves = if view.moves == "" then "Ходів ще немає" else numberMoves(view.moves)
+	local moves = if view.moves == "" then "No moves yet" else numberMoves(view.moves)
 	if moves ~= self.movesText.Text then
 		self.movesText.Text = moves
 		self.movesText.TextColor3 = if view.moves == "" then MUTED else TEXT
@@ -457,9 +457,9 @@ function Hud:render(view)
 	end
 	self.drawButton.Visible = playing
 	self.drawButton.Text = if view.drawOffered
-		then "Прийняти нічию"
-		elseif view.drawPending then "Нічию запропоновано"
-		else "Запропонувати нічию"
+		then "Accept the draw"
+		elseif view.drawPending then "Draw offered"
+		else "Offer a draw"
 	self.drawButton.BackgroundColor3 = if view.drawOffered then GREEN else CARD
 	self.resignButton.Visible = playing
 	self.leaveButton.Visible = not playing

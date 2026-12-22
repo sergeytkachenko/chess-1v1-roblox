@@ -79,9 +79,9 @@ do
 	CLOCK.now += 10
 	play(match, { w = anna, b = oleh }, "e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7")
 	check("time spent plus increment", attributes.WhiteClock, 600 - 10 + 4 * 5)
-	check("mate", attributes.Result, "Мат! Перемога білих")
+	check("mate", attributes.Result, "Checkmate! White wins")
 	check("winner", attributes.Winner, "w")
-	check("notation", attributes.Moves, "e4 e5 Сc4 Кc6 Фh5 Кf6 Фxf7#")
+	check("notation", attributes.Moves, "e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#")
 	check("win counted", WINS[anna], 1)
 
 	match:askRematch(anna)
@@ -98,7 +98,7 @@ do
 	check("offer declined by moving", attributes.DrawOffer, "")
 	match:offerDraw(anna)
 	match:offerDraw(oleh)
-	check("draw agreed", attributes.Result .. attributes.Winner, "Нічия за згодоюdraw")
+	check("draw agreed", attributes.Result .. attributes.Winner, "Draw by agreementdraw")
 
 	match:leave(oleh)
 	check("partner stays", attributes.Phase .. attributes.BlackName, "overАнна")
@@ -122,13 +122,13 @@ do
 	check("one second left", attributes.Phase, "playing")
 	CLOCK.now += 2
 	match:checkClock()
-	check("flag falls", attributes.Result, "Час вийшов. Перемога чорних")
+	check("flag falls", attributes.Result, "Time is up. Black wins")
 	check("clock shows zero", attributes.WhiteClock, 0)
 
 	match:askRematch(players.w)
 	match:askRematch(players.b)
 	match:resign(players.w)
-	check("resign", attributes.Result, "Чорні здалися. Перемога білих")
+	check("resign", attributes.Result, "Black resigned. White wins")
 
 	match:askRematch(players.w)
 	match:askRematch(players.b)
@@ -147,16 +147,16 @@ do
 	match:addBot(player, "impossible")
 	check("unknown level ignored", attributes.Phase, "waiting")
 	match:addBot(player, "medium")
-	check("bot name", attributes.WhiteName, "Бот · середній")
+	check("bot name", attributes.WhiteName, "Bot · Medium")
 	check("no clock with bot", attributes.WhiteClock, -1)
 	check("bot opens the game", match:turnSide(), "b")
 	match:move(player, sq("e7"), sq("e5"), 0)
 	check("bot answers", #match.sans, 3)
 	match:offerDraw(player)
-	check("bot declines", toasts[#toasts], "Ігор: Бот відмовляється від нічиєї")
+	check("bot declines", toasts[#toasts], "Ігор: The bot declines a draw")
 	match:resign(player)
 	match:askRematch(player)
-	check("bot rematch is instant", attributes.Phase .. attributes.BlackName, "playingБот · середній")
+	check("bot rematch is instant", attributes.Phase .. attributes.BlackName, "playingBot · Medium")
 	match:leave(player)
 	check("table is free", attributes.Phase .. attributes.WhiteName .. attributes.BlackName, "idle")
 end
@@ -211,7 +211,7 @@ do
 	check("not in rival turn", attributes.Moves, before)
 	CLOCK.now += 10
 	match:betray(players.w)
-	check("betrayal recorded", attributes.Moves, before .. " Зрада:Кc6")
+	check("betrayal recorded", attributes.Moves, before .. " Betrayal:Nc6")
 	check("betrayal costs time like a move", attributes.WhiteClock, 600 - 10 + 5 * 5)
 	check("piece changed sides", match.state.board[sq("c6")], Chess.KNIGHT)
 	check("betrayed kind is public", attributes.WhiteBetrayed .. "," .. attributes.BlackBetrayed, "2,0")

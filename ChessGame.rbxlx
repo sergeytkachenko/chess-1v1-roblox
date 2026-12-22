@@ -657,7 +657,7 @@ local Config = {
 		{ position = Vector3.new(42, 0, 44), mode = "classic" },
 	},
 
-	MODE_NAMES = { classic = "Класика", traitor = "Зрадник" },
+	MODE_NAMES = { classic = "Classic", traitor = "Traitor" },
 
 	-- Режим «Зрадник»: скільки секунд вибирати зрадника, з якого ходу він може зрадити
 	-- і на скільки ходів найбільше бот відкладає зраду, щоб вона не була передбачуваною.
@@ -696,13 +696,13 @@ local Config = {
 	},
 
 	BOT_NAMES = {
-		easy = "Бот · легкий",
-		medium = "Бот · середній",
-		hard = "Бот · складний",
+		easy = "Bot · Easy",
+		medium = "Bot · Medium",
+		hard = "Bot · Hard",
 	},
 
 	-- Позначення фігур у записі ходів: пішак, кінь, слон, тура, ферзь, король.
-	LETTERS = { "", "К", "С", "Т", "Ф", "Кр" },
+	LETTERS = { "", "N", "B", "R", "Q", "K" },
 }
 
 -- Позиція клітинки 1..64 відносно центру дошки (білі сидять з боку +Z).
@@ -988,13 +988,13 @@ Match.__index = Match
 
 local OTHER = { w = "b", b = "w" }
 local COLOR = { w = Chess.WHITE, b = Chess.BLACK }
-local WINNERS = { w = "Перемога білих", b = "Перемога чорних" }
+local WINNERS = { w = "White wins", b = "Black wins" }
 
 local DRAW_REASONS = {
-	stalemate = "Пат — нічия",
-	insufficient = "Нічия: мат неможливий",
-	repetition = "Нічия: позиція повторилася тричі",
-	fifty = "Нічия за правилом 50 ходів",
+	stalemate = "Stalemate: draw",
+	insufficient = "Draw: checkmate is impossible",
+	repetition = "Draw: same position three times",
+	fifty = "Draw by the 50-move rule",
 }
 
 local byPlayer = {}
@@ -1065,9 +1065,9 @@ function Match:publish()
 	elseif white and black then
 		status = white .. "  —  " .. black
 	elseif white or black then
-		status = (white or black) .. " чекає на суперника"
+		status = (white or black) .. " is waiting for an opponent"
 	else
-		status = "Вільна, сідай грати!"
+		status = "Free table, come play!"
 	end
 	self.site.status.Text = status
 end
@@ -1153,7 +1153,7 @@ function Match:leave(player)
 		return
 	end
 	if self.phase == "playing" then
-		self:finish(OTHER[side], player.DisplayName .. " виходить з гри. " .. WINNERS[OTHER[side]])
+		self:finish(OTHER[side], player.DisplayName .. " left the game. " .. WINNERS[OTHER[side]])
 	end
 	self.seats[side] = nil
 	byPlayer[player] = nil
@@ -1171,7 +1171,7 @@ function Match:leave(player)
 		-- Партія ще не почалася, тож поразки немає: суперник просто чекає далі.
 		self.phase = "waiting"
 		self:resetBoard()
-		self.notify(other.player, player.DisplayName .. " виходить з гри")
+		self.notify(other.player, player.DisplayName .. " left the game")
 	end
 	self:publish()
 end
@@ -1261,7 +1261,7 @@ function Match:endTurn(side)
 
 	local status = Chess.status(self.state, self.counts)
 	if status == "checkmate" then
-		self:finish(side, "Мат! " .. WINNERS[side])
+		self:finish(side, "Checkmate! " .. WINNERS[side])
 	elseif status ~= "playing" then
 		self:finish(nil, DRAW_REASONS[status])
 	else
@@ -1336,7 +1336,7 @@ function Match:defect()
 	local sq = self.traitors[side]
 	local kind = math.abs(self.state.board[sq])
 	local name = Config.LETTERS[kind] .. Chess.squareName(sq)
-	self.sans[#self.sans + 1] = "Зрада:" .. name
+	self.sans[#self.sans + 1] = "Betrayal:" .. name
 	self.lastFrom, self.lastTo = sq, sq
 	self.betrayed[side] = kind
 	Chess.defect(self.state, sq)
@@ -1344,7 +1344,7 @@ function Match:defect()
 
 	for _, seat in pairs(self.seats) do
 		if seat.player then
-			self.notify(seat.player, "Зрада! " .. name .. " тепер за " .. (if side == "w" then "білих" else "чорних"))
+			self.notify(seat.player, "Betrayal! " .. name .. " now fights for " .. (if side == "w" then "White" else "Black"))
 		end
 	end
 	self:endTurn(side)
@@ -1398,7 +1398,7 @@ end
 function Match:resign(player)
 	local side = self:sideOf(player)
 	if self.phase == "playing" and side then
-		local loser = if side == "w" then "Білі здалися. " else "Чорні здалися. "
+		local loser = if side == "w" then "White resigned. " else "Black resigned. "
 		self:finish(OTHER[side], loser .. WINNERS[OTHER[side]])
 	end
 end
@@ -1413,16 +1413,16 @@ function Match:offerDraw(player)
 		-- Бот погоджується, лише коли програє щонайменше дві пішаки.
 		local score = ChessAI.evaluate(self.state) * (if self:turnSide() == side then -1 else 1)
 		if score <= -200 then
-			self:finish(nil, "Нічия за згодою")
+			self:finish(nil, "Draw by agreement")
 		else
-			self.notify(player, "Бот відмовляється від нічиєї")
+			self.notify(player, "The bot declines a draw")
 		end
 	elseif self.drawOffer == OTHER[side] then
-		self:finish(nil, "Нічия за згодою")
+		self:finish(nil, "Draw by agreement")
 	elseif not self.drawOffer then
 		self.drawOffer = side
-		self.notify(player, "Нічию запропоновано")
-		self.notify(opponent.player, player.DisplayName .. " пропонує нічию")
+		self.notify(player, "Draw offered")
+		self.notify(opponent.player, player.DisplayName .. " offers a draw")
 		self:publish()
 	end
 end
@@ -1441,8 +1441,8 @@ function Match:askRematch(player)
 	end
 	self.rematch[side] = true
 	if not opponent.bot and not self.rematch[OTHER[side]] then
-		self.notify(player, "Чекаємо на згоду суперника")
-		self.notify(opponent.player, player.DisplayName .. " хоче зіграти ще раз")
+		self.notify(player, "Waiting for your opponent to agree")
+		self.notify(opponent.player, player.DisplayName .. " wants a rematch")
 		return
 	end
 
@@ -1476,9 +1476,9 @@ function Match:checkClock()
 	end
 	local rival = OTHER[side]
 	if Chess.isBareKing(self.state, COLOR[rival]) then
-		self:finish(nil, "Час вийшов, але мат неможливий — нічия")
+		self:finish(nil, "Time is up, but checkmate is impossible: draw")
 	else
-		self:finish(rival, "Час вийшов. " .. WINNERS[rival])
+		self:finish(rival, "Time is up. " .. WINNERS[rival])
 	end
 end
 
@@ -2024,7 +2024,7 @@ local function buildSeat(model, origin, side, title)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ObjectText = title
-	prompt.ActionText = "Грати за " .. (if white then "білих" else "чорних")
+	prompt.ActionText = "Play as " .. (if white then "White" else "Black")
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = attachment
@@ -2033,7 +2033,7 @@ local function buildSeat(model, origin, side, title)
 end
 
 local function buildBoard(parent, index, position, mode)
-	local title = "Дошка " .. index .. " · " .. Config.MODE_NAMES[mode]
+	local title = "Board " .. index .. " · " .. Config.MODE_NAMES[mode]
 	local model = Instance.new("Model")
 	model.Name = "Board" .. index
 	local origin = position + Vector3.yAxis * TOP
@@ -2176,9 +2176,9 @@ local function buildScenery()
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 50
 		gui.Parent = board
-		label(gui, "ШАХИ", UDim2.fromScale(1, 0.5), COLORS.whiteTrim).Position = UDim2.fromScale(0, 0.06)
-		label(gui, "Підійди до дошки та обери колір", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
-		label(gui, "Грай з другом або з ботом", UDim2.fromScale(0.9, 0.16), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.76)
+		label(gui, "TRAITOR CHESS", UDim2.fromScale(1, 0.5), COLORS.whiteTrim).Position = UDim2.fromScale(0, 0.06)
+		label(gui, "Walk up to a board and pick a color", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
+		label(gui, "Play with a friend or a bot", UDim2.fromScale(0.9, 0.16), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.76)
 	end
 
 	folder.Parent = workspace
@@ -2226,7 +2226,7 @@ function Stats.setup(player)
 	local folder = Instance.new("Folder")
 	folder.Name = "leaderstats"
 	local wins = Instance.new("IntValue")
-	wins.Name = "Перемоги"
+	wins.Name = "Wins"
 	wins.Parent = folder
 	folder.Parent = player
 
@@ -2244,7 +2244,7 @@ end
 
 function Stats.addWin(player)
 	local folder = player:FindFirstChild("leaderstats")
-	local wins = folder and folder:FindFirstChild("Перемоги")
+	local wins = folder and folder:FindFirstChild("Wins")
 	if wins then
 		wins.Value += 1
 	end
@@ -2254,7 +2254,7 @@ function Stats.addWin(player)
 				store:IncrementAsync(tostring(player.UserId), 1)
 			end)
 			if not ok then
-				warn("Не вдалося зберегти перемогу: " .. tostring(message))
+				warn("Could not save the win: " .. tostring(message))
 			end
 		end)
 	end
@@ -2285,7 +2285,7 @@ local action = remotes:WaitForChild("Action")
 
 player.PlayerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
-local CAMERA_NAMES = { angle = "Камера під кутом", top = "Камера згори", free = "Вільна камера" }
+local CAMERA_NAMES = { angle = "Angled camera", top = "Top camera", free = "Free camera" }
 
 local views = {} -- усі дошки
 local mine, side -- дошка, за якою сидить гравець, і його колір
@@ -2297,10 +2297,10 @@ local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій па
 
 local PREFIX = { w = "White", b = "Black" }
 local HINTS = {
-	waiting = "Режим «Зрадник»: один кінь або слон суперника таємно працює на тебе. А один із твоїх — на нього!",
-	choosing = "Торкнись коня або слона суперника. З "
+	waiting = "Traitor mode: one enemy knight or bishop secretly works for you. And one of yours works for them!",
+	choosing = "Tap an enemy knight or bishop. From move "
 		.. Config.TRAITOR.fromMove
-		.. "-го ходу він один раз може перейти до тебе. Суперник вибору не бачить.",
+		.. " on, it can switch to your side once. Your opponent can't see your pick.",
 }
 
 local hud, betray
@@ -2368,22 +2368,22 @@ local function betrayal()
 	end
 	local sq, state = mySecret(), mine.state
 	if not sq then
-		return { text = "Зрадника збито", ready = false }
+		return { text = "Traitor captured", ready = false }
 	elseif state.full < Config.TRAITOR.fromMove then
-		return { text = "Зрада — з " .. Config.TRAITOR.fromMove .. "-го ходу", ready = false }
+		return { text = "Betrayal from move " .. Config.TRAITOR.fromMove, ready = false }
 	elseif not canMove() then
-		return { text = "Зрада — у свій хід", ready = false }
+		return { text = "Betray on your turn", ready = false }
 	elseif mine.inCheck then
-		return { text = "Під шахом зрада неможлива", ready = false }
+		return { text = "Can't betray in check", ready = false }
 	elseif not Chess.canDefect(state, sq, Config.TRAITOR.fromMove) then
-		return { text = "Зрада зараз дала б шах", ready = false }
+		return { text = "Betrayal would give check", ready = false }
 	end
-	return { text = "Зрада!", ready = true }
+	return { text = "Betray!", ready = true }
 end
 
 local function chooseStatus()
 	local seconds = math.max(0, math.ceil(mine.model:GetAttribute("ChooseEnds") - workspace:GetServerTimeNow()))
-	return (if canChoose() then "Вибери зрадника: " else "Суперник вибирає: ") .. seconds
+	return (if canChoose() then "Pick a traitor: " else "Opponent choosing: ") .. seconds
 end
 
 local function select(sq)
@@ -2414,15 +2414,15 @@ local function refreshHud()
 
 	local status
 	if phase == "waiting" then
-		status = "Чекаємо на суперника"
+		status = "Waiting for opponent"
 	elseif phase == "choosing" then
 		status = chooseStatus()
 	elseif phase == "over" then
-		status = "Партію завершено"
+		status = "Game over"
 	elseif turn == side then
-		status = if mine.inCheck then "Тобі шах! Твій хід" else "Твій хід"
+		status = if mine.inCheck then "Check! Your turn" else "Your turn"
 	else
-		status = if mine.inCheck then "Шах! Думає суперник" else "Думає суперник"
+		status = if mine.inCheck then "Check! Opponent's turn" else "Opponent's turn"
 	end
 
 	hud:render({
@@ -2434,7 +2434,7 @@ local function refreshHud()
 		hint = if model:GetAttribute("Mode") == "traitor" then HINTS[phase] else nil,
 		betrayal = betrayal(),
 		moves = model:GetAttribute("Moves"),
-		title = if winner == side then "Перемога!" elseif winner == "draw" then "Нічия" else "Поразка",
+		title = if winner == side then "Victory!" elseif winner == "draw" then "Draw" else "Defeat",
 		result = model:GetAttribute("Result"),
 		drawOffered = offer ~= "" and offer ~= side,
 		drawPending = offer == side,
@@ -3228,22 +3228,22 @@ function Hud.new(handlers)
 	}, {
 		list(Enum.FillDirection.Vertical, 8),
 		text({
-			Text = "Друг може сісти навпроти. Або обери бота:",
+			Text = "A friend can sit across from you. Or pick a bot:",
 			TextWrapped = true,
 			TextColor3 = MUTED,
 			Size = UDim2.new(1, 0, 0, 42),
 			LayoutOrder = 0,
 		}),
-		button("Легкий бот", GREEN, 1, function() handlers.bot("easy") end),
-		button("Середній бот", Color3.fromRGB(176, 128, 52), 2, function() handlers.bot("medium") end),
-		button("Складний бот", RED, 3, function() handlers.bot("hard") end),
+		button("Easy bot", GREEN, 1, function() handlers.bot("easy") end),
+		button("Medium bot", Color3.fromRGB(176, 128, 52), 2, function() handlers.bot("medium") end),
+		button("Hard bot", RED, 3, function() handlers.bot("hard") end),
 	})
 
 	self.betrayButton = button("", CARD, 7, handlers.betray)
-	self.drawButton = button("Запропонувати нічию", CARD, 8, handlers.draw)
-	self.resignButton = button("Здатися", CARD, 9, function() self:askResign() end)
-	self.leaveButton = button("Встати з-за дошки", CARD, 10, handlers.leave)
-	self.cameraButton = button("Змінити камеру", CARD, 11, handlers.camera)
+	self.drawButton = button("Offer a draw", CARD, 8, handlers.draw)
+	self.resignButton = button("Resign", CARD, 9, function() self:askResign() end)
+	self.leaveButton = button("Leave the board", CARD, 10, handlers.leave)
+	self.cameraButton = button("Change camera", CARD, 11, handlers.camera)
 
 	self.panel = make("Frame", {
 		BackgroundColor3 = PANEL,
@@ -3304,7 +3304,7 @@ function Hud.new(handlers)
 		make("UIStroke", { Color = GOLD, Thickness = 2 }),
 		self.resultTitle,
 		self.resultText,
-		button("Зіграти ще раз", GREEN, 3, handlers.rematch),
+		button("Play again", GREEN, 3, handlers.rematch),
 	})
 
 	-- Перетворення пішака --------------------------------------------------
@@ -3330,7 +3330,7 @@ function Hud.new(handlers)
 		text({
 			Font = BOLD,
 			TextSize = 20,
-			Text = "На кого перетворити пішака?",
+			Text = "Promote your pawn to:",
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Size = UDim2.new(1, 0, 0, 26),
 			LayoutOrder = 1,
@@ -3374,19 +3374,19 @@ end
 function Hud:askResign()
 	if self.confirming then
 		self.confirming = nil
-		self.resignButton.Text = "Здатися"
+		self.resignButton.Text = "Resign"
 		self.resignButton.BackgroundColor3 = CARD
 		self.handlers.resign()
 		return
 	end
 	local token = {}
 	self.confirming = token
-	self.resignButton.Text = "Точно здатися?"
+	self.resignButton.Text = "Really resign?"
 	self.resignButton.BackgroundColor3 = RED
 	task.delay(3, function()
 		if self.confirming == token then
 			self.confirming = nil
-			self.resignButton.Text = "Здатися"
+			self.resignButton.Text = "Resign"
 			self.resignButton.BackgroundColor3 = CARD
 		end
 	end)
@@ -3412,7 +3412,7 @@ function Hud:askPromotion(color, callback)
 			child:Destroy()
 		end
 	end
-	for order, choice in ipairs({ { 5, "Ферзь" }, { 4, "Тура" }, { 3, "Слон" }, { 2, "Кінь" } }) do
+	for order, choice in ipairs({ { 5, "Queen" }, { 4, "Rook" }, { 3, "Bishop" }, { 2, "Knight" } }) do
 		local camera = Instance.new("Camera")
 		camera.FieldOfView = 40
 		camera.CFrame = CFrame.lookAt(Vector3.new(-4, 5.2, -8.4), Vector3.new(0, 2.7, 0))
@@ -3475,7 +3475,7 @@ function Hud:render(view)
 	local rival = if view.side == "w" then "b" else "w"
 	for side, card in pairs({ [view.side] = self.me, [rival] = self.opponent }) do
 		local name = view.names[side]
-		card.name.Text = if name == "" then "Вільне місце" else name
+		card.name.Text = if name == "" then "Empty seat" else name
 		card.name.TextColor3 = if name == "" then MUTED else TEXT
 		card.dot.BackgroundColor3 = if side == "w" then Color3.fromRGB(250, 243, 228) else Color3.fromRGB(24, 22, 26)
 		card.outline.Enabled = playing and view.turn == side
@@ -3485,7 +3485,7 @@ function Hud:render(view)
 	self.hint.Visible = view.hint ~= nil
 	self.hint.Text = view.hint or ""
 	self.moves.Visible = playing or view.phase == "over"
-	local moves = if view.moves == "" then "Ходів ще немає" else numberMoves(view.moves)
+	local moves = if view.moves == "" then "No moves yet" else numberMoves(view.moves)
 	if moves ~= self.movesText.Text then
 		self.movesText.Text = moves
 		self.movesText.TextColor3 = if view.moves == "" then MUTED else TEXT
@@ -3505,9 +3505,9 @@ function Hud:render(view)
 	end
 	self.drawButton.Visible = playing
 	self.drawButton.Text = if view.drawOffered
-		then "Прийняти нічию"
-		elseif view.drawPending then "Нічию запропоновано"
-		else "Запропонувати нічию"
+		then "Accept the draw"
+		elseif view.drawPending then "Draw offered"
+		else "Offer a draw"
 	self.drawButton.BackgroundColor3 = if view.drawOffered then GREEN else CARD
 	self.resignButton.Visible = playing
 	self.leaveButton.Visible = not playing

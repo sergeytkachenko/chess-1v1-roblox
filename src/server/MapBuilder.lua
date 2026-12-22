@@ -103,7 +103,7 @@ local function buildSeat(model, origin, side, title)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ObjectText = title
-	prompt.ActionText = "Грати за " .. (if white then "білих" else "чорних")
+	prompt.ActionText = "Play as " .. (if white then "White" else "Black")
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = attachment
@@ -112,7 +112,7 @@ local function buildSeat(model, origin, side, title)
 end
 
 local function buildBoard(parent, index, position, mode)
-	local title = "Дошка " .. index .. " · " .. Config.MODE_NAMES[mode]
+	local title = "Board " .. index .. " · " .. Config.MODE_NAMES[mode]
 	local model = Instance.new("Model")
 	model.Name = "Board" .. index
 	local origin = position + Vector3.yAxis * TOP
@@ -255,9 +255,9 @@ local function buildScenery()
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 50
 		gui.Parent = board
-		label(gui, "ШАХИ", UDim2.fromScale(1, 0.5), COLORS.whiteTrim).Position = UDim2.fromScale(0, 0.06)
-		label(gui, "Підійди до дошки та обери колір", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
-		label(gui, "Грай з другом або з ботом", UDim2.fromScale(0.9, 0.16), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.76)
+		label(gui, "TRAITOR CHESS", UDim2.fromScale(1, 0.5), COLORS.whiteTrim).Position = UDim2.fromScale(0, 0.06)
+		label(gui, "Walk up to a board and pick a color", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
+		label(gui, "Play with a friend or a bot", UDim2.fromScale(0.9, 0.16), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.76)
 	end
 
 	folder.Parent = workspace
