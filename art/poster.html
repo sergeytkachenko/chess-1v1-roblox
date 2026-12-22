@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<!-- Постер гри, 1920x1080. Фігури повторюють src/shared/PieceBuilder.lua. Збирання: art/render.ps1 -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Шахматы: кто предатель?</title>
+<style>
+	html, body { margin: 0; background: #0d0912; overflow: hidden; }
+	#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+	canvas, svg { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+	text { font-family: "Arial Black", Arial, sans-serif; font-weight: 900; text-anchor: middle; paint-order: stroke; stroke-linejoin: round; }
+</style>
+<script type="importmap">
+{ "imports": {
+	"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+	"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage">
+	<canvas id="view" width="1920" height="1080"></canvas>
+	<svg viewBox="0 0 1920 1080">
+		<defs>
+			<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe994"/><stop offset="1" stop-color="#e79b35"/></linearGradient>
+			<radialGradient id="vignette" cx="0.5" cy="0.55" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.7"/></radialGradient>
+			<filter id="glow" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="16"/></filter>
+		</defs>
+		<rect width="1920" height="1080" fill="url(#vignette)"/>
+		<text x="960" y="172" font-size="164" fill="url(#gold)" stroke="#24130c" stroke-width="30" letter-spacing="4">ШАХМАТЫ</text>
+		<text x="960" y="1012" font-size="118" fill="#a63dff" filter="url(#glow)" opacity="0.95">КТО ПРЕДАТЕЛЬ?</text>
+		<text x="960" y="1012" font-size="118" fill="#ffffff" stroke="#2b0b45" stroke-width="24">КТО ПРЕДАТЕЛЬ?</text>
+	</svg>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const PURPLE = 0xa83cff;
+const COLORS = {
+	white: { body: 0xeee5d2, trim: 0xd6aa54 },
+	black: { body: 0x2c2830, trim: 0xa83c3c },
+};
+const rad = THREE.MathUtils.degToRad;
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("view"), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(1920, 1080, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.localClippingEnabled = true;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x140c1d);
+scene.fog = new THREE.Fog(0x1a0f28, 24, 62);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.22;
+
+// Матриця як CFrame.new(x, y, z) * CFrame.Angles(rx, ry, 0)
+const at = (x, y, z, rx = 0, ry = 0) =>
+	new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, "XYZ")));
+
+function build(kind, colors, options = {}) {
+	const group = new THREE.Group();
+	const material = (trim) => new THREE.MeshPhysicalMaterial({
+		color: trim ? colors.trim : colors.body,
+		roughness: trim ? 0.28 : 0.36, metalness: trim ? 0.45 : 0.02, clearcoat: 0.5, clearcoatRoughness: 0.3,
+		clippingPlanes: options.planes ?? null, clipShadows: true, side: options.planes ? THREE.DoubleSide : THREE.FrontSide,
+	});
+	const body = options.material ?? material(false), accent = options.material ?? material(true);
+	let y = 0;
+	const add = (geometry, matrix, trim) => {
+		const mesh = new THREE.Mesh(geometry, trim ? accent : body);
+		mesh.applyMatrix4(matrix);
+		mesh.castShadow = !options.material;
+		mesh.receiveShadow = !options.material;
+		group.add(mesh);
+		return mesh;
+	};
+	const box = (w, h, d, matrix, trim) => add(new RoundedBoxGeometry(w, h, d, 4, Math.min(w, h, d) * 0.16), matrix, trim);
+	const sphere = (d, matrix, trim) => add(new THREE.SphereGeometry(d / 2, 48, 32), matrix, trim);
+	const stack = (rings) => rings.forEach(([radius, height, trim]) => {
+		add(new THREE.CylinderGeometry(radius, radius, height, 72), at(0, y + height / 2, 0), trim);
+		y += height;
+	});
+	const ball = (d, sink, trim) => { sphere(d, at(0, y + d / 2 - sink, 0), trim); y += d - sink; };
+	const circle = (count, radius, callback) => {
+		for (let i = 1; i <= count; i++) callback(at(0, 0, 0, 0, (i / count) * Math.PI * 2).multiply(at(0, 0, -radius)));
+	};
+
+	stack([[1.4, 0.35], [1.22, 0.2, true], [1.02, 0.35]]);
+	({
+		pawn() { stack([[0.72, 0.4], [0.52, 0.8], [0.82, 0.18, true]]); ball(1.45, 0.15); },
+		knight() {
+			stack([[0.95, 0.35]]);
+			box(0.95, 2.3, 1.25, at(0, 2.25, 0.1, rad(-14)));
+			box(0.34, 2.5, 0.45, at(0, 2.45, 0.72, rad(-14)), true);
+			const head = () => at(0, 3.45, -0.6, rad(-24));
+			box(0.9, 0.95, 1.7, head());
+			box(0.7, 0.68, 0.6, head().multiply(at(0, -0.1, -1.05)));
+			for (const x of [-0.27, 0.27]) {
+				box(0.22, 0.55, 0.3, head().multiply(at(x, 0.65, 0.6)), true);
+				sphere(0.24, head().multiply(at(x * 1.66, 0.15, -0.2)), true).name = "eye";
+			}
+		},
+		bishop() {
+			stack([[0.78, 0.45], [0.54, 1.5], [0.9, 0.2, true], [0.6, 0.2]]);
+			ball(1.5, 0.2);
+			box(1.0, 0.16, 0.5, at(0, y - 0.45, -0.55, rad(50)), true);
+			ball(0.45, 0.1, true);
+		},
+		rook() {
+			stack([[0.9, 0.4], [0.76, 1.5], [1.0, 0.2, true], [1.1, 0.6]]);
+			circle(6, 0.85, (m) => box(0.55, 0.5, 0.4, at(0, y + 0.25, 0).multiply(m)));
+		},
+		queen() {
+			stack([[0.85, 0.5], [0.58, 2.1], [0.98, 0.22, true], [0.66, 0.4], [0.85, 0.3], [1.05, 0.3]]);
+			circle(8, 0.9, (m) => sphere(0.42, at(0, y + 0.1, 0).multiply(m), true));
+			ball(1.1, 0.45); ball(0.4, 0.08, true);
+		},
+		king() {
+			stack([[0.88, 0.5], [0.62, 2.4], [1.02, 0.22, true], [0.7, 0.4], [0.88, 0.35], [1.05, 0.35], [0.6, 0.2, true]]);
+			box(0.3, 1.2, 0.3, at(0, y + 0.6, 0), true);
+			box(0.95, 0.3, 0.3, at(0, y + 0.72, 0), true);
+		},
+	})[kind]();
+	return group;
+}
+
+function place(object, x, z, turn, scale = 1) {
+	object.position.set(x, 0, z);
+	object.rotation.y = turn;
+	object.scale.setScalar(scale);
+	scene.add(object);
+	return object;
+}
+
+// Дошка
+const light = new THREE.MeshPhysicalMaterial({ color: 0x9c7f5c, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+const dark = new THREE.MeshPhysicalMaterial({ color: 0x46291a, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+const tile = new THREE.BoxGeometry(4, 0.3, 4);
+for (let i = -8; i <= 8; i++) for (let j = -9; j <= 4; j++) {
+	const square = new THREE.Mesh(tile, (i + j) % 2 === 0 ? dark : light);
+	square.position.set(i * 4, -0.15, j * 4);
+	square.receiveShadow = true;
+	scene.add(square);
+}
+
+// Зрадник: одна половина біла, друга чорна, між ними світиться шов.
+const HERO = { x: 0, z: 3.4, turn: Math.PI / 2 + 0.42, scale: 1.56 };
+const seamX = 0.12;
+const whiteSide = new THREE.Plane(new THREE.Vector3(-1, 0, 0), seamX);
+const blackSide = new THREE.Plane(new THREE.Vector3(1, 0, 0), -seamX);
+const whiteHalf = place(build("knight", COLORS.white, { planes: [whiteSide] }), HERO.x, HERO.z, HERO.turn, HERO.scale);
+const blackHalf = place(build("knight", COLORS.black, { planes: [blackSide] }), HERO.x, HERO.z, HERO.turn, HERO.scale);
+const eye = new THREE.MeshBasicMaterial({ color: 0x9a14ff, toneMapped: false });
+for (const half of [whiteHalf, blackHalf]) half.traverse((m) => { if (m.name === "eye") { m.material = eye; m.scale.multiplyScalar(1.55); } });
+// Сердита брова, якої в грі немає: лише для характеру на постері.
+for (const x of [-0.46, 0.46]) {
+	const brow = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.17, 0.78, 4, 0.05), new THREE.MeshStandardMaterial({ color: 0x3a1a52, roughness: 0.5 }));
+	brow.applyMatrix4(at(0, 3.45, -0.6, rad(-24)).multiply(at(x, 0.36, -0.2, rad(-6))));
+	brow.castShadow = true;
+	whiteHalf.add(brow);
+}
+const seam = new THREE.MeshBasicMaterial({
+	color: 0xc45cff, toneMapped: false, side: THREE.DoubleSide,
+	clippingPlanes: [new THREE.Plane(new THREE.Vector3(-1, 0, 0), seamX + 0.06), new THREE.Plane(new THREE.Vector3(1, 0, 0), -(seamX - 0.06))],
+});
+place(build("knight", COLORS.white, { material: seam }), HERO.x, HERO.z, HERO.turn, HERO.scale * 1.006);
+
+// Фіолетове сяйво за зрадником і на його клітинці
+function halo(size, opacity) {
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = 256;
+	const context = canvas.getContext("2d");
+	const gradient = context.createRadialGradient(128, 128, 0, 128, 128, 128);
+	gradient.addColorStop(0, "rgba(190,90,255,1)");
+	gradient.addColorStop(0.4, "rgba(140,40,230,0.45)");
+	gradient.addColorStop(1, "rgba(90,0,180,0)");
+	context.fillStyle = gradient;
+	context.fillRect(0, 0, 256, 256);
+	return new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({
+		map: new THREE.CanvasTexture(canvas), transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+	}));
+}
+const back = halo(19, 0.85); back.position.set(0, 4.6, -1.6); scene.add(back);
+const floorGlow = halo(12, 0.4); floorGlow.rotation.x = -Math.PI / 2; floorGlow.position.set(0, 0.03, HERO.z); scene.add(floorGlow);
+
+// Дві армії дивляться на зрадника
+const look = (x, z) => Math.atan2(x - HERO.x, z - HERO.z);
+const armies = [
+	["king", 6.3, -1.2, 1.18], ["queen", 10.2, -2.6, 1.18], ["bishop", 8.0, 2.2, 1.12], ["rook", 13.6, 0.2, 1.15],
+	["pawn", 5.0, 5.6, 1.08], ["pawn", 11.4, 4.8, 1.08], ["bishop", 14.6, -5.4, 1.15], ["knight", 5.2, -6.2, 1.12],
+];
+for (const [kind, x, z, scale] of armies) {
+	place(build(kind, COLORS.white), -x, z, look(-x, z), scale);
+	place(build(kind, COLORS.black), x, z, look(x, z), scale);
+}
+
+// Світло: тепле зліва, холодне справа, фіолетове від зрадника
+const key = new THREE.SpotLight(0xffdcae, 950, 80, 0.7, 0.6, 2);
+key.position.set(-13, 19, 17); key.target.position.set(0, 1, 0);
+key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
+const cool = new THREE.SpotLight(0xb9a4ff, 1000, 80, 0.75, 0.7, 2);
+cool.position.set(17, 15, 14); cool.target.position.set(4, 1, 0);
+const rim = new THREE.SpotLight(0xff5a4a, 1100, 80, 0.8, 0.8, 2);
+rim.position.set(16, 12, -20); rim.target.position.set(8, 2, 0);
+const rimLeft = new THREE.SpotLight(0xffc26b, 800, 80, 0.8, 0.8, 2);
+rimLeft.position.set(-16, 12, -20); rimLeft.target.position.set(-8, 2, 0);
+for (const spot of [key, cool, rim, rimLeft]) scene.add(spot, spot.target);
+for (const [x, y, z, power] of [[-3.6, 3.6, 0.6, 38], [3.6, 3.6, 0.6, 70]]) {
+	const lamp = new THREE.PointLight(PURPLE, power, 16, 2);
+	lamp.position.set(x, y, z);
+	scene.add(lamp);
+}
+
+const camera = new THREE.PerspectiveCamera(34, 1920 / 1080, 0.1, 200);
+camera.position.set(0, 5.6, 24);
+camera.lookAt(0, 3.55, 0);
+renderer.render(scene, camera);
+document.title = "ready";
+</script>
+</body>
+</html>
