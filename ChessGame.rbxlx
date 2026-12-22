@@ -2,7 +2,7 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX28"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
+<Item class="Lighting" referent="RBX30"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
 <Item class="ReplicatedStorage" referent="RBX8"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
@@ -2430,7 +2430,7 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX27"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX26"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX25"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX17"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX29"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX28"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX27"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX17"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -2629,7 +2629,7 @@ end
 local function highlight(moves)
 	local traitor = revealed(side)
 	if traitor and traitor.fate == "betrayed" then
-		return "Best moment: your betrayal on move " .. traitor.detail .. "!"
+		return "Best moment: betrayal on move " .. traitor.detail .. "!"
 	end
 	local played, captures = 0, 0
 	for index, san in ipairs(if moves == "" then {} else string.split(moves, " ")) do
@@ -2891,6 +2891,7 @@ local function onDefect(view, sq, piece)
 	local rival = mine.model:GetAttribute(PREFIX[OTHER[side]] .. "Name")
 	local current = {
 		setup = "Something is wrong with the " .. name .. " on " .. square .. "…",
+		ours = ours,
 		title = if ours then "Betrayal!" else "Betrayed!",
 		text = if ours
 			then "Their " .. name .. " was working for you all along!"
@@ -2975,6 +2976,7 @@ BoardView.__index = BoardView
 
 local TRAY_SCALE = 0.62
 local FULL_SET = { 8, 2, 2, 2, 1 }
+local HOVER_HEIGHT = 0.5 -- на скільки піднято вибрану фігуру
 
 local MARKS = {
 	last = { color = Color3.fromRGB(250, 214, 80), transparency = 0.5, height = 0.03 },
@@ -3008,6 +3010,8 @@ function BoardView.new(model, parent)
 		audible = false, -- звук чути лише на своїй дошці
 		onDefect = nil, -- функція(клітинка, фігура): щойно почалася сцена зради
 		traySignature = "",
+		traitorSignature = "",
+		hovering = nil, -- { sq, record }: піднята фігура
 	}, BoardView)
 end
 
@@ -3149,6 +3153,7 @@ function BoardView:animateDefection(sq, state)
 	local record = self.pieces[sq]
 	local position = self:squarePosition(sq)
 	Motions.settle(record)
+	self.hovering = nil
 	record.piece = board[sq]
 	local kingSquare = Chess.kingSquare(state, -math.sign(record.piece)) -- кого зрадили
 	local rest = self:pieceCFrame(sq, record.piece)
@@ -3288,12 +3293,31 @@ function BoardView:mark(folder, sq, style)
 		part.CFrame = cframe
 	end
 	part.Parent = folder
+	return part
+end
+
+-- Піднімає вибрану фігуру, а попередню ставить на місце, якщо вона ще там.
+function BoardView:hover(sq)
+	local last = self.hovering
+	if last and last.sq == sq and last.record == self.pieces[sq] then
+		return
+	end
+	self.hovering = nil
+	if last and self.pieces[last.sq] == last.record then
+		Motions.play(last.record, Motions.HOVER, Motions.hover(self:pieceCFrame(last.sq, last.record.piece), HOVER_HEIGHT, 0))
+	end
+	local record = sq and self.pieces[sq]
+	if record then
+		self.hovering = { sq = sq, record = record }
+		Motions.play(record, Motions.HOVER, Motions.hover(self:pieceCFrame(sq, record.piece), 0, HOVER_HEIGHT))
+	end
 end
 
 -- moves: список легальних ходів вибраної фігури.
 function BoardView:showSelection(sq, moves)
 	local folder = self.markFolders.selection
 	folder:ClearAllChildren()
+	self:hover(sq)
 	if not sq then
 		return
 	end
@@ -3305,7 +3329,7 @@ function BoardView:showSelection(sq, moves)
 			seen[to] = true
 			local takes = self.state.board[to] ~= 0
 				or (to == self.state.ep and math.abs(self.state.board[sq]) == Chess.PAWN)
-			self:mark(folder, to, if takes then "capture" else "move")
+			Effects.grow(self:mark(folder, to, if takes then "capture" else "move"))
 		end
 	end
 end
@@ -3314,10 +3338,18 @@ end
 -- а після партії — де ховалися обидва.
 -- Їх бачить лише власник цього екрана.
 function BoardView:showTraitors(squares)
+	local signature = table.concat(squares, " ")
+	if signature == self.traitorSignature then
+		return
+	end
+	self.traitorSignature = signature
 	local folder = self.markFolders.traitor
 	folder:ClearAllChildren()
-	for _, sq in ipairs(squares) do
-		self:mark(folder, sq, "traitor")
+	for order, sq in ipairs(squares) do
+		local part = self:mark(folder, sq, "traitor")
+		if #squares > 1 then -- кілька клітинок спалахують по черзі, разом із картками у вікні
+			Effects.appear(part, 0.23 + order * 0.12)
+		end
 	end
 end
 
@@ -3498,7 +3530,47 @@ end
 
 return CameraRig
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Easing</string><ProtectedString name="Source"><![CDATA[-- Плавність рухів: частка шляху 0..1. Ті самі криві, що й у макеті «Анімації Traitor Chess».
+
+local Easing = {}
+
+-- Яка частина відрізка часу від a до b уже минула.
+function Easing.part(t, a, b)
+	return math.clamp((t - a) / (b - a), 0, 1)
+end
+
+function Easing.sine(p)
+	return (1 - math.cos(p * math.pi)) / 2
+end
+
+function Easing.out(p)
+	return 1 - (1 - p) ^ 2
+end
+
+-- Туди й назад: 0, 1, 0.
+function Easing.hop(p)
+	return math.sin(p * math.pi)
+end
+
+-- Трохи перелітає за 1 й повертається.
+function Easing.overshoot(p)
+	return 1 + 2.7 * (p - 1) ^ 3 + 1.7 * (p - 1) ^ 2
+end
+
+function Easing.bounce(p)
+	if p < 1 / 2.75 then
+		return 7.5625 * p ^ 2
+	elseif p < 2 / 2.75 then
+		return 7.5625 * (p - 1.5 / 2.75) ^ 2 + 0.75
+	elseif p < 2.5 / 2.75 then
+		return 7.5625 * (p - 2.25 / 2.75) ^ 2 + 0.9375
+	end
+	return 7.5625 * (p - 2.625 / 2.75) ^ 2 + 0.984375
+end
+
+return Easing
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
 -- Кольори, розміри й тривалості взято з макета «Анімації Traitor Chess» у Claude Design.
 
 local Lighting = game:GetService("Lighting")
@@ -3595,6 +3667,20 @@ local function tile(position, color, transparency, hold, fade)
 	part.Material = Enum.Material.SmoothPlastic
 	tween(part, fade, { Transparency = 1 }, Enum.EasingStyle.Linear, hold)
 	task.delay(hold + fade, part.Destroy, part)
+end
+
+-- Позначка на дошці проступає з порожнечі.
+function Effects.appear(part, delay)
+	local transparency = part.Transparency
+	part.Transparency = 1
+	tween(part, 0.2, { Transparency = transparency }, nil, delay)
+end
+
+-- Кружечок ходу виростає з нічого, трохи пружинячи.
+function Effects.grow(part)
+	local size = part.Size
+	part.Size = Vector3.new(size.X, 0.1, 0.1)
+	tween(part, 0.26, { Size = size }, Enum.EasingStyle.Back)
 end
 
 -- Світіння самої фігури. Лежить окремо від неї: BoardView чекає в моделі лише деталі.
@@ -3719,7 +3805,7 @@ function Effects.charge(position, model, seconds)
 	end
 	tile(position, VIOLET, 0.25, seconds + 0.6, 0.6)
 	for i = 0, 2 do -- кільця збігаються на кожен удар звуку
-		task.delay(0.35 + i * 0.3, ring, position, LILAC, 5.5, 0.8, 0.25)
+		task.delay(0.25 + i * 0.3, ring, position, LILAC, 5.5, 0.8, 0.25)
 	end
 	glow(model, VIOLET, 1, 0.35, seconds)
 end
@@ -3753,7 +3839,7 @@ end
 
 return Effects
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
+<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
 -- перетворення пішака, повідомлення.
 -- Намальовані в Claude Design (сторінка «Вікна»). На телефоні вікна мають власну, компактну розкладку.
 
@@ -3762,6 +3848,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Easing = require(script.Parent:WaitForChild("Easing"))
+local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
 local Kit = require(script.Parent:WaitForChild("HudKit"))
 
 local Hud = {}
@@ -3772,6 +3860,7 @@ local PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING = 1, 2, 3, 4, 5, 6
 local NAMES = { "Pawn", "Knight", "Bishop", "Rook", "Queen", "King" }
 local COLOR_NAMES = { w = "White", b = "Black" }
 local CENTER = Enum.TextXAlignment.Center
+local part, sine, out, hop, overshoot = Easing.part, Easing.sine, Easing.out, Easing.hop, Easing.overshoot
 
 -- Екран, нижчий за це, вважаємо телефоном.
 local COMPACT_BELOW = 620
@@ -3825,10 +3914,13 @@ function Hud:fit()
 end
 
 function Hud:build()
+	HudMotions.stopAll()
+	HudMotions.instant = true -- гравець ці вікна вже бачив, тож удруге вони не виїжджають
 	self.gui:ClearAllChildren()
-	self.scales = {}
+	self.scales, self.rests = {}, {}
+	self.current, self.shownHint, self.inviting = nil, nil, nil
 	self:buildHome()
-	self.about, self.shownPicks, self.shownMoves, self.shownKings, self.toastToken = nil, nil, nil, nil, nil
+	self.about, self.shownPicks, self.pickScales, self.shownMoves, self.shownKings, self.toastToken = nil, nil, nil, nil, nil, nil
 	self:buildWaiting()
 	self:buildPicking()
 	self:buildMatch()
@@ -3843,6 +3935,7 @@ function Hud:build()
 	if self.scene then
 		self:drawScene()
 	end
+	HudMotions.instant = false
 end
 
 ---------------------------------------------------------------------------
@@ -3850,7 +3943,7 @@ end
 ---------------------------------------------------------------------------
 
 function Hud:addScale(frame)
-	self.scales[#self.scales + 1] = make("UIScale", { Parent = frame })
+	self.scales[#self.scales + 1] = make("UIScale", { Scale = 1, Parent = frame })
 end
 
 -- Вікно біля правого краю екрана.
@@ -3873,6 +3966,7 @@ function Hud:window(items, pad, properties, gap)
 	Kit.corner(14).Parent = window
 	Kit.padding(pad, pad).Parent = window
 	self:addScale(window)
+	self.rests[window] = settings.Position
 	return window
 end
 
@@ -3950,12 +4044,24 @@ end
 -- Гравець не за дошкою: одна велика кнопка внизу, між джойстиком і стрибком.
 function Hud:buildHome()
 	local small = self.layout.compact
+	local height = if small then 56 else 68
+	local play = Kit.button("Play", colors.gold, height, function()
+		HudMotions.play("play", 0.25, function(t)
+			self.playScale.Scale = 1 - 0.08 * hop(t / 0.25)
+		end, function()
+			self:invite()
+		end)
+		self.handlers.play()
+	end, {
+		font = "title",
+		size = if small then 34 else 42,
+		color = colors.ink,
+	})
+	self.playGleam = Kit.gleam(play)
+	local place
+	place, self.playScale = Kit.springy(play, height)
 	self.home = self:window({
-		Kit.button("Play", colors.gold, if small then 56 else 68, self.handlers.play, {
-			font = "title",
-			size = if small then 34 else 42,
-			color = colors.ink,
-		}),
+		place,
 		Kit.label("strong", if small then 14 else 16, colors.lilac, "One of their pieces works for you!", {
 			TextXAlignment = CENTER,
 		}),
@@ -4094,17 +4200,24 @@ function Hud:buildTraitor()
 	end
 	local steps = Kit.grid(#dots, 8, 5, dots)
 
-	local action = Kit.button("Betray!", colors.violet, if small then 50 else 56, self.handlers.betray, {
+	local actionHeight = if small then 50 else 56
+	local action = Kit.button("Betray!", colors.violet, actionHeight, function()
+		HudMotions.play("betray", 0.25, function(t)
+			self:poseBetray(0, hop(t / 0.25))
+		end)
+		self.handlers.betray()
+	end, {
 		font = "title",
 		size = if small then 28 else 32,
 		color = colors.white,
 	})
-	make("UIStroke", {
+	local edge = make("UIStroke", {
 		Color = colors.violetEdge,
 		Thickness = 2,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = action,
 	})
+	local actionPlace, actionScale = Kit.springy(action, actionHeight)
 	local reason = Kit.label("bold", 16, colors.text, "", {
 		BackgroundColor3 = colors.violetDim,
 		BackgroundTransparency = 0,
@@ -4114,7 +4227,7 @@ function Hud:buildTraitor()
 	Kit.corner(8).Parent = reason
 
 	self.traitor = {
-		frame = self:band({ header, steps, action, reason }),
+		frame = self:band({ header, steps, actionPlace, reason }),
 		art = art,
 		showArt = showArt,
 		lost = lost,
@@ -4123,7 +4236,9 @@ function Hud:buildTraitor()
 		note = note,
 		steps = steps,
 		dots = dots,
-		action = action,
+		action = actionPlace,
+		actionScale = actionScale,
+		edge = edge,
 		reason = reason,
 	}
 end
@@ -4134,9 +4249,31 @@ function Hud:buildHint()
 		FontFace = Kit.face("bold"),
 		TextXAlignment = CENTER,
 	})
-	self.hint = Kit.column(0, { self.hintText }, { BackgroundColor3 = colors.lilac, BackgroundTransparency = 0, Visible = false })
-	Kit.corner(8).Parent = self.hint
-	Kit.padding(10, 8).Parent = self.hint
+	self.hintCard = Kit.column(0, { self.hintText }, { BackgroundColor3 = colors.lilac, BackgroundTransparency = 0 })
+	Kit.corner(8).Parent = self.hintCard
+	Kit.padding(10, 8).Parent = self.hintCard
+	self.hint, self.hintScale = Kit.springy(self.hintCard, 0)
+	self.hint.Visible, self.hintShare = false, 0
+	self.hintCard:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		self:fitHint()
+	end)
+end
+
+-- Місце під підказку: частка hintShare від висоти картки.
+function Hud:fitHint()
+	local height = self.hintCard.AbsoluteSize.Y / (self.hintScale.Scale * self.scales[1].Scale)
+	self.hint.Size = UDim2.new(1, 0, 0, height * self.hintShare)
+end
+
+-- share: 0 — підказки немає, 1 — розгорнута. Список ходів стискається, щоб дати їй місце.
+function Hud:poseHint(share, size)
+	self.hintShare, self.hintScale.Scale = math.clamp(share, 0, 1), size
+	self.hint.Visible = share > 0 or self.shownHint ~= nil
+	self.hint.ClipsDescendants = share < 1
+	self:fitHint()
+	if self.moves then
+		self.moves.Size = UDim2.new(1, 0, 0, math.round(154 - 62 * self.hintShare))
+	end
 end
 
 function Hud:buildMoves()
@@ -4231,7 +4368,19 @@ end
 local function revealCard(L)
 	local size = if L.compact then 34 else 42
 	local left = size + 16
-	local tile, showPiece = Kit.tile(KNIGHT, size, { Position = UDim2.fromOffset(6, 6) })
+	local tile, showPiece = Kit.tile(KNIGHT, size, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(6 + size / 2, 6 + size / 2),
+	})
+	local riddle = Kit.label("title", size - 8, colors.violet, "?", {
+		BackgroundColor3 = colors.lilac,
+		BackgroundTransparency = 0,
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = CENTER,
+		ZIndex = 2,
+		Parent = tile,
+	})
+	Kit.corner(6).Parent = riddle
 	local title = Kit.label("bold", if L.compact then 14 else 16, colors.white, "", {
 		Position = UDim2.fromOffset(left, 5),
 		Size = UDim2.new(1, -left - 6, 0, 20),
@@ -4243,12 +4392,26 @@ local function revealCard(L)
 		Size = UDim2.new(1, -left - 6, 0, 18),
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
-	local frame = make("Frame", {
+	local face = make("Frame", {
 		BackgroundColor3 = colors.violetDeep,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, size + 12),
 	}, { Kit.corner(8), tile, title, note })
-	return { frame = frame, showPiece = showPiece, title = title, note = note }
+	local frame, scale = Kit.springy(face, size + 12)
+
+	local card = { frame = frame, showPiece = showPiece, turned = 1, riddle = "", name = "", fate = "" }
+	-- p: 0 — картка ще зі знаком «?», 1 — уже перевернута.
+	function card.turn(p)
+		card.turned = p
+		local secret, flash = p < 0.5, hop(p)
+		tile.Size = UDim2.fromOffset(math.max(1, math.round(size * math.abs(math.cos(p * math.pi)))), size)
+		riddle.Visible = secret
+		title.Text, note.Text = if secret then card.riddle else card.name, if secret then "" else card.fate
+		title.Position = if secret then UDim2.new(0, left, 0.5, -10) else UDim2.fromOffset(left, 5)
+		face.BackgroundColor3 = colors.violetDeep:Lerp(colors.violetEdge, 0.7 * flash)
+		scale.Scale = 1 + 0.04 * flash
+	end
+	return card
 end
 
 -- Результат стає на місце панелі партії, щоб було видно останню позицію на дошці.
@@ -4285,12 +4448,15 @@ function Hud:buildResult()
 		Kit.button("Easier bot", colors.card, 48, function() handlers.rematch(self.view.easier) end, { size = 16 }),
 		Kit.button("Leave", colors.card, 48, handlers.leave, { size = 16 }),
 	})
+	local titlePlace, highlightPlace
+	titlePlace, self.titleScale = Kit.springy(self.resultTitle, if small then 50 else 70)
+	highlightPlace, self.highlightScale = Kit.springy(self.highlight, if small then 18 else 20)
 	local body = Kit.column(if small then 6 else 10, {
-		self.resultTitle,
+		titlePlace,
 		self.resultText,
 		self.myTraitor.frame,
 		self.theirTraitor.frame,
-		self.highlight,
+		highlightPlace,
 		Kit.button("Play again", colors.gold, if small then 48 else 52, function() handlers.rematch() end, { size = 19, color = colors.ink }),
 		self.onlyLeave,
 		self.easierKeys,
@@ -4343,6 +4509,13 @@ function Hud:buildScene()
 		Parent = self.sceneBottom,
 	})
 	self:addScale(self.sceneReveal)
+	self.sceneScale = self.scales[#self.scales]
+end
+
+-- share: 0 — чорні смуги за краєм екрана, 1 — на місці.
+function Hud:poseBars(share)
+	self.sceneTop.Position = UDim2.fromScale(0.5, -0.1 * (1 - share))
+	self.sceneBottom.Position = UDim2.fromScale(0.5, 1 + 0.27 * (1 - share))
 end
 
 function Hud:drawScene()
@@ -4356,22 +4529,31 @@ function Hud:drawScene()
 	self.sceneSetup.Text, self.sceneSetup.Visible = scene.setup, not scene.revealed
 	self.sceneReveal.Visible = scene.revealed
 	self.sceneTitle.Text, self.sceneText.Text = scene.title, scene.text
+	self.sceneTitle.TextColor3 = if scene.ours then colors.gold else colors.white
 	self.sceneArt:ClearAllChildren()
 	local size = self.sceneArt.Size
 	Kit.split(scene.piece, size.X.Offset, size.Y.Offset, { Parent = self.sceneArt })
 end
 
--- scene: { setup — перший напис, title, text — напис після розкриття, piece — ким став зрадник,
+-- scene: { setup — перший напис, ours — зрадник працював на нас, title, text — напис після розкриття, piece — ким став зрадник,
 -- reveal — через скільки секунд розкриття }. Решту вікон сховано до hideScene.
 function Hud:showScene(scene)
 	self.scene = scene
 	scene.revealed = false
 	self:drawScene()
+	HudMotions.play("scene", 0.35, function(t)
+		self:poseBars(out(part(t, 0, 0.25)))
+		self.sceneSetup.TextTransparency = 1 - part(t, 0.15, 0.35)
+	end)
 	self:render(self.view)
 	task.delay(scene.reveal, function()
 		if self.scene == scene then
 			scene.revealed = true
 			self:drawScene()
+			local full = self.sceneScale.Scale
+			HudMotions.play("scene", 0.22, function(t) -- напис «б'є» разом із фігурою
+				self.sceneScale.Scale = full * (1.3 - 0.3 * overshoot(t / 0.22))
+			end)
 		end
 	end)
 end
@@ -4379,7 +4561,12 @@ end
 function Hud:hideScene()
 	if self.scene then
 		self.scene = nil
-		self:drawScene()
+		self.sceneSetup.Visible, self.sceneReveal.Visible = false, false
+		HudMotions.play("scene", 0.2, function(t)
+			self:poseBars(1 - t / 0.2)
+		end, function()
+			self:drawScene()
+		end)
 		self:render(self.view)
 	end
 end
@@ -4462,10 +4649,30 @@ function Hud:setHint(text)
 	if self.view then
 		self.view.hint = text
 	end
-	self.hint.Visible = text ~= nil and self.asking == nil
-	self.hintText.Text = text or ""
-	if self.moves then
-		self.moves.Size = UDim2.new(1, 0, 0, if self.hint.Visible then 92 else 154)
+	local before, wanted = self.shownHint, if self.asking then nil else text
+	if wanted == before then
+		return
+	end
+	self.shownHint = wanted
+	if wanted then
+		self.hintText.Text = wanted
+	end
+	if self.asking then
+		HudMotions.stop("hint")
+		self:poseHint(0, 1)
+	elseif not wanted then
+		HudMotions.play("hint", 0.3, function(t)
+			self:poseHint(1 - sine(t / 0.3), 1)
+		end)
+	elseif before then -- новий текст: картка коротко стискається
+		HudMotions.play("hint", 0.2, function(t)
+			self:poseHint(1, 0.88 + 0.12 * sine(t / 0.2))
+		end)
+	else
+		HudMotions.play("hint", 0.3, function(t)
+			local show = overshoot(t / 0.3)
+			self:poseHint(show, 0.8 + 0.2 * show)
+		end)
 	end
 end
 
@@ -4532,14 +4739,29 @@ function Hud:renderPicks(view)
 		return
 	end
 	self.shownPicks = signature
-	clearButtons(self.picks)
+	for _, scale in ipairs(self.pickScales or {}) do
+		scale.Parent.Parent:Destroy()
+	end
+	self.pickScales = {}
 	for order, candidate in ipairs(view.candidates) do
 		local kind, square = string.match(candidate, "(%d):(%w+)")
 		kind = tonumber(kind)
-		pieceCard(order, -kind * sign(view.side), NAMES[kind] .. " " .. square, colors.violetCard, colors.white, nil, function()
+		local card = pieceCard(order, -kind * sign(view.side), NAMES[kind] .. " " .. square, colors.violetCard, colors.white, nil, function()
 			self.handlers.choose(square)
-		end).Parent = self.picks
+		end)
+		card.Size = UDim2.fromScale(1, 1)
+		local place, scale = Kit.springy(card)
+		place.LayoutOrder, place.Parent = order, self.picks
+		self.pickScales[order] = scale
 	end
+end
+
+-- beat — наскільки кнопка зради спалахнула, press — наскільки її втиснуто.
+function Hud:poseBetray(beat, press)
+	local parts = self.traitor
+	parts.actionScale.Scale = 1 + 0.035 * beat - 0.08 * press
+	parts.edge.Thickness = 2 + 4 * beat
+	parts.edge.Color = colors.violetEdge:Lerp(colors.white, 0.6 * beat)
 end
 
 function Hud:renderTraitor(view)
@@ -4571,6 +4793,14 @@ function Hud:renderTraitor(view)
 	parts.note.Text = note
 	parts.note.TextColor3 = if gone then colors.muted else colors.lilac
 	parts.action.Visible = state == "ready"
+	-- Поки гравець ще не зраджував, кнопка двічі спалахує слідом за підказкою.
+	local inviting = state == "ready" and view.hint ~= nil
+	if inviting and not self.inviting then
+		HudMotions.play("betray", 1.8, function(t)
+			self:poseBetray(hop(part(t, 0.6, 1.1)) + hop(part(t, 1.3, 1.8)), 0)
+		end)
+	end
+	self.inviting = inviting
 	parts.reason.Visible = reason ~= nil
 	parts.reason.Text = reason or ""
 	parts.steps.Visible = state == "locked"
@@ -4660,8 +4890,10 @@ local function reveal(card, traitor, title, fates, color)
 	card.frame.Visible = traitor ~= nil
 	if traitor then
 		card.showPiece(traitor.kind * color)
-		card.title.Text = title .. ": " .. NAMES[traitor.kind] .. " " .. traitor.home
-		card.note.Text = string.format(fates[traitor.fate], traitor.detail)
+		card.riddle = title .. " was…"
+		card.name = title .. ": " .. NAMES[traitor.kind] .. " " .. traitor.home
+		card.fate = string.format(fates[traitor.fate], traitor.detail)
+		card.turn(card.turned)
 	end
 end
 
@@ -4681,8 +4913,89 @@ function Hud:renderResult(view)
 	local signature = view.side .. view.outcome
 	if signature ~= self.shownKings then
 		self.shownKings = signature
-		Kit.showKings(self.kings, sign(view.side), view.outcome)
+		self.poseKings = Kit.showKings(self.kings, sign(view.side), view.outcome)
 	end
+end
+
+---------------------------------------------------------------------------
+-- Поява вікон. Тривалості взято зі сторінки «Нові функції» в Claude Design
+---------------------------------------------------------------------------
+
+-- Вікно зсувається на своє місце з відстані x, y. leaving: навпаки, зсувається туди й зникає.
+function Hud:slide(window, x, y, seconds, leaving)
+	local rest = self.rests[window]
+	window.Visible = true
+	HudMotions.play(window, seconds, function(t)
+		local away = if leaving then sine(t / seconds) else 1 - overshoot(t / seconds)
+		local scale = self.scales[1].Scale * away
+		window.Position = rest + UDim2.fromOffset(x * scale, y * scale)
+	end, function()
+		window.Position = rest
+		window.Visible = not leaving
+	end)
+end
+
+-- Кнопка Play раз на чотири секунди «дихає», і по ній пробігає блиск.
+function Hud:invite()
+	if self.current == self.home then
+		HudMotions.loop("play", 4, function(t)
+			self.playScale.Scale = 1 + 0.04 * hop(part(t, 0.7, 1.5))
+			self.playGleam(part(t, 0.8, 1.35))
+		end)
+	end
+end
+
+-- Переможений король падає, вистрибує заголовок, а картки зрадників перевертаються одна за одною.
+function Hud:revealResult()
+	HudMotions.play("result", 2.7, function(t)
+		self.poseKings(t)
+		self.titleScale.Scale = 0.5 + 0.5 * overshoot(part(t, 0.7, 1))
+		self.resultTitle.TextTransparency = 1 - part(t, 0.7, 0.8)
+		self.resultText.TextTransparency = 1 - part(t, 0.95, 1.15)
+		self.myTraitor.turn(part(t, 1.3, 1.7))
+		self.theirTraitor.turn(part(t, 1.85, 2.25))
+		self.highlightScale.Scale = 0.7 + 0.3 * overshoot(part(t, 2.4, 2.7))
+		self.highlight.TextTransparency = 1 - part(t, 2.4, 2.5)
+	end)
+end
+
+-- Показує одне вікно замість попереднього. window: nil — під час сцени зради.
+function Hud:open(window)
+	local last = self.current
+	if window == last then
+		return
+	end
+	self.current = window
+	if last == self.home then
+		HudMotions.stop("play")
+		self:slide(last, 0, 170, 0.3, true)
+	elseif last and last == self.match and self.scene then
+		self:slide(last, 420, 0, 0.35, true)
+	elseif last then
+		HudMotions.stop(last)
+		last.Position, last.Visible = self.rests[last], false
+	end
+
+	if window == self.home then
+		self:slide(window, 0, 150, 0.45)
+		self:invite()
+	elseif window == self.picking then
+		self:slide(window, 420, 0, 0.4)
+		HudMotions.play("picks", 1.1, function(t)
+			for i, scale in ipairs(self.pickScales) do
+				local from = 0.23 + i * 0.12
+				scale.Scale = 0.6 + 0.4 * overshoot(part(t, from, from + 0.3))
+			end
+		end)
+	elseif window == self.result then
+		self:slide(window, 0, 90, 0.4)
+		self:revealResult()
+	elseif window == self.match and self.sceneWas then
+		self:slide(window, 420, 0, 0.4)
+	elseif window then
+		window.Visible = true
+	end
+	self.sceneWas = self.scene ~= nil
 end
 
 -- view: nil, якщо гравець не за дошкою, інакше { phase = waiting | choosing | playing | over, side = w | b,
@@ -4699,13 +5012,18 @@ function Hud:render(view)
 	if self.scene then
 		phase = "scene" -- поки триває сцена зради, усі вікна сховано
 	end
-	self.home.Visible = phase == nil
-	self.waiting.Visible = phase == "waiting"
-	self.picking.Visible = phase == "choosing" and view.candidates ~= nil
-	self.picked.Visible = phase == "choosing" and view.candidates == nil
-	self.match.Visible = phase == "playing"
-	self.result.Visible = phase == "over"
+	self:fill(phase, view)
+	local windows = {
+		waiting = self.waiting,
+		choosing = if view and view.candidates then self.picking else self.picked,
+		playing = self.match,
+		over = self.result,
+	}
+	self:open(if phase then windows[phase] else self.home)
+end
 
+-- Оновлює вміст вікна цієї фази.
+function Hud:fill(phase, view)
 	if phase == "playing" then
 		-- Про кожну пропозицію нічиєї питаємо один раз.
 		if view.drawOffered and not self.heardOffer then
@@ -4722,6 +5040,11 @@ function Hud:render(view)
 	end
 
 	self.asking, self.heardOffer = nil, false
+	if phase ~= "scene" and self.shownHint then -- наступна партія почнеться без старої підказки
+		HudMotions.stop("hint")
+		self.shownHint = nil
+		self:poseHint(0, 1)
+	end
 	self.promotion.Visible = false
 	if phase == "waiting" and self.about then
 		self.about.Visible = view.traitorMode
@@ -4770,12 +5093,13 @@ end
 
 return Hud
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
+<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
 -- Розміри й кольори взято з макета вікон у Claude Design.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+local Easing = require(script.Parent:WaitForChild("Easing"))
 
 local Kit = {}
 
@@ -4936,6 +5260,43 @@ function Kit.paragraph(size, color, caption, properties)
 	}, properties))
 end
 
+-- Місце сталої висоти, у якому item може збільшуватися й зменшуватися, не зсуваючи сусідів.
+-- Повертає ще й UIScale елемента. height: nil — місце займе всю клітинку сітки.
+function Kit.springy(item, height)
+	item.AnchorPoint, item.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+	local scale = make("UIScale", { Scale = 1, Parent = item })
+	return make("Frame", {
+		BackgroundTransparency = 1,
+		Size = if height then UDim2.new(1, 0, 0, height) else UDim2.fromScale(1, 1),
+	}, { item }), scale
+end
+
+-- Блиск, що пробігає по кнопці. Повертає функцію від частки шляху 0..1.
+function Kit.gleam(button)
+	local gradient = make("UIGradient", {
+		Rotation = 18,
+		Offset = Vector2.new(-1, 0),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.44, 1),
+			NumberSequenceKeypoint.new(0.47, 0.55),
+			NumberSequenceKeypoint.new(0.53, 0.55),
+			NumberSequenceKeypoint.new(0.56, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+	make("Frame", {
+		BackgroundColor3 = colors.white,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Parent = button,
+	}, { Kit.corner(8), gradient })
+	return function(p)
+		gradient.Offset = Vector2.new(2 * p - 1, 0)
+	end
+end
+
 -- style: { size, font, color } напису, якщо він незвичайний.
 function Kit.button(caption, background, height, onClick, style)
 	style = style or {}
@@ -5057,22 +5418,110 @@ function Kit.split(piece, width, height, properties)
 end
 
 -- Два королі для вікна результату: ліворуч наш (color: 1 або -1), праворуч суперника; переможений лежить.
+-- Повертає позу від секунд: переможений падає, переможець підстрибує, а після нічиєї обидва кивають.
 function Kit.showKings(viewport, color, outcome)
 	viewport:ClearAllChildren()
+	local kings = {}
 	local function king(piece, x, lean)
 		local model = PieceBuilder.create(piece)
-		model:PivotTo(CFrame.new(x, if lean == 0 then 0 else 1.4, 0) * CFrame.Angles(0, 0, math.rad(90 * lean)))
 		model.Parent = viewport
+		table.insert(kings, function(t)
+			local height, angle = 0, 0
+			if lean ~= 0 then
+				local fall = Easing.bounce(Easing.part(t, 0.35, 1))
+				height, angle = 1.4 * fall, 90 * lean * fall
+			elseif outcome == "draw" then
+				angle = 9 * math.sign(x) * Easing.hop(Easing.part(t, 0.5, 1))
+			else
+				height = 0.7 * Easing.hop(Easing.part(t, 0.75, 1.05))
+			end
+			model:PivotTo(CFrame.new(x, height, 0) * CFrame.Angles(0, 0, math.rad(angle)))
+		end)
 	end
 	king(6 * color, if outcome == "lose" then -0.6 else -2, if outcome == "lose" then 1 else 0)
 	king(-6 * color, if outcome == "win" then 0.6 else 2, if outcome == "win" then -1 else 0)
 	local middle = if outcome == "win" then 1.9 elseif outcome == "lose" then -1.9 else 0
 	aim(viewport, Vector3.new(middle, 3.1, 0), Vector3.new(0, 0.2, 0.98), 8.2)
+	local function pose(t)
+		for _, move in ipairs(kings) do
+			move(t)
+		end
+	end
+	pose(math.huge)
+	return pose
 end
 
 return Kit
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
+<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">HudMotions</string><ProtectedString name="Source"><![CDATA[-- Програє рухи вікон. Поза — функція від секунд, що розставляє елементи.
+-- Рухи з однаковою назвою замінюють один одного.
+
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+
+local HudMotions = {
+	instant = false, -- true: рухи одразу стають у кінцеву позу (коли вікна малюються заново)
+}
+
+local running = {} -- [назва] = з'єднання з RenderStepped
+
+function HudMotions.stop(name)
+	if running[name] then
+		running[name]:Disconnect()
+		running[name] = nil
+	end
+end
+
+function HudMotions.stopAll()
+	for name in pairs(table.clone(running)) do
+		HudMotions.stop(name)
+	end
+end
+
+-- onEnd викликається після останнього кадру, але не тоді, коли рух перервано.
+-- Хто ввімкнув у Roblox «Reduce Motion», одразу бачить кінцеву позу.
+function HudMotions.play(name, seconds, pose, onEnd)
+	HudMotions.stop(name)
+	local function finish()
+		pose(seconds)
+		if onEnd then
+			onEnd()
+		end
+	end
+	if HudMotions.instant or GuiService.ReducedMotionEnabled then
+		finish()
+		return
+	end
+	pose(0)
+	local elapsed = 0
+	running[name] = RunService.RenderStepped:Connect(function(dt)
+		elapsed += dt
+		if elapsed < seconds then
+			pose(elapsed)
+		else
+			HudMotions.stop(name)
+			finish()
+		end
+	end)
+end
+
+-- Повторює рух, доки його не зупинять.
+function HudMotions.loop(name, seconds, pose)
+	HudMotions.stop(name)
+	pose(0)
+	if GuiService.ReducedMotionEnabled then
+		return
+	end
+	local elapsed = 0
+	running[name] = RunService.RenderStepped:Connect(function(dt)
+		elapsed = (elapsed + dt) % seconds
+		pose(elapsed)
+	end)
+end
+
+return HudMotions
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
 --
 -- Поза — функція від секунд, що повертає CFrame фігури і, якщо треба, її масштаб.
 
@@ -5080,12 +5529,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Easing = require(script.Parent:WaitForChild("Easing"))
 
 local Motions = {
 	MOVE = 0.38, -- політ фігури до клітинки
 	HIT = 0.28, -- коли фігура б'є жертву
 	KNOCK_END = 0.68, -- коли збита фігура зникла
 	ROOK_DELAY = 0.12, -- на скільки тура відстає від короля під час рокіровки
+	HOVER = 0.2, -- скільки піднімається вибрана фігура
 	PROMOTE = 0.42, -- коли замість пішака з'являється нова фігура
 	PROMOTE_END = 0.8,
 	SHIVER = 0.5, -- скільки король тремтить від шаху
@@ -5101,38 +5552,7 @@ local Motions = {
 local LEAN = 9 -- нахил уперед під час ходу, градуси
 local LYING_LIFT = 1.1 -- на скільки підняти лежачу фігуру, щоб вона не провалилася в дошку
 
----------------------------------------------------------------------------
--- Плавність: частка шляху 0..1
----------------------------------------------------------------------------
-
--- Яка частина відрізка часу від a до b уже минула.
-local function part(t, a, b)
-	return math.clamp((t - a) / (b - a), 0, 1)
-end
-
-local function sine(p)
-	return (1 - math.cos(p * math.pi)) / 2
-end
-
-local function out(p)
-	return 1 - (1 - p) ^ 2
-end
-
--- Трохи перелітає за 1 й повертається.
-local function overshoot(p)
-	return 1 + 2.7 * (p - 1) ^ 3 + 1.7 * (p - 1) ^ 2
-end
-
-local function bounce(p)
-	if p < 1 / 2.75 then
-		return 7.5625 * p ^ 2
-	elseif p < 2 / 2.75 then
-		return 7.5625 * (p - 1.5 / 2.75) ^ 2 + 0.75
-	elseif p < 2.5 / 2.75 then
-		return 7.5625 * (p - 2.25 / 2.75) ^ 2 + 0.9375
-	end
-	return 7.5625 * (p - 2.625 / 2.75) ^ 2 + 0.984375
-end
+local part, sine, out, overshoot, bounce = Easing.part, Easing.sine, Easing.out, Easing.overshoot, Easing.bounce
 
 ---------------------------------------------------------------------------
 -- Програвання
@@ -5235,6 +5655,13 @@ function Motions.knockFade(t)
 	return part(t, Motions.HIT, Motions.KNOCK_END) ^ 2
 end
 
+-- Вибрана фігура піднімається над дошкою або стає назад.
+function Motions.hover(rest, from, to)
+	return function(t)
+		return CFrame.new(Vector3.yAxis * (from + (to - from) * out(part(t, 0, Motions.HOVER)))) * rest
+	end
+end
+
 function Motions.shiver(rest)
 	return function(t)
 		return rest * CFrame.Angles(0, 0, math.rad(math.sin(t * 50) * 6 * (1 - part(t, 0, Motions.SHIVER))))
@@ -5285,7 +5712,7 @@ end
 
 return Motions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")

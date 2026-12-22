@@ -149,6 +149,7 @@ REMOTES.Parent, Shared.Parent = ReplicatedStorage, ReplicatedStorage
 
 local USER_INPUT = { InputBegan = newSignal() }
 local HEARTBEAT = newSignal()
+local GUI_SERVICE = { ReducedMotionEnabled = false }
 RunService.Heartbeat = HEARTBEAT
 
 local WORKSPACE_CHILDREN = newInstance("Workspace", "Workspace")
@@ -161,6 +162,7 @@ local boardsFolder = newInstance("Folder", "Boards", workspace)
 local game = {
 	GetService = function(_, name)
 		if name == "RunService" then return RunService end
+		if name == "GuiService" then return GUI_SERVICE end
 		if name == "UserInputService" then return USER_INPUT end
 		if name == "ReplicatedStorage" then return ReplicatedStorage end
 		if name == "Players" then return { LocalPlayer = LOCAL_PLAYER } end

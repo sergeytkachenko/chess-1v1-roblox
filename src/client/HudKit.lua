@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+local Easing = require(script.Parent:WaitForChild("Easing"))
 
 local Kit = {}
 
@@ -164,6 +165,43 @@ function Kit.paragraph(size, color, caption, properties)
 	}, properties))
 end
 
+-- Місце сталої висоти, у якому item може збільшуватися й зменшуватися, не зсуваючи сусідів.
+-- Повертає ще й UIScale елемента. height: nil — місце займе всю клітинку сітки.
+function Kit.springy(item, height)
+	item.AnchorPoint, item.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+	local scale = make("UIScale", { Scale = 1, Parent = item })
+	return make("Frame", {
+		BackgroundTransparency = 1,
+		Size = if height then UDim2.new(1, 0, 0, height) else UDim2.fromScale(1, 1),
+	}, { item }), scale
+end
+
+-- Блиск, що пробігає по кнопці. Повертає функцію від частки шляху 0..1.
+function Kit.gleam(button)
+	local gradient = make("UIGradient", {
+		Rotation = 18,
+		Offset = Vector2.new(-1, 0),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.44, 1),
+			NumberSequenceKeypoint.new(0.47, 0.55),
+			NumberSequenceKeypoint.new(0.53, 0.55),
+			NumberSequenceKeypoint.new(0.56, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+	make("Frame", {
+		BackgroundColor3 = colors.white,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Parent = button,
+	}, { Kit.corner(8), gradient })
+	return function(p)
+		gradient.Offset = Vector2.new(2 * p - 1, 0)
+	end
+end
+
 -- style: { size, font, color } напису, якщо він незвичайний.
 function Kit.button(caption, background, height, onClick, style)
 	style = style or {}
@@ -285,17 +323,37 @@ function Kit.split(piece, width, height, properties)
 end
 
 -- Два королі для вікна результату: ліворуч наш (color: 1 або -1), праворуч суперника; переможений лежить.
+-- Повертає позу від секунд: переможений падає, переможець підстрибує, а після нічиєї обидва кивають.
 function Kit.showKings(viewport, color, outcome)
 	viewport:ClearAllChildren()
+	local kings = {}
 	local function king(piece, x, lean)
 		local model = PieceBuilder.create(piece)
-		model:PivotTo(CFrame.new(x, if lean == 0 then 0 else 1.4, 0) * CFrame.Angles(0, 0, math.rad(90 * lean)))
 		model.Parent = viewport
+		table.insert(kings, function(t)
+			local height, angle = 0, 0
+			if lean ~= 0 then
+				local fall = Easing.bounce(Easing.part(t, 0.35, 1))
+				height, angle = 1.4 * fall, 90 * lean * fall
+			elseif outcome == "draw" then
+				angle = 9 * math.sign(x) * Easing.hop(Easing.part(t, 0.5, 1))
+			else
+				height = 0.7 * Easing.hop(Easing.part(t, 0.75, 1.05))
+			end
+			model:PivotTo(CFrame.new(x, height, 0) * CFrame.Angles(0, 0, math.rad(angle)))
+		end)
 	end
 	king(6 * color, if outcome == "lose" then -0.6 else -2, if outcome == "lose" then 1 else 0)
 	king(-6 * color, if outcome == "win" then 0.6 else 2, if outcome == "win" then -1 else 0)
 	local middle = if outcome == "win" then 1.9 elseif outcome == "lose" then -1.9 else 0
 	aim(viewport, Vector3.new(middle, 3.1, 0), Vector3.new(0, 0.2, 0.98), 8.2)
+	local function pose(t)
+		for _, move in ipairs(kings) do
+			move(t)
+		end
+	end
+	pose(math.huge)
+	return pose
 end
 
 return Kit

@@ -197,7 +197,7 @@ end
 local function highlight(moves)
 	local traitor = revealed(side)
 	if traitor and traitor.fate == "betrayed" then
-		return "Best moment: your betrayal on move " .. traitor.detail .. "!"
+		return "Best moment: betrayal on move " .. traitor.detail .. "!"
 	end
 	local played, captures = 0, 0
 	for index, san in ipairs(if moves == "" then {} else string.split(moves, " ")) do
@@ -459,6 +459,7 @@ local function onDefect(view, sq, piece)
 	local rival = mine.model:GetAttribute(PREFIX[OTHER[side]] .. "Name")
 	local current = {
 		setup = "Something is wrong with the " .. name .. " on " .. square .. "…",
+		ours = ours,
 		title = if ours then "Betrayal!" else "Betrayed!",
 		text = if ours
 			then "Their " .. name .. " was working for you all along!"

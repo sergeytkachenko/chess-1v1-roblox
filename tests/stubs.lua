@@ -37,7 +37,8 @@ local workspace = setmetatable({
 
 local Vector3, CFrame, Color3, Enum, TweenInfo, RaycastParams, Instance =
 	STUB, STUB, STUB, STUB, STUB, STUB, STUB
-local Vector2, ColorSequence, NumberSequence, NumberRange, Font = STUB, STUB, STUB, STUB, STUB
+local Vector2, ColorSequence, NumberSequence, NumberSequenceKeypoint, NumberRange, Font =
+	STUB, STUB, STUB, STUB, STUB, STUB
 
 -- Скільки разів здригнулася камера.
 local SHAKES = { count = 0 }
@@ -60,13 +61,14 @@ function RunService.RenderStepped:Connect(callback)
 	function connection:Disconnect() handlers[connection] = nil end
 	return connection
 end
-local function STEP()
+-- STEP(секунди) просуває рухи лише на стільки.
+local function STEP(seconds)
 	local ready = {}
 	for _, callback in pairs(handlers) do
 		ready[#ready + 1] = callback
 	end
 	for _, callback in ipairs(ready) do
-		callback(10)
+		callback(seconds or 10)
 	end
 end
 

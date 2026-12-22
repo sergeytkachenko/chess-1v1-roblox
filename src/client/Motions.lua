@@ -6,12 +6,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Easing = require(script.Parent:WaitForChild("Easing"))
 
 local Motions = {
 	MOVE = 0.38, -- політ фігури до клітинки
 	HIT = 0.28, -- коли фігура б'є жертву
 	KNOCK_END = 0.68, -- коли збита фігура зникла
 	ROOK_DELAY = 0.12, -- на скільки тура відстає від короля під час рокіровки
+	HOVER = 0.2, -- скільки піднімається вибрана фігура
 	PROMOTE = 0.42, -- коли замість пішака з'являється нова фігура
 	PROMOTE_END = 0.8,
 	SHIVER = 0.5, -- скільки король тремтить від шаху
@@ -27,38 +29,7 @@ local Motions = {
 local LEAN = 9 -- нахил уперед під час ходу, градуси
 local LYING_LIFT = 1.1 -- на скільки підняти лежачу фігуру, щоб вона не провалилася в дошку
 
----------------------------------------------------------------------------
--- Плавність: частка шляху 0..1
----------------------------------------------------------------------------
-
--- Яка частина відрізка часу від a до b уже минула.
-local function part(t, a, b)
-	return math.clamp((t - a) / (b - a), 0, 1)
-end
-
-local function sine(p)
-	return (1 - math.cos(p * math.pi)) / 2
-end
-
-local function out(p)
-	return 1 - (1 - p) ^ 2
-end
-
--- Трохи перелітає за 1 й повертається.
-local function overshoot(p)
-	return 1 + 2.7 * (p - 1) ^ 3 + 1.7 * (p - 1) ^ 2
-end
-
-local function bounce(p)
-	if p < 1 / 2.75 then
-		return 7.5625 * p ^ 2
-	elseif p < 2 / 2.75 then
-		return 7.5625 * (p - 1.5 / 2.75) ^ 2 + 0.75
-	elseif p < 2.5 / 2.75 then
-		return 7.5625 * (p - 2.25 / 2.75) ^ 2 + 0.9375
-	end
-	return 7.5625 * (p - 2.625 / 2.75) ^ 2 + 0.984375
-end
+local part, sine, out, overshoot, bounce = Easing.part, Easing.sine, Easing.out, Easing.overshoot, Easing.bounce
 
 ---------------------------------------------------------------------------
 -- Програвання
@@ -159,6 +130,13 @@ end
 -- Прозорість збитої фігури в цю мить.
 function Motions.knockFade(t)
 	return part(t, Motions.HIT, Motions.KNOCK_END) ^ 2
+end
+
+-- Вибрана фігура піднімається над дошкою або стає назад.
+function Motions.hover(rest, from, to)
+	return function(t)
+		return CFrame.new(Vector3.yAxis * (from + (to - from) * out(part(t, 0, Motions.HOVER)))) * rest
+	end
 end
 
 function Motions.shiver(rest)

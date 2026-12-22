@@ -97,6 +97,20 @@ local function tile(position, color, transparency, hold, fade)
 	task.delay(hold + fade, part.Destroy, part)
 end
 
+-- Позначка на дошці проступає з порожнечі.
+function Effects.appear(part, delay)
+	local transparency = part.Transparency
+	part.Transparency = 1
+	tween(part, 0.2, { Transparency = transparency }, nil, delay)
+end
+
+-- Кружечок ходу виростає з нічого, трохи пружинячи.
+function Effects.grow(part)
+	local size = part.Size
+	part.Size = Vector3.new(size.X, 0.1, 0.1)
+	tween(part, 0.26, { Size = size }, Enum.EasingStyle.Back)
+end
+
 -- Світіння самої фігури. Лежить окремо від неї: BoardView чекає в моделі лише деталі.
 local function glow(model, color, from, to, seconds, hold)
 	local highlight = Instance.new("Highlight")
@@ -219,7 +233,7 @@ function Effects.charge(position, model, seconds)
 	end
 	tile(position, VIOLET, 0.25, seconds + 0.6, 0.6)
 	for i = 0, 2 do -- кільця збігаються на кожен удар звуку
-		task.delay(0.35 + i * 0.3, ring, position, LILAC, 5.5, 0.8, 0.25)
+		task.delay(0.25 + i * 0.3, ring, position, LILAC, 5.5, 0.8, 0.25)
 	end
 	glow(model, VIOLET, 1, 0.35, seconds)
 end
