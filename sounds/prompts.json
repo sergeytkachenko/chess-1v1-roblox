@@ -1,0 +1,11 @@
+[
+  { "name": "move", "seconds": 0.5, "text": "Single heavy wooden chess piece placed firmly on a wooden board, short satisfying toy-like clack, dry, close-up, no music" },
+  { "name": "capture", "seconds": 0.9, "text": "Cartoon chess capture: quick swoosh, then a chunky wooden smash with a comic bonk, punchy, short, no music" },
+  { "name": "check", "seconds": 1.0, "text": "Short alarming cartoon warning sting, two quick low brass stabs, tense and playful, game alert" },
+  { "name": "choose", "seconds": 0.9, "text": "Sneaky secret whisper swirl ending with a tiny mischievous magic sparkle, quiet, cartoon spy game selection sound" },
+  { "name": "betrayal", "seconds": 2.2, "text": "Dramatic cartoon betrayal reveal: sword unsheathed, over-the-top dun dun dun orchestra sting, then a goofy evil little chuckle" },
+  { "name": "start", "seconds": 1.4, "text": "Medieval toy trumpet fanfare, short, silly and heroic, start of a board game match" },
+  { "name": "win", "seconds": 2.5, "text": "Triumphant cartoon victory fanfare with cheerful crowd cheer and confetti pops, bright and funny" },
+  { "name": "lose", "seconds": 2.2, "text": "Funny sad trombone, wah wah wah, then a wooden chess king tips over and rolls on the board" },
+  { "name": "draw", "seconds": 1.3, "text": "Neutral comedic ending, two soft marimba notes and a confused cartoon boing, short" }
+]

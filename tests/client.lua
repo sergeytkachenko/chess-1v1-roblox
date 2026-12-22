@@ -1,0 +1,175 @@
+-- Наскрізний тест: справжній клієнт (Main, Hud, BoardView) грає зі справжнім сервером (Match).
+-- Перед запуском сюди підставляються tests/stubs.lua, tests/instances.lua та модулі гри.
+
+local passed, failed = 0, 0
+local function check(name, got, expected)
+	if got == expected then
+		passed += 1
+	else
+		failed += 1
+		print("FAIL " .. name .. ": got " .. tostring(got) .. ", expected " .. tostring(expected))
+	end
+end
+-- Що пролунало відтоді, як питали востаннє.
+local heard = {}
+Sounds.play = function(name) heard[#heard + 1] = name end
+local function sounds()
+	local text = table.concat(heard, " ")
+	table.clear(heard)
+	return text
+end
+local function sq(name)
+	return Chess.parseSquare(name)
+end
+
+local me = LOCAL_PLAYER
+local rival = { UserId = 2, DisplayName = "Суперник" }
+
+local model = newInstance("Model", "Board1", boardsFolder)
+model:SetAttribute("Mode", "traitor")
+model:SetAttribute("Origin", STUB)
+newInstance("Folder", "Squares", model)
+newInstance("BillboardGui", "Sign", newInstance("Part", "SignAnchor", model))
+
+local seats = {}
+for _, side in ipairs({ "w", "b" }) do
+	seats[side] = { prompt = { Enabled = true, Triggered = newSignal() }, ground = STUB }
+end
+local match = Match.new({ mode = "traitor", model = model, seats = seats, status = {} }, function(player, text)
+	if player == me then REMOTES.Toast.OnClientEvent:Fire(text) end
+end, function(player, gameId, square)
+	if player == me then REMOTES.Traitor.OnClientEvent:Fire(gameId, square) end
+end)
+-- Ті самі назви команд, що й у server/Main.lua.
+local ACTIONS = { rematch = "askRematch", draw = "offerDraw", bot = "addBot" }
+function REMOTES.Action:FireServer(name, ...)
+	match[ACTIONS[name] or name](match, me, ...)
+end
+
+-- Клацання по дошці: замість променя одразу кажемо, у яку клітинку влучили.
+local tapped
+function BoardView:pick() return tapped end
+local function tap(name)
+	tapped = sq(name)
+	CLOCK.now += 3
+	USER_INPUT.InputBegan:Fire({ UserInputType = Enum.UserInputType.Touch, Position = STUB }, false)
+	FLUSH()
+	STEP()
+end
+local function rivalMove(from, to)
+	match:move(rival, sq(from), sq(to), 0)
+	FLUSH()
+	STEP()
+end
+
+local gui -- усе, що намалював Hud
+local function visible(instance)
+	while instance and instance ~= gui do
+		if rawget(instance, "properties").Visible == false then return false end
+		instance = instance.Parent
+	end
+	return true
+end
+-- Видимий елемент, текст якого починається з prefix.
+local function shown(prefix)
+	for _, item in ipairs(gui:GetDescendants()) do
+		local text = rawget(item, "properties").Text
+		if text and string.sub(text, 1, #prefix) == prefix and visible(item) then
+			return item
+		end
+	end
+	return nil
+end
+local function traitorMarks()
+	local folder = WORKSPACE_CHILDREN.ChessPieces:GetChildren()[1]
+	return #folder:FindFirstChild("TraitorMarks"):GetChildren()
+end
+
+CLIENT_MAIN()
+FLUSH()
+gui = LOCAL_PLAYER.PlayerGui:FindFirstChild("ChessHud")
+
+check("no panel away from the board", shown("Чекаємо"), nil)
+seats.w.prompt.Triggered:Fire(me)
+FLUSH()
+check("mode is explained while waiting", shown("Режим «Зрадник»") ~= nil, true)
+check("bots are offered", shown("Легкий бот") ~= nil, true)
+
+seats.b.prompt.Triggered:Fire(rival)
+FLUSH()
+check("countdown", shown("Вибери зрадника: 15") ~= nil, true)
+CLOCK.now += 4
+HEARTBEAT:Fire()
+check("countdown goes on", shown("Вибери зрадника: 11") ~= nil, true)
+check("four candidates are marked", traitorMarks(), 4)
+tap("d8")
+check("queen cannot be chosen", model:GetAttribute("WhiteChosen"), false)
+check("silence so far", sounds(), "")
+tap("b8")
+check("tap chooses", model:GetAttribute("WhiteChosen"), true)
+check("choice sound", sounds(), "choose")
+check("only my traitor is marked", traitorMarks(), 1)
+check("waiting for the rival", shown("Суперник вибирає") ~= nil, true)
+match:choose(rival, sq("f1"))
+FLUSH()
+check("game begins", shown("Твій хід") ~= nil, true)
+check("start sound", sounds(), "start")
+check("betrayal is locked", shown("Зрада — з 5-го ходу") ~= nil, true)
+shown("Зрада — з 5-го ходу").Activated:Fire()
+check("locked button does nothing", #match.sans, 0)
+
+for _, pair in ipairs({ { "e2", "e4", "e7", "e5" }, { "g1", "f3", "b8", "c6" }, { "f1", "c4", "f8", "c5" }, { "d2", "d3", "g8", "f6" } }) do
+	tap(pair[1])
+	tap(pair[2])
+	check("not in rival turn", shown("Зрада!"), nil)
+	rivalMove(pair[3], pair[4])
+end
+check("moves were played by tapping", #match.sans, 8)
+check("move sounds", sounds(), "move move move move move move move move")
+check("traitor is still marked", traitorMarks(), 1)
+check("betrayal is ready", shown("Зрада!") ~= nil, true)
+CLOCK.now += 3
+local betrayButton = shown("Зрада!")
+betrayButton.Activated:Fire()
+FLUSH()
+STEP()
+check("betrayal sound", sounds(), "betrayal")
+check("betrayal reached the server", match.state.board[sq("c6")], Chess.KNIGHT)
+check("button is gone", visible(betrayButton), false)
+check("mark is gone", traitorMarks(), 0)
+check("everyone reads about it", shown("Зрада! Кc6 тепер за білих") ~= nil, true)
+check("move list shows it", shown("1. e4   e5") ~= nil and string.find(shown("1. e4   e5").Text, "5. Зрада:Кc6", 1, true) ~= nil, true)
+
+rivalMove("d7", "c6")
+tap("b1")
+tap("c3")
+check("game goes on", #match.sans, 11)
+check("capture sound", sounds(), "capture move")
+rivalMove("c5", "f2")
+check("check sound", sounds(), "check capture")
+tap("e1")
+tap("f2")
+sounds()
+match:resign(rival)
+FLUSH()
+check("victory", shown("Перемога!") ~= nil, true)
+check("victory sound", sounds(), "win")
+shown("Зіграти ще раз").Activated:Fire()
+match:askRematch(rival)
+FLUSH()
+check("rematch chooses as black", shown("Вибери зрадника") ~= nil and traitorMarks() == 4, true)
+tap("g8")
+check("own knight cannot be chosen", model:GetAttribute("BlackChosen"), false)
+shown("Встати з-за дошки").Activated:Fire()
+FLUSH()
+check("left the board", shown("Вибери зрадника"), nil)
+check("marks are cleared", traitorMarks(), 0)
+
+-- Свій звук замінює вбудований, щойно в Config з'являється номер.
+check("built-in move sound", (Sounds.resolve("move")), "rbxasset://sounds/action_jump_land.mp3")
+check("no built-in victory sound", (Sounds.resolve("win")), nil)
+Config.SOUNDS.win.id = 123
+check("own sound", table.concat({ Sounds.resolve("win") }, " "), "rbxassetid://123 1 0.8")
+Config.SOUNDS.win.id = 0
+
+print("passed " .. passed .. ", failed " .. failed)

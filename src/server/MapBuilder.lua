@@ -85,7 +85,7 @@ local function reversed(list)
 	return result
 end
 
-local function buildSeat(model, origin, side, index)
+local function buildSeat(model, origin, side, title)
 	local white = side == "w"
 	-- Білі сидять з боку +Z, чорні навпроти й розвернуті.
 	local facing = CFrame.new(origin) * CFrame.Angles(0, if white then 0 else math.pi, 0)
@@ -102,7 +102,7 @@ local function buildSeat(model, origin, side, index)
 	attachment.Parent = podium
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText = "Дошка " .. index
+	prompt.ObjectText = title
 	prompt.ActionText = "Грати за " .. (if white then "білих" else "чорних")
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
@@ -111,7 +111,8 @@ local function buildSeat(model, origin, side, index)
 	return { prompt = prompt, ground = facing * CFrame.new(0, 1.4, distance) }
 end
 
-local function buildBoard(parent, index, position)
+local function buildBoard(parent, index, position, mode)
+	local title = "Дошка " .. index .. " · " .. Config.MODE_NAMES[mode]
 	local model = Instance.new("Model")
 	model.Name = "Board" .. index
 	local origin = position + Vector3.yAxis * TOP
@@ -143,8 +144,8 @@ local function buildBoard(parent, index, position)
 	coordinateStrip(model, origin, Vector3.new(edge, 0, 0) + lift, Vector3.zAxis, true, RANKS)
 
 	local seats = {
-		w = buildSeat(model, position, "w", index),
-		b = buildSeat(model, position, "b", index),
+		w = buildSeat(model, position, "w", title),
+		b = buildSeat(model, position, "b", title),
 	}
 
 	-- Табличка над дошкою
@@ -158,12 +159,12 @@ local function buildBoard(parent, index, position)
 	sign.MaxDistance = 170
 	sign.LightInfluence = 0
 	sign.Parent = anchor
-	local title = label(sign, "Дошка " .. index, UDim2.fromScale(1, 0.5), Color3.new(1, 1, 1))
-	title.Name = "Title"
+	local heading = label(sign, title, UDim2.fromScale(1, 0.5), Color3.new(1, 1, 1))
+	heading.Name = "Title"
 	local status = label(sign, "", UDim2.fromScale(1, 0.36), COLORS.frameText)
 	status.Name = "Status"
 	status.Position = UDim2.fromScale(0, 0.52)
-	for _, text in ipairs({ title, status }) do
+	for _, text in ipairs({ heading, status }) do
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = 2
 		stroke.Color = Color3.fromRGB(30, 24, 20)
@@ -171,8 +172,9 @@ local function buildBoard(parent, index, position)
 	end
 
 	model:SetAttribute("Origin", CFrame.new(origin))
+	model:SetAttribute("Mode", mode)
 	model.Parent = parent
-	return { model = model, seats = seats, status = status, index = index }
+	return { model = model, seats = seats, status = status, index = index, mode = mode }
 end
 
 ---------------------------------------------------------------------------
@@ -279,8 +281,8 @@ function MapBuilder.build()
 	local folder = Instance.new("Folder")
 	folder.Name = "Boards"
 	local sites = {}
-	for index, position in ipairs(Config.BOARDS) do
-		sites[index] = buildBoard(folder, index, position)
+	for index, board in ipairs(Config.BOARDS) do
+		sites[index] = buildBoard(folder, index, board.position, board.mode)
 	end
 	folder.Parent = workspace
 	return sites

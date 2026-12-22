@@ -423,4 +423,12 @@ function ChessAI.choose(s, levelName, options)
 	return best, { nodes = nodes, depth = reached, score = bestValue }
 end
 
+-- Чи вигідніша зрада фігури на sq за найкращий звичайний хід з оцінкою moveScore.
+function ChessAI.prefersDefect(s, sq, levelName, moveScore, options)
+	local after = Chess.clone(s)
+	Chess.defect(after, sq)
+	local _, reply = ChessAI.choose(after, levelName, options)
+	return reply ~= nil and -reply.score > moveScore
+end
+
 return ChessAI

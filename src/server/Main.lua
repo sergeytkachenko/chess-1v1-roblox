@@ -11,6 +11,9 @@ actionRemote.Parent = remotes
 local toastRemote = Instance.new("RemoteEvent")
 toastRemote.Name = "Toast"
 toastRemote.Parent = remotes
+local traitorRemote = Instance.new("RemoteEvent")
+traitorRemote.Name = "Traitor"
+traitorRemote.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
 local MapBuilder = require(script.Parent.MapBuilder)
@@ -21,9 +24,14 @@ local function notify(player, text)
 	toastRemote:FireClient(player, text)
 end
 
+-- Де стоїть зрадник, дізнається лише той, хто його вибрав.
+local function tellTraitor(player, gameId, sq)
+	traitorRemote:FireClient(player, gameId, sq)
+end
+
 local matches = {}
 for index, site in ipairs(MapBuilder.build()) do
-	matches[index] = Match.new(site, notify)
+	matches[index] = Match.new(site, notify, tellTraitor)
 end
 
 local function isInteger(value, low, high)
@@ -36,6 +44,14 @@ local ACTIONS = {
 		if isInteger(from, 1, 64) and isInteger(to, 1, 64) and isInteger(promotion, 0, 5) then
 			match:move(player, from, to, promotion)
 		end
+	end,
+	choose = function(match, player, sq)
+		if isInteger(sq, 1, 64) then
+			match:choose(player, sq)
+		end
+	end,
+	betray = function(match, player)
+		match:betray(player)
 	end,
 	bot = function(match, player, level)
 		if type(level) == "string" then
