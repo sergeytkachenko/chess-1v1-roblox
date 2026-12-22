@@ -1,39 +1,55 @@
-# Збирає гру й публікує її в Roblox без Roblox Studio. Запускається лише вручну.
+# Тестує гру на кожен push, а публікує її в Roblox лише після ручного запуску.
+# Усе працює у віртуальній машині Win11-Test, яку налаштовує tools/vm/setup.ps1.
 # Потрібен секрет ROBLOX_API_KEY: ключ Open Cloud з дозволом universe:publish для цієї гри.
 name: Publish to Roblox
 
 on:
+  push:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency: publish
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 env:
   PLACE_ID: 94036357263849
 
+defaults:
+  run:
+    shell: powershell
+
 jobs:
+  test:
+    runs-on: [self-hosted, chess-vm]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: ./tests/run.ps1 -Luau C:\luau\luau.exe -OutputDirectory "$env:RUNNER_TEMP\chess-tests"
+      - name: Build
+        run: ./build.ps1
+
   publish:
-    if: github.ref == 'refs/heads/main'
-    runs-on: windows-latest
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, chess-vm]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        shell: pwsh
         run: ./build.ps1
       - name: Publish
-        shell: bash
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
         run: |
-          if [ -z "$ROBLOX_API_KEY" ]; then
-            echo "::error::Секрет ROBLOX_API_KEY не додано"
-            exit 1
-          fi
-          curl --silent --show-error --fail-with-body --request PATCH \
-            "https://apis.roblox.com/assets/v1/assets/$PLACE_ID" \
-            --header "x-api-key: $ROBLOX_API_KEY" \
-            --form "request={\"assetId\": $PLACE_ID, \"assetType\": \"Place\", \"published\": true}" \
-            --form "fileContent=@ChessGame.rbxlx;type=application/xml"
+          if (-not $env:ROBLOX_API_KEY) { throw 'ROBLOX_API_KEY is not set' }
+          $request = "$env:RUNNER_TEMP\request.json"
+          "{`"assetId`": $env:PLACE_ID, `"assetType`": `"Place`", `"published`": true}" | Set-Content -Encoding ascii -NoNewline $request
+          curl.exe --silent --show-error --fail-with-body --request PATCH `
+            "https://apis.roblox.com/assets/v1/assets/$env:PLACE_ID" `
+            --header "x-api-key: $env:ROBLOX_API_KEY" `
+            --form "request=<$request" `
+            --form 'fileContent=@ChessGame.rbxlx;type=application/xml'
+          if ($LASTEXITCODE -ne 0) { throw "Roblox refused the upload, curl exit code $LASTEXITCODE" }
