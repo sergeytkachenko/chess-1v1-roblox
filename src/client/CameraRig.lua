@@ -1,0 +1,67 @@
+-- Камера гравця за дошкою: під кутом, згори або вільна.
+
+local RunService = game:GetService("RunService")
+
+local CameraRig = {}
+
+local MODES = { "angle", "top", "free" }
+local PITCH = { angle = math.rad(57), top = math.rad(89.9) }
+local FIELD_OF_VIEW = 50
+local BOARD_HALF = 18.5 -- половина дошки разом з рамкою
+
+local origin, side
+local mode = 1
+local saved -- звичайний кут огляду, щоб повернути його після гри
+
+-- Відстань, з якої вся дошка вміщається в екран будь-якої форми.
+local function targetCFrame(camera)
+	local pitch = PITCH[MODES[mode]]
+	local viewport = camera.ViewportSize
+	local tanV = math.tan(math.rad(FIELD_OF_VIEW) / 2)
+	local tanH = tanV * viewport.X / math.max(viewport.Y, 1)
+	local near = BOARD_HALF * math.cos(pitch) -- ближній край дошки ближче до камери, ніж центр
+	local distance = math.max(BOARD_HALF / tanH + near, BOARD_HALF * math.sin(pitch) / tanV + near) * 1.04
+
+	local base = origin * CFrame.Angles(0, if side == "w" then 0 else math.pi, 0)
+	local eye = base * Vector3.new(0, math.sin(pitch) * distance, math.cos(pitch) * distance)
+	return CFrame.lookAt(eye, base.Position, base.LookVector)
+end
+
+local function release(camera)
+	if saved then
+		camera.CameraType = Enum.CameraType.Custom
+		camera.FieldOfView = saved
+		saved = nil
+	end
+end
+
+RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local camera = workspace.CurrentCamera
+	if not origin or MODES[mode] == "free" then
+		release(camera)
+		return
+	end
+	if not saved then
+		saved = camera.FieldOfView
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	local alpha = 1 - math.exp(-7 * dt)
+	camera.CFrame = camera.CFrame:Lerp(targetCFrame(camera), alpha)
+	camera.FieldOfView += (FIELD_OF_VIEW - camera.FieldOfView) * alpha
+end)
+
+function CameraRig.focus(boardOrigin, playerSide)
+	origin, side = boardOrigin, playerSide
+end
+
+function CameraRig.clear()
+	origin, side = nil, nil
+	mode = 1
+end
+
+function CameraRig.nextMode()
+	mode = mode % #MODES + 1
+	return MODES[mode]
+end
+
+return CameraRig

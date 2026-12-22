@@ -1,0 +1,48 @@
+-- Налаштування гри: міняй числа й кольори тут.
+
+local Config = {
+	-- Розмір клітинки в студах. Дошка займає 8 x 8 клітинок.
+	SQUARE = 4,
+	-- Висота поверхні дошки над землею.
+	BOARD_HEIGHT = 1.8,
+
+	-- Де стоять дошки (центр). Додай рядок, щоб з'явилася ще одна дошка.
+	BOARDS = {
+		Vector3.new(-42, 0, -44),
+		Vector3.new(42, 0, -44),
+		Vector3.new(-42, 0, 44),
+		Vector3.new(42, 0, 44),
+	},
+
+	-- Годинник у партіях між гравцями: секунди на партію та додаток за кожен хід.
+	CLOCK_SECONDS = 600,
+	CLOCK_INCREMENT = 5,
+
+	COLORS = {
+		lightSquare = Color3.fromRGB(240, 217, 181),
+		darkSquare = Color3.fromRGB(168, 120, 82),
+		frame = Color3.fromRGB(74, 48, 33),
+		frameText = Color3.fromRGB(240, 217, 181),
+		whitePiece = Color3.fromRGB(238, 229, 210),
+		whiteTrim = Color3.fromRGB(214, 170, 84),
+		blackPiece = Color3.fromRGB(44, 40, 48),
+		blackTrim = Color3.fromRGB(168, 60, 60),
+	},
+
+	BOT_NAMES = {
+		easy = "Бот · легкий",
+		medium = "Бот · середній",
+		hard = "Бот · складний",
+	},
+
+	-- Позначення фігур у записі ходів: пішак, кінь, слон, тура, ферзь, король.
+	LETTERS = { "", "К", "С", "Т", "Ф", "Кр" },
+}
+
+-- Позиція клітинки 1..64 відносно центру дошки (білі сидять з боку +Z).
+function Config.squareOffset(sq)
+	local file, rank = (sq - 1) % 8 + 1, (sq - 1) // 8 + 1
+	return Vector3.new((file - 4.5) * Config.SQUARE, 0, (4.5 - rank) * Config.SQUARE)
+end
+
+return Config

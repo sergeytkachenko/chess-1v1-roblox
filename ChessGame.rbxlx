@@ -1,0 +1,3144 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
+<Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
+</Item>
+<Item class="Lighting" referent="RBX23"><Properties><string name="Name">Lighting</string></Properties></Item>
+<Item class="ReplicatedStorage" referent="RBX8"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
+--!optimize 2
+-- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
+--
+-- Клітинки: 1..64, де 1 = a1, 8 = h1, 64 = h8.
+-- Фігури: 1 пішак, 2 кінь, 3 слон, 4 тура, 5 ферзь, 6 король; білі > 0, чорні < 0.
+-- Хід: одне число (звідки, куди, перетворення), щоб бот рахував швидко.
+
+local Chess = {}
+
+local PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING = 1, 2, 3, 4, 5, 6
+local WHITE, BLACK = 1, -1
+
+Chess.PAWN, Chess.KNIGHT, Chess.BISHOP = PAWN, KNIGHT, BISHOP
+Chess.ROOK, Chess.QUEEN, Chess.KING = ROOK, QUEEN, KING
+Chess.WHITE, Chess.BLACK = WHITE, BLACK
+Chess.START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+-- Права на рокіровку зберігаються бітами.
+local CASTLE_WK, CASTLE_WQ, CASTLE_BK, CASTLE_BQ = 1, 2, 4, 8
+
+local FEN_TO_PIECE = {
+	P = 1, N = 2, B = 3, R = 4, Q = 5, K = 6,
+	p = -1, n = -2, b = -3, r = -4, q = -5, k = -6,
+}
+local PIECE_TO_FEN = {}
+for letter, piece in pairs(FEN_TO_PIECE) do
+	PIECE_TO_FEN[piece] = letter
+end
+
+local band = bit32.band
+
+function Chess.fileOf(sq)
+	return (sq - 1) % 8 + 1
+end
+
+function Chess.rankOf(sq)
+	return (sq - 1) // 8 + 1
+end
+
+local fileOf, rankOf = Chess.fileOf, Chess.rankOf
+
+---------------------------------------------------------------------------
+-- Заздалегідь пораховані напрямки руху для кожної клітинки
+---------------------------------------------------------------------------
+
+local KNIGHT_STEPS, KING_STEPS, RAYS = {}, {}, {}
+local WHITE_HITS, BLACK_HITS = {}, {} -- клітинки, які б'є пішак
+local CASTLE_MASK = {}
+
+local function onBoard(file, rank)
+	return file >= 1 and file <= 8 and rank >= 1 and rank <= 8
+end
+
+local function collect(sq, offsets)
+	local list = {}
+	local file, rank = fileOf(sq), rankOf(sq)
+	for _, offset in ipairs(offsets) do
+		local f, r = file + offset[1], rank + offset[2]
+		if onBoard(f, r) then
+			list[#list + 1] = (r - 1) * 8 + f
+		end
+	end
+	return list
+end
+
+local KNIGHT_OFFSETS = { { 1, 2 }, { 2, 1 }, { 2, -1 }, { 1, -2 }, { -1, -2 }, { -2, -1 }, { -2, 1 }, { -1, 2 } }
+-- Перші чотири напрямки прямі (тура), решта діагональні (слон).
+local DIRECTIONS = { { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 }, { 1, 1 }, { 1, -1 }, { -1, -1 }, { -1, 1 } }
+
+for sq = 1, 64 do
+	KNIGHT_STEPS[sq] = collect(sq, KNIGHT_OFFSETS)
+	KING_STEPS[sq] = collect(sq, DIRECTIONS)
+	WHITE_HITS[sq] = collect(sq, { { -1, 1 }, { 1, 1 } })
+	BLACK_HITS[sq] = collect(sq, { { -1, -1 }, { 1, -1 } })
+	CASTLE_MASK[sq] = 15
+
+	local rays = {}
+	for d, dir in ipairs(DIRECTIONS) do
+		local ray = {}
+		local f, r = fileOf(sq) + dir[1], rankOf(sq) + dir[2]
+		while onBoard(f, r) do
+			ray[#ray + 1] = (r - 1) * 8 + f
+			f, r = f + dir[1], r + dir[2]
+		end
+		rays[d] = ray
+	end
+	RAYS[sq] = rays
+end
+
+CASTLE_MASK[5] = 15 - CASTLE_WK - CASTLE_WQ
+CASTLE_MASK[8] = 15 - CASTLE_WK
+CASTLE_MASK[1] = 15 - CASTLE_WQ
+CASTLE_MASK[61] = 15 - CASTLE_BK - CASTLE_BQ
+CASTLE_MASK[64] = 15 - CASTLE_BK
+CASTLE_MASK[57] = 15 - CASTLE_BQ
+
+---------------------------------------------------------------------------
+-- Кодування ходів і клітинок
+---------------------------------------------------------------------------
+
+function Chess.encode(from, to, promotion)
+	return (from - 1) + (to - 1) * 64 + (promotion or 0) * 4096
+end
+
+function Chess.decode(move)
+	return move % 64 + 1, (move // 64) % 64 + 1, move // 4096
+end
+
+function Chess.squareName(sq)
+	return string.char(96 + fileOf(sq)) .. rankOf(sq)
+end
+
+function Chess.parseSquare(name)
+	return (string.byte(name, 2) - 49) * 8 + string.byte(name, 1) - 96
+end
+
+---------------------------------------------------------------------------
+-- Позиція
+---------------------------------------------------------------------------
+
+function Chess.fromFen(fen)
+	local fields = string.split(fen, " ")
+	local board = table.create(64, 0)
+	local state = {
+		board = board,
+		turn = if fields[2] == "b" then BLACK else WHITE,
+		castling = 0,
+		ep = 0, -- клітинка взяття на проході або 0
+		half = tonumber(fields[5]) or 0,
+		full = tonumber(fields[6]) or 1,
+		whiteKing = 0,
+		blackKing = 0,
+		-- Історія для скасування ходів
+		n = 0,
+		hMove = {}, hPiece = {}, hCaptured = {}, hCastling = {}, hEp = {}, hHalf = {},
+	}
+
+	local file, rank = 1, 8
+	for i = 1, #fields[1] do
+		local char = string.sub(fields[1], i, i)
+		if char == "/" then
+			file, rank = 1, rank - 1
+		elseif tonumber(char) then
+			file += tonumber(char)
+		else
+			local sq = (rank - 1) * 8 + file
+			local piece = FEN_TO_PIECE[char]
+			board[sq] = piece
+			if piece == KING then
+				state.whiteKing = sq
+			elseif piece == -KING then
+				state.blackKing = sq
+			end
+			file += 1
+		end
+	end
+
+	local rights = fields[3] or "-"
+	if string.find(rights, "K", 1, true) then state.castling += CASTLE_WK end
+	if string.find(rights, "Q", 1, true) then state.castling += CASTLE_WQ end
+	if string.find(rights, "k", 1, true) then state.castling += CASTLE_BK end
+	if string.find(rights, "q", 1, true) then state.castling += CASTLE_BQ end
+
+	if fields[4] and fields[4] ~= "-" then
+		state.ep = Chess.parseSquare(fields[4])
+	end
+	return state
+end
+
+function Chess.new()
+	return Chess.fromFen(Chess.START_FEN)
+end
+
+-- Перші чотири поля FEN: саме вони визначають повторення позиції.
+function Chess.key(s)
+	local rows = {}
+	for rank = 8, 1, -1 do
+		local row, empty = "", 0
+		for file = 1, 8 do
+			local piece = s.board[(rank - 1) * 8 + file]
+			if piece == 0 then
+				empty += 1
+			else
+				if empty > 0 then
+					row ..= empty
+					empty = 0
+				end
+				row ..= PIECE_TO_FEN[piece]
+			end
+		end
+		if empty > 0 then
+			row ..= empty
+		end
+		rows[#rows + 1] = row
+	end
+
+	local rights = ""
+	if band(s.castling, CASTLE_WK) ~= 0 then rights ..= "K" end
+	if band(s.castling, CASTLE_WQ) ~= 0 then rights ..= "Q" end
+	if band(s.castling, CASTLE_BK) ~= 0 then rights ..= "k" end
+	if band(s.castling, CASTLE_BQ) ~= 0 then rights ..= "q" end
+	if rights == "" then rights = "-" end
+
+	return table.concat(rows, "/")
+		.. (if s.turn == WHITE then " w " else " b ")
+		.. rights
+		.. " "
+		.. (if s.ep ~= 0 then Chess.squareName(s.ep) else "-")
+end
+
+function Chess.toFen(s)
+	return Chess.key(s) .. " " .. s.half .. " " .. s.full
+end
+
+function Chess.clone(s)
+	return Chess.fromFen(Chess.toFen(s))
+end
+
+---------------------------------------------------------------------------
+-- Атаки
+---------------------------------------------------------------------------
+
+-- Чи б'є сторона `by` клітинку `sq`.
+local function isAttacked(board, sq, by)
+	local steps = KNIGHT_STEPS[sq]
+	local target = KNIGHT * by
+	for i = 1, #steps do
+		if board[steps[i]] == target then return true end
+	end
+
+	-- Пішак б'є sq, якщо стоїть там, куди бив би ворожий пішак із sq.
+	steps = if by == WHITE then BLACK_HITS[sq] else WHITE_HITS[sq]
+	target = PAWN * by
+	for i = 1, #steps do
+		if board[steps[i]] == target then return true end
+	end
+
+	steps = KING_STEPS[sq]
+	target = KING * by
+	for i = 1, #steps do
+		if board[steps[i]] == target then return true end
+	end
+
+	local rays = RAYS[sq]
+	local queen = QUEEN * by
+	for d = 1, 8 do
+		local ray = rays[d]
+		local slider = if d <= 4 then ROOK * by else BISHOP * by
+		for i = 1, #ray do
+			local piece = board[ray[i]]
+			if piece ~= 0 then
+				if piece == slider or piece == queen then return true end
+				break
+			end
+		end
+	end
+	return false
+end
+
+function Chess.inCheck(s)
+	return isAttacked(s.board, if s.turn == WHITE then s.whiteKing else s.blackKing, -s.turn)
+end
+
+-- Чи лишив гравець, який щойно походив, свого короля під боєм.
+function Chess.leftKingInCheck(s)
+	return isAttacked(s.board, if s.turn == WHITE then s.blackKing else s.whiteKing, s.turn)
+end
+
+function Chess.kingSquare(s, color)
+	return if color == WHITE then s.whiteKing else s.blackKing
+end
+
+---------------------------------------------------------------------------
+-- Генерація ходів
+---------------------------------------------------------------------------
+
+-- Ходи без перевірки, чи лишається король під шахом.
+function Chess.generate(s, capturesOnly)
+	local board, turn = s.board, s.turn
+	local moves, count = {}, 0
+
+	for from = 1, 64 do
+		local piece = board[from] * turn
+		if piece > 0 then
+			local base = from - 1
+			if piece == PAWN then
+				local promotes = if turn == WHITE then from > 48 else from < 17
+				local one = from + 8 * turn
+				if board[one] == 0 then
+					if promotes then
+						local move = base + (one - 1) * 64
+						count += 1
+						moves[count] = move + QUEEN * 4096
+						if not capturesOnly then
+							moves[count + 1] = move + ROOK * 4096
+							moves[count + 2] = move + BISHOP * 4096
+							moves[count + 3] = move + KNIGHT * 4096
+							count += 3
+						end
+					elseif not capturesOnly then
+						count += 1
+						moves[count] = base + (one - 1) * 64
+						local home = if turn == WHITE then from < 17 else from > 48
+						local two = one + 8 * turn
+						if home and board[two] == 0 then
+							count += 1
+							moves[count] = base + (two - 1) * 64
+						end
+					end
+				end
+				local hits = if turn == WHITE then WHITE_HITS[from] else BLACK_HITS[from]
+				for i = 1, #hits do
+					local to = hits[i]
+					if board[to] * turn < 0 or to == s.ep then
+						local move = base + (to - 1) * 64
+						if promotes then
+							moves[count + 1] = move + QUEEN * 4096
+							moves[count + 2] = move + ROOK * 4096
+							moves[count + 3] = move + BISHOP * 4096
+							moves[count + 4] = move + KNIGHT * 4096
+							count += 4
+						else
+							count += 1
+							moves[count] = move
+						end
+					end
+				end
+			elseif piece == KNIGHT or piece == KING then
+				local steps = if piece == KNIGHT then KNIGHT_STEPS[from] else KING_STEPS[from]
+				for i = 1, #steps do
+					local to = steps[i]
+					local target = board[to] * turn
+					if target < 0 or (target == 0 and not capturesOnly) then
+						count += 1
+						moves[count] = base + (to - 1) * 64
+					end
+				end
+			else
+				local rays = RAYS[from]
+				local first = if piece == BISHOP then 5 else 1
+				local last = if piece == ROOK then 4 else 8
+				for d = first, last do
+					local ray = rays[d]
+					for i = 1, #ray do
+						local to = ray[i]
+						local target = board[to] * turn
+						if target == 0 then
+							if not capturesOnly then
+								count += 1
+								moves[count] = base + (to - 1) * 64
+							end
+						else
+							if target < 0 then
+								count += 1
+								moves[count] = base + (to - 1) * 64
+							end
+							break
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if not capturesOnly and s.castling ~= 0 then
+		local home = if turn == WHITE then 5 else 61
+		local short = if turn == WHITE then CASTLE_WK else CASTLE_BK
+		local long = if turn == WHITE then CASTLE_WQ else CASTLE_BQ
+		if
+			band(s.castling, short) ~= 0
+			and board[home + 1] == 0
+			and board[home + 2] == 0
+			and not isAttacked(board, home, -turn)
+			and not isAttacked(board, home + 1, -turn)
+		then
+			count += 1
+			moves[count] = (home - 1) + (home + 1) * 64
+		end
+		if
+			band(s.castling, long) ~= 0
+			and board[home - 1] == 0
+			and board[home - 2] == 0
+			and board[home - 3] == 0
+			and not isAttacked(board, home, -turn)
+			and not isAttacked(board, home - 1, -turn)
+		then
+			count += 1
+			moves[count] = (home - 1) + (home - 3) * 64
+		end
+	end
+
+	return moves
+end
+
+function Chess.make(s, move)
+	local from, to, promotion = move % 64 + 1, (move // 64) % 64 + 1, move // 4096
+	local board, turn = s.board, s.turn
+	local piece, captured = board[from], board[to]
+
+	local n = s.n + 1
+	s.n = n
+	s.hMove[n], s.hPiece[n], s.hCaptured[n] = move, piece, captured
+	s.hCastling[n], s.hEp[n], s.hHalf[n] = s.castling, s.ep, s.half
+
+	local previousEp = s.ep
+	s.ep = 0
+	s.half += 1
+	board[from] = 0
+	board[to] = piece
+
+	if piece == PAWN * turn then
+		s.half = 0
+		if to == previousEp then
+			board[to - 8 * turn] = 0
+		elseif to - from == 16 * turn then
+			-- Клітинку проходу записуємо, лише якщо поруч є ворожий пішак:
+			-- інакше однакові позиції рахувалися б різними.
+			local file = fileOf(to)
+			local enemy = -PAWN * turn
+			if (file > 1 and board[to - 1] == enemy) or (file < 8 and board[to + 1] == enemy) then
+				s.ep = from + 8 * turn
+			end
+		end
+		if promotion ~= 0 then
+			board[to] = promotion * turn
+		end
+	elseif piece == KING * turn then
+		if turn == WHITE then s.whiteKing = to else s.blackKing = to end
+		if to - from == 2 then
+			board[from + 1], board[from + 3] = board[from + 3], 0
+		elseif from - to == 2 then
+			board[from - 1], board[from - 4] = board[from - 4], 0
+		end
+	end
+
+	if captured ~= 0 then
+		s.half = 0
+	end
+	if s.castling ~= 0 then
+		s.castling = band(s.castling, CASTLE_MASK[from], CASTLE_MASK[to])
+	end
+	if turn == BLACK then
+		s.full += 1
+	end
+	s.turn = -turn
+end
+
+function Chess.unmake(s)
+	local n = s.n
+	local move, piece, captured = s.hMove[n], s.hPiece[n], s.hCaptured[n]
+	s.castling, s.ep, s.half = s.hCastling[n], s.hEp[n], s.hHalf[n]
+	s.n = n - 1
+
+	local from, to = move % 64 + 1, (move // 64) % 64 + 1
+	local board = s.board
+	local turn = -s.turn
+	s.turn = turn
+	if turn == BLACK then
+		s.full -= 1
+	end
+
+	board[from] = piece
+	board[to] = captured
+
+	if piece == PAWN * turn then
+		if to == s.ep then
+			board[to - 8 * turn] = -PAWN * turn
+		end
+	elseif piece == KING * turn then
+		if turn == WHITE then s.whiteKing = from else s.blackKing = from end
+		if to - from == 2 then
+			board[from + 3], board[from + 1] = board[from + 1], 0
+		elseif from - to == 2 then
+			board[from - 4], board[from - 1] = board[from - 1], 0
+		end
+	end
+end
+
+function Chess.legalMoves(s)
+	local legal = {}
+	for _, move in ipairs(Chess.generate(s, false)) do
+		Chess.make(s, move)
+		if not Chess.leftKingInCheck(s) then
+			legal[#legal + 1] = move
+		end
+		Chess.unmake(s)
+	end
+	return legal
+end
+
+---------------------------------------------------------------------------
+-- Завершення партії
+---------------------------------------------------------------------------
+
+-- Чи має сторона самого лише короля.
+function Chess.isBareKing(s, color)
+	for sq = 1, 64 do
+		local piece = s.board[sq] * color
+		if piece > 0 and piece ~= KING then
+			return false
+		end
+	end
+	return true
+end
+
+-- Мат неможливий: королі самі, з одною легкою фігурою або зі слонами на полях одного кольору.
+function Chess.insufficientMaterial(s)
+	local knights, bishops, shades = 0, 0, {}
+	for sq = 1, 64 do
+		local kind = math.abs(s.board[sq])
+		if kind == PAWN or kind == ROOK or kind == QUEEN then
+			return false
+		elseif kind == KNIGHT then
+			knights += 1
+		elseif kind == BISHOP then
+			bishops += 1
+			shades[(fileOf(sq) + rankOf(sq)) % 2] = true
+		end
+	end
+	if knights == 0 then
+		return not (shades[0] and shades[1])
+	end
+	return knights == 1 and bishops == 0
+end
+
+-- `counts` (необов'язково): скільки разів траплялася кожна позиція, ключ — Chess.key.
+function Chess.status(s, counts)
+	if #Chess.legalMoves(s) == 0 then
+		return if Chess.inCheck(s) then "checkmate" else "stalemate"
+	elseif Chess.insufficientMaterial(s) then
+		return "insufficient"
+	elseif counts and (counts[Chess.key(s)] or 0) >= 3 then
+		return "repetition"
+	elseif s.half >= 100 then
+		return "fifty"
+	end
+	return "playing"
+end
+
+---------------------------------------------------------------------------
+-- Запис ходу
+---------------------------------------------------------------------------
+
+-- `letters[kind]` — позначення фігур; викликати до того, як хід зроблено.
+function Chess.san(s, move, letters)
+	local from, to, promotion = Chess.decode(move)
+	local kind = math.abs(s.board[from])
+	local text
+
+	if kind == KING and math.abs(to - from) == 2 then
+		text = if to > from then "O-O" else "O-O-O"
+	else
+		local captures = s.board[to] ~= 0 or (kind == PAWN and to == s.ep)
+		if kind == PAWN then
+			text = if captures then string.char(96 + fileOf(from)) else ""
+		else
+			text = letters[kind]
+			-- Уточнення, якщо на клітинку може піти ще одна така сама фігура.
+			local ambiguous, sameFile, sameRank = false, false, false
+			for _, other in ipairs(Chess.legalMoves(s)) do
+				local otherFrom, otherTo = Chess.decode(other)
+				if otherTo == to and otherFrom ~= from and s.board[otherFrom] == s.board[from] then
+					ambiguous = true
+					sameFile = sameFile or fileOf(otherFrom) == fileOf(from)
+					sameRank = sameRank or rankOf(otherFrom) == rankOf(from)
+				end
+			end
+			if ambiguous then
+				if not sameFile then
+					text ..= string.char(96 + fileOf(from))
+				elseif not sameRank then
+					text ..= rankOf(from)
+				else
+					text ..= Chess.squareName(from)
+				end
+			end
+		end
+		text ..= (if captures then "x" else "") .. Chess.squareName(to)
+		if promotion ~= 0 then
+			text ..= "=" .. letters[promotion]
+		end
+	end
+
+	Chess.make(s, move)
+	if Chess.inCheck(s) then
+		text ..= if #Chess.legalMoves(s) == 0 then "#" else "+"
+	end
+	Chess.unmake(s)
+	return text
+end
+
+return Chess
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Налаштування гри: міняй числа й кольори тут.
+
+local Config = {
+	-- Розмір клітинки в студах. Дошка займає 8 x 8 клітинок.
+	SQUARE = 4,
+	-- Висота поверхні дошки над землею.
+	BOARD_HEIGHT = 1.8,
+
+	-- Де стоять дошки (центр). Додай рядок, щоб з'явилася ще одна дошка.
+	BOARDS = {
+		Vector3.new(-42, 0, -44),
+		Vector3.new(42, 0, -44),
+		Vector3.new(-42, 0, 44),
+		Vector3.new(42, 0, 44),
+	},
+
+	-- Годинник у партіях між гравцями: секунди на партію та додаток за кожен хід.
+	CLOCK_SECONDS = 600,
+	CLOCK_INCREMENT = 5,
+
+	COLORS = {
+		lightSquare = Color3.fromRGB(240, 217, 181),
+		darkSquare = Color3.fromRGB(168, 120, 82),
+		frame = Color3.fromRGB(74, 48, 33),
+		frameText = Color3.fromRGB(240, 217, 181),
+		whitePiece = Color3.fromRGB(238, 229, 210),
+		whiteTrim = Color3.fromRGB(214, 170, 84),
+		blackPiece = Color3.fromRGB(44, 40, 48),
+		blackTrim = Color3.fromRGB(168, 60, 60),
+	},
+
+	BOT_NAMES = {
+		easy = "Бот · легкий",
+		medium = "Бот · середній",
+		hard = "Бот · складний",
+	},
+
+	-- Позначення фігур у записі ходів: пішак, кінь, слон, тура, ферзь, король.
+	LETTERS = { "", "К", "С", "Т", "Ф", "Кр" },
+}
+
+-- Позиція клітинки 1..64 відносно центру дошки (білі сидять з боку +Z).
+function Config.squareOffset(sq)
+	local file, rank = (sq - 1) % 8 + 1, (sq - 1) // 8 + 1
+	return Vector3.new((file - 4.5) * Config.SQUARE, 0, (4.5 - rank) * Config.SQUARE)
+end
+
+return Config
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">PieceBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує 3D-фігури зі звичайних деталей, без сторонніх моделей.
+-- Точка опори кожної фігури — центр основи, «обличчя» дивиться в -Z.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local PieceBuilder = {}
+
+local COLORS = Config.COLORS
+local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- циліндр у Roblox лежить уздовж X, ставимо його сторч
+
+local function addPart(builder, size, cframe, trim, shape)
+	local part = Instance.new("Part")
+	part.Shape = shape or Enum.PartType.Block
+	part.Size = size
+	part.CFrame = cframe
+	part.Color = if trim then builder.trim else builder.body
+	part.Material = Enum.Material.SmoothPlastic
+	part.Reflectance = if trim then 0.12 else 0.03
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Parent = builder.model
+	return part
+end
+
+-- Стопка дисків {радіус, висота, чи акцентний}, наче виточена на токарному верстаті.
+local function stack(builder, rings)
+	for _, ring in ipairs(rings) do
+		local radius, height, trim = ring[1], ring[2], ring[3]
+		addPart(
+			builder,
+			Vector3.new(height, radius * 2, radius * 2),
+			CFrame.new(0, builder.y + height / 2, 0) * UPRIGHT,
+			trim,
+			Enum.PartType.Cylinder
+		)
+		builder.y += height
+	end
+end
+
+-- Куля, трохи втоплена в попередній диск.
+local function ball(builder, diameter, sink, trim)
+	addPart(
+		builder,
+		Vector3.one * diameter,
+		CFrame.new(0, builder.y + diameter / 2 - sink, 0),
+		trim,
+		Enum.PartType.Ball
+	)
+	builder.y += diameter - sink
+end
+
+local function circle(count, radius, callback)
+	for i = 1, count do
+		local angle = i / count * math.pi * 2
+		callback(CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, -radius))
+	end
+end
+
+local BASE = { { 1.4, 0.35 }, { 1.22, 0.2, true }, { 1.02, 0.35 } }
+
+local BUILDERS = {
+	-- Пішак
+	function(b)
+		stack(b, { { 0.72, 0.4 }, { 0.52, 0.8 }, { 0.82, 0.18, true } })
+		ball(b, 1.45, 0.15)
+	end,
+	-- Кінь
+	function(b)
+		stack(b, { { 0.95, 0.35 } })
+		local lean = CFrame.Angles(math.rad(-14), 0, 0)
+		addPart(b, Vector3.new(0.95, 2.3, 1.25), CFrame.new(0, 2.25, 0.1) * lean)
+		addPart(b, Vector3.new(0.34, 2.5, 0.45), CFrame.new(0, 2.45, 0.72) * lean, true)
+		local head = CFrame.new(0, 3.45, -0.6) * CFrame.Angles(math.rad(-24), 0, 0)
+		addPart(b, Vector3.new(0.9, 0.95, 1.7), head)
+		addPart(b, Vector3.new(0.7, 0.68, 0.6), head * CFrame.new(0, -0.1, -1.05))
+		for _, x in ipairs({ -0.27, 0.27 }) do
+			addPart(b, Vector3.new(0.22, 0.55, 0.3), head * CFrame.new(x, 0.65, 0.6), true)
+			addPart(b, Vector3.one * 0.24, head * CFrame.new(x * 1.66, 0.15, -0.2), true, Enum.PartType.Ball)
+		end
+	end,
+	-- Слон
+	function(b)
+		stack(b, { { 0.78, 0.45 }, { 0.54, 1.5 }, { 0.9, 0.2, true }, { 0.6, 0.2 } })
+		ball(b, 1.5, 0.2)
+		addPart(b, Vector3.new(1.0, 0.16, 0.5), CFrame.new(0, b.y - 0.45, -0.55) * CFrame.Angles(math.rad(50), 0, 0), true)
+		ball(b, 0.45, 0.1, true)
+	end,
+	-- Тура
+	function(b)
+		stack(b, { { 0.9, 0.4 }, { 0.76, 1.5 }, { 1.0, 0.2, true }, { 1.1, 0.6 } })
+		circle(6, 0.85, function(cframe)
+			addPart(b, Vector3.new(0.55, 0.5, 0.4), CFrame.new(0, b.y + 0.25, 0) * cframe)
+		end)
+	end,
+	-- Ферзь
+	function(b)
+		stack(b, { { 0.85, 0.5 }, { 0.58, 2.1 }, { 0.98, 0.22, true }, { 0.66, 0.4 }, { 0.85, 0.3 }, { 1.05, 0.3 } })
+		circle(8, 0.9, function(cframe)
+			addPart(b, Vector3.one * 0.42, CFrame.new(0, b.y + 0.1, 0) * cframe, true, Enum.PartType.Ball)
+		end)
+		ball(b, 1.1, 0.45)
+		ball(b, 0.4, 0.08, true)
+	end,
+	-- Король
+	function(b)
+		stack(b, { { 0.88, 0.5 }, { 0.62, 2.4 }, { 1.02, 0.22, true }, { 0.7, 0.4 }, { 0.88, 0.35 }, { 1.05, 0.35 }, { 0.6, 0.2, true } })
+		addPart(b, Vector3.new(0.3, 1.2, 0.3), CFrame.new(0, b.y + 0.6, 0), true)
+		addPart(b, Vector3.new(0.95, 0.3, 0.3), CFrame.new(0, b.y + 0.72, 0), true)
+	end,
+}
+
+local templates = {}
+
+-- piece: 1..6 для білих, -1..-6 для чорних.
+function PieceBuilder.create(piece)
+	local template = templates[piece]
+	if not template then
+		local white = piece > 0
+		local model = Instance.new("Model")
+		model.Name = "Piece"
+		local builder = {
+			model = model,
+			y = 0,
+			body = if white then COLORS.whitePiece else COLORS.blackPiece,
+			trim = if white then COLORS.whiteTrim else COLORS.blackTrim,
+		}
+		stack(builder, BASE)
+		BUILDERS[math.abs(piece)](builder)
+		model.WorldPivot = CFrame.identity
+		templates[piece] = model
+		template = model
+	end
+	return template:Clone()
+end
+
+return PieceBuilder
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX15"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX14"><Properties><string name="Name">ChessServer</string></Properties><Item class="Script" referent="RBX9"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу сервера: будує карту, створює партії та приймає команди гравців.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+local actionRemote = Instance.new("RemoteEvent")
+actionRemote.Name = "Action"
+actionRemote.Parent = remotes
+local toastRemote = Instance.new("RemoteEvent")
+toastRemote.Name = "Toast"
+toastRemote.Parent = remotes
+remotes.Parent = ReplicatedStorage
+
+local MapBuilder = require(script.Parent.MapBuilder)
+local Match = require(script.Parent.Match)
+local Stats = require(script.Parent.Stats)
+
+local function notify(player, text)
+	toastRemote:FireClient(player, text)
+end
+
+local matches = {}
+for index, site in ipairs(MapBuilder.build()) do
+	matches[index] = Match.new(site, notify)
+end
+
+local function isInteger(value, low, high)
+	return type(value) == "number" and value % 1 == 0 and value >= low and value <= high
+end
+
+-- Дані від клієнта вважаємо ненадійними: перевіряємо типи тут, а правила — в Match.
+local ACTIONS = {
+	move = function(match, player, from, to, promotion)
+		if isInteger(from, 1, 64) and isInteger(to, 1, 64) and isInteger(promotion, 0, 5) then
+			match:move(player, from, to, promotion)
+		end
+	end,
+	bot = function(match, player, level)
+		if type(level) == "string" then
+			match:addBot(player, level)
+		end
+	end,
+	resign = function(match, player)
+		match:resign(player)
+	end,
+	draw = function(match, player)
+		match:offerDraw(player)
+	end,
+	rematch = function(match, player)
+		match:askRematch(player)
+	end,
+	leave = function(match, player)
+		match:leave(player)
+	end,
+}
+
+actionRemote.OnServerEvent:Connect(function(player, name, ...)
+	local match = Match.of(player)
+	local action = type(name) == "string" and ACTIONS[name]
+	if match and action then
+		action(match, player, ...)
+	end
+end)
+
+local function onPlayer(player)
+	player.CharacterAdded:Connect(function(character)
+		-- Якщо персонаж відродився посеред партії, повертаємо його на місце.
+		character:WaitForChild("HumanoidRootPart", 10)
+		local match = Match.of(player)
+		if match then
+			task.wait(0.2)
+			match:seatCharacter(player)
+		end
+	end)
+	Stats.setup(player)
+end
+
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayer, player)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	local match = Match.of(player)
+	if match then
+		match:leave(player)
+	end
+end)
+
+while true do
+	task.wait(0.25)
+	for _, match in ipairs(matches) do
+		match:checkClock()
+	end
+end
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Match</string><ProtectedString name="Source"><![CDATA[-- Одна дошка: місця гравців, партія, годинник, бот. Усі ходи перевіряє сервер.
+--
+-- Стан партії лежить в атрибутах моделі дошки, тож його бачать усі клієнти, зокрема глядачі
+-- й ті, хто зайшов посеред партії.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Chess = require(ReplicatedStorage.Shared.Chess)
+local Config = require(ReplicatedStorage.Shared.Config)
+local ChessAI = require(script.Parent.ChessAI)
+local Stats = require(script.Parent.Stats)
+
+local Match = {}
+Match.__index = Match
+
+local OTHER = { w = "b", b = "w" }
+local COLOR = { w = Chess.WHITE, b = Chess.BLACK }
+local WINNERS = { w = "Перемога білих", b = "Перемога чорних" }
+
+local DRAW_REASONS = {
+	stalemate = "Пат — нічия",
+	insufficient = "Нічия: мат неможливий",
+	repetition = "Нічия: позиція повторилася тричі",
+	fifty = "Нічия за правилом 50 ходів",
+}
+
+local byPlayer = {}
+
+function Match.of(player)
+	return byPlayer[player]
+end
+
+function Match.new(site, notify)
+	local self = setmetatable({
+		site = site,
+		model = site.model,
+		notify = notify,
+		seats = {}, -- w/b = { player, name } або { bot, name }
+		phase = "idle", -- idle, waiting, playing, over
+		gameId = 0,
+	}, Match)
+
+	for side, seat in pairs(site.seats) do
+		seat.prompt.Triggered:Connect(function(player)
+			self:join(player, side)
+		end)
+	end
+	self:resetBoard()
+	self:publish()
+	return self
+end
+
+---------------------------------------------------------------------------
+-- Стан для клієнтів
+---------------------------------------------------------------------------
+
+function Match:turnSide()
+	return if self.state.turn == Chess.WHITE then "w" else "b"
+end
+
+function Match:publish()
+	local model, seats = self.model, self.seats
+	for side, prefix in pairs({ w = "White", b = "Black" }) do
+		local seat = seats[side]
+		model:SetAttribute(prefix .. "Id", if seat and seat.player then seat.player.UserId else 0)
+		model:SetAttribute(prefix .. "Name", if seat then seat.name else "")
+		model:SetAttribute(prefix .. "Clock", if self.timed then self.clock[side] else -1)
+		self.site.seats[side].prompt.Enabled = seat == nil and self.phase ~= "playing"
+	end
+	model:SetAttribute("ClockStamp", self.clockStamp or 0)
+	model:SetAttribute("DrawOffer", self.drawOffer or "")
+	model:SetAttribute("Result", self.result or "")
+	model:SetAttribute("Winner", self.winner or "")
+	model:SetAttribute("Moves", table.concat(self.sans, " "))
+	model:SetAttribute("Phase", self.phase)
+	-- Номер партії; номер ходу; звідки; куди; позиція.
+	model:SetAttribute(
+		"Position",
+		table.concat({ self.gameId, #self.sans, self.lastFrom, self.lastTo, Chess.toFen(self.state) }, ";")
+	)
+
+	local white, black = seats.w and seats.w.name, seats.b and seats.b.name
+	local status
+	if self.phase == "over" then
+		status = self.result
+	elseif white and black then
+		status = white .. "  —  " .. black
+	elseif white or black then
+		status = (white or black) .. " чекає на суперника"
+	else
+		status = "Вільна, сідай грати!"
+	end
+	self.site.status.Text = status
+end
+
+function Match:resetBoard()
+	self.gameId += 1
+	self.state = Chess.new()
+	self.counts = { [Chess.key(self.state)] = 1 }
+	self.sans = {}
+	self.lastFrom, self.lastTo = 0, 0
+	self.result, self.winner, self.drawOffer = nil, nil, nil
+	self.timed = false
+	self.clock = { w = 0, b = 0 }
+	self.clockStamp = 0
+end
+
+---------------------------------------------------------------------------
+-- Місця
+---------------------------------------------------------------------------
+
+function Match:sideOf(player)
+	for side, seat in pairs(self.seats) do
+		if seat.player == player then
+			return side
+		end
+	end
+	return nil
+end
+
+-- Ставить персонажа на його місце й не дає сходити з нього під час гри.
+function Match:seatCharacter(player)
+	local side = self:sideOf(player)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not (side and root and humanoid) then
+		return
+	end
+	local height = if humanoid.RigType == Enum.HumanoidRigType.R6 then 3 else humanoid.HipHeight + root.Size.Y / 2
+	root.Anchored = true
+	character:PivotTo(self.site.seats[side].ground * CFrame.new(0, height, 0))
+end
+
+local function releaseCharacter(player)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root then
+		root.Anchored = false
+	end
+end
+
+function Match:join(player, side)
+	if byPlayer[player] or self.seats[side] or self.phase == "playing" then
+		return
+	end
+	self.seats[side] = { player = player, name = player.DisplayName }
+	byPlayer[player] = self
+	self:seatCharacter(player)
+	if self.seats[OTHER[side]] then
+		self:start()
+	else
+		self.phase = "waiting"
+		self:resetBoard()
+		self:publish()
+	end
+end
+
+function Match:addBot(player, level)
+	local side = self:sideOf(player)
+	if self.phase ~= "waiting" or not side or not Config.BOT_NAMES[level] then
+		return
+	end
+	self.seats[OTHER[side]] = { bot = level, name = Config.BOT_NAMES[level] }
+	self:start()
+end
+
+function Match:leave(player)
+	local side = self:sideOf(player)
+	if not side then
+		return
+	end
+	if self.phase == "playing" then
+		self:finish(OTHER[side], player.DisplayName .. " виходить з гри. " .. WINNERS[OTHER[side]])
+	end
+	self.seats[side] = nil
+	byPlayer[player] = nil
+	releaseCharacter(player)
+
+	local other = self.seats[OTHER[side]]
+	if other and other.bot then
+		self.seats[OTHER[side]] = nil
+		other = nil
+	end
+	if not other then
+		self.phase = "idle"
+		self:resetBoard()
+	end
+	self:publish()
+end
+
+---------------------------------------------------------------------------
+-- Партія
+---------------------------------------------------------------------------
+
+function Match:start()
+	self:resetBoard()
+	self.phase = "playing"
+	self.rematch = {}
+	self.timed = self.seats.w.bot == nil and self.seats.b.bot == nil
+	if self.timed then
+		self.clock = { w = Config.CLOCK_SECONDS, b = Config.CLOCK_SECONDS }
+		self.clockStamp = workspace:GetServerTimeNow()
+	end
+	self:publish()
+	self:botTurn()
+end
+
+function Match:finish(winner, text)
+	if self.timed then
+		-- Фіксуємо час того, хто думав, щоб годинник у всіх зупинився однаково.
+		local side = self:turnSide()
+		self.clock[side] = math.max(0, self.clock[side] - (workspace:GetServerTimeNow() - self.clockStamp))
+	end
+	self.phase = "over"
+	self.result = text
+	self.winner = winner or "draw"
+	self.drawOffer = nil
+	local seat = winner and self.seats[winner]
+	if seat and seat.player and #self.sans >= 2 then
+		Stats.addWin(seat.player)
+	end
+	self:publish()
+end
+
+function Match:play(move)
+	local side = self:turnSide()
+	if self.timed then
+		local now = workspace:GetServerTimeNow()
+		self.clock[side] = math.max(0, self.clock[side] - (now - self.clockStamp)) + Config.CLOCK_INCREMENT
+		self.clockStamp = now
+	end
+
+	self.sans[#self.sans + 1] = Chess.san(self.state, move, Config.LETTERS)
+	self.lastFrom, self.lastTo = Chess.decode(move)
+	Chess.make(self.state, move)
+	local key = Chess.key(self.state)
+	self.counts[key] = (self.counts[key] or 0) + 1
+	-- Хід суперника означає, що пропозицію нічиєї відхилено.
+	if self.drawOffer == OTHER[side] then
+		self.drawOffer = nil
+	end
+
+	local status = Chess.status(self.state, self.counts)
+	if status == "checkmate" then
+		self:finish(side, "Мат! " .. WINNERS[side])
+	elseif status ~= "playing" then
+		self:finish(nil, DRAW_REASONS[status])
+	else
+		self:publish()
+		self:botTurn()
+	end
+end
+
+function Match:move(player, from, to, promotion)
+	if self.phase ~= "playing" or self:sideOf(player) ~= self:turnSide() then
+		return
+	end
+	local wanted = Chess.encode(from, to, promotion)
+	for _, move in ipairs(Chess.legalMoves(self.state)) do
+		if move == wanted then
+			self:play(move)
+			return
+		end
+	end
+end
+
+function Match:botTurn()
+	local seat = self.seats[self:turnSide()]
+	if self.phase ~= "playing" or not (seat and seat.bot) then
+		return
+	end
+	local gameId = self.gameId
+	local function cancelled()
+		return self.gameId ~= gameId or self.phase ~= "playing"
+	end
+
+	task.spawn(function()
+		local started = os.clock()
+		task.wait(0.4) -- даємо дограти анімацію попереднього ходу
+		if cancelled() then
+			return
+		end
+		local move = ChessAI.choose(Chess.clone(self.state), seat.bot, {
+			counts = self.counts,
+			cancelled = cancelled,
+			pause = function()
+				task.wait()
+			end,
+		})
+		task.wait(math.max(0, 1 - (os.clock() - started)))
+		if move and not cancelled() then
+			self:play(move)
+		end
+	end)
+end
+
+function Match:resign(player)
+	local side = self:sideOf(player)
+	if self.phase == "playing" and side then
+		local loser = if side == "w" then "Білі здалися. " else "Чорні здалися. "
+		self:finish(OTHER[side], loser .. WINNERS[OTHER[side]])
+	end
+end
+
+function Match:offerDraw(player)
+	local side = self:sideOf(player)
+	if self.phase ~= "playing" or not side then
+		return
+	end
+	local opponent = self.seats[OTHER[side]]
+	if opponent.bot then
+		-- Бот погоджується, лише коли програє щонайменше дві пішаки.
+		local score = ChessAI.evaluate(self.state) * (if self:turnSide() == side then -1 else 1)
+		if score <= -200 then
+			self:finish(nil, "Нічия за згодою")
+		else
+			self.notify(player, "Бот відмовляється від нічиєї")
+		end
+	elseif self.drawOffer == OTHER[side] then
+		self:finish(nil, "Нічия за згодою")
+	elseif not self.drawOffer then
+		self.drawOffer = side
+		self.notify(player, "Нічию запропоновано")
+		self.notify(opponent.player, player.DisplayName .. " пропонує нічию")
+		self:publish()
+	end
+end
+
+function Match:askRematch(player)
+	local side = self:sideOf(player)
+	if self.phase ~= "over" or not side then
+		return
+	end
+	local opponent = self.seats[OTHER[side]]
+	if not opponent then
+		self.phase = "waiting"
+		self:resetBoard()
+		self:publish()
+		return
+	end
+	self.rematch[side] = true
+	if not opponent.bot and not self.rematch[OTHER[side]] then
+		self.notify(player, "Чекаємо на згоду суперника")
+		self.notify(opponent.player, player.DisplayName .. " хоче зіграти ще раз")
+		return
+	end
+
+	-- У новій партії міняємося кольорами.
+	self.seats.w, self.seats.b = self.seats.b, self.seats.w
+	for _, seat in pairs(self.seats) do
+		if seat.player then
+			self:seatCharacter(seat.player)
+		end
+	end
+	self:start()
+end
+
+-- Викликається кілька разів на секунду.
+function Match:checkClock()
+	if self.phase ~= "playing" or not self.timed then
+		return
+	end
+	local side = self:turnSide()
+	if self.clock[side] - (workspace:GetServerTimeNow() - self.clockStamp) > 0 then
+		return
+	end
+	local rival = OTHER[side]
+	if Chess.isBareKing(self.state, COLOR[rival]) then
+		self:finish(nil, "Час вийшов, але мат неможливий — нічия")
+	else
+		self:finish(rival, "Час вийшов. " .. WINNERS[rival])
+	end
+end
+
+return Match
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">ChessAI</string><ProtectedString name="Source"><![CDATA[--!native
+--!optimize 2
+-- Бот: перебір ходів з альфа-бета відсіканням і оцінкою матеріалу та розташування фігур.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Chess = require(ReplicatedStorage.Shared.Chess)
+
+local ChessAI = {}
+
+local PAWN, QUEEN, KING = Chess.PAWN, Chess.QUEEN, Chess.KING
+
+local INFINITY = 1000000
+local MATE = 100000
+local MAX_PLY = 40
+local SLICE = 0.006 -- скільки секунд рахувати за один кадр, щоб сервер не гальмував
+
+-- depth: глибина в півходах; noise: випадкова похибка оцінки; random: шанс випадкового ходу;
+-- budget: секунди обчислень для поступового поглиблення.
+local LEVELS = {
+	easy = { depth = 0, noise = 60, random = 0.12 },
+	medium = { depth = 2, noise = 25, random = 0 },
+	hard = { budget = 1.2 },
+}
+
+---------------------------------------------------------------------------
+-- Оцінка: вартість фігури плюс бонус за клітинку (таблиці з боку білих, перший рядок — 8-ма горизонталь)
+---------------------------------------------------------------------------
+
+local MATERIAL = { 100, 320, 330, 500, 900, 0 }
+
+local PLACEMENT = {
+	{
+		0, 0, 0, 0, 0, 0, 0, 0,
+		50, 50, 50, 50, 50, 50, 50, 50,
+		10, 10, 20, 30, 30, 20, 10, 10,
+		5, 5, 10, 25, 25, 10, 5, 5,
+		0, 0, 0, 20, 20, 0, 0, 0,
+		5, -5, -10, 0, 0, -10, -5, 5,
+		5, 10, 10, -20, -20, 10, 10, 5,
+		0, 0, 0, 0, 0, 0, 0, 0,
+	},
+	{
+		-50, -40, -30, -30, -30, -30, -40, -50,
+		-40, -20, 0, 0, 0, 0, -20, -40,
+		-30, 0, 10, 15, 15, 10, 0, -30,
+		-30, 5, 15, 20, 20, 15, 5, -30,
+		-30, 0, 15, 20, 20, 15, 0, -30,
+		-30, 5, 10, 15, 15, 10, 5, -30,
+		-40, -20, 0, 5, 5, 0, -20, -40,
+		-50, -40, -30, -30, -30, -30, -40, -50,
+	},
+	{
+		-20, -10, -10, -10, -10, -10, -10, -20,
+		-10, 0, 0, 0, 0, 0, 0, -10,
+		-10, 0, 5, 10, 10, 5, 0, -10,
+		-10, 5, 5, 10, 10, 5, 5, -10,
+		-10, 0, 10, 10, 10, 10, 0, -10,
+		-10, 10, 10, 10, 10, 10, 10, -10,
+		-10, 5, 0, 0, 0, 0, 5, -10,
+		-20, -10, -10, -10, -10, -10, -10, -20,
+	},
+	{
+		0, 0, 0, 0, 0, 0, 0, 0,
+		5, 10, 10, 10, 10, 10, 10, 5,
+		-5, 0, 0, 0, 0, 0, 0, -5,
+		-5, 0, 0, 0, 0, 0, 0, -5,
+		-5, 0, 0, 0, 0, 0, 0, -5,
+		-5, 0, 0, 0, 0, 0, 0, -5,
+		-5, 0, 0, 0, 0, 0, 0, -5,
+		0, 0, 0, 5, 5, 0, 0, 0,
+	},
+	{
+		-20, -10, -10, -5, -5, -10, -10, -20,
+		-10, 0, 0, 0, 0, 0, 0, -10,
+		-10, 0, 5, 5, 5, 5, 0, -10,
+		-5, 0, 5, 5, 5, 5, 0, -5,
+		0, 0, 5, 5, 5, 5, 0, -5,
+		-10, 5, 5, 5, 5, 5, 0, -10,
+		-10, 0, 5, 0, 0, 0, 0, -10,
+		-20, -10, -10, -5, -5, -10, -10, -20,
+	},
+	{
+		-30, -40, -40, -50, -50, -40, -40, -30,
+		-30, -40, -40, -50, -50, -40, -40, -30,
+		-30, -40, -40, -50, -50, -40, -40, -30,
+		-30, -40, -40, -50, -50, -40, -40, -30,
+		-20, -30, -30, -40, -40, -30, -30, -20,
+		-10, -20, -20, -20, -20, -20, -20, -10,
+		20, 20, 0, 0, 0, 0, 20, 20,
+		20, 30, 10, 0, 0, 10, 30, 20,
+	},
+}
+
+-- В ендшпілі король має йти в центр.
+local KING_ENDGAME = {
+	-50, -40, -30, -20, -20, -30, -40, -50,
+	-30, -20, -10, 0, 0, -10, -20, -30,
+	-30, -10, 20, 30, 30, 20, -10, -30,
+	-30, -10, 30, 40, 40, 30, -10, -30,
+	-30, -10, 30, 40, 40, 30, -10, -30,
+	-30, -10, 20, 30, 30, 20, -10, -30,
+	-30, -30, 0, 0, 0, 0, -30, -30,
+	-50, -30, -30, -30, -30, -30, -30, -50,
+}
+
+-- Таблиця VALUE[фігура + 7][клітинка]: вартість з погляду власника фігури.
+local function buildValues(kingTable)
+	local values = {}
+	for kind = 1, 6 do
+		local placement = if kind == KING then kingTable else PLACEMENT[kind]
+		local white, black = {}, {}
+		for sq = 1, 64 do
+			local file, rank = Chess.fileOf(sq), Chess.rankOf(sq)
+			white[sq] = MATERIAL[kind] + placement[(8 - rank) * 8 + file]
+			black[sq] = MATERIAL[kind] + placement[(rank - 1) * 8 + file]
+		end
+		values[7 + kind], values[7 - kind] = white, black
+	end
+	values[7] = table.create(64, 0)
+	return values
+end
+
+local MIDDLEGAME_VALUES = buildValues(PLACEMENT[KING])
+local ENDGAME_VALUES = buildValues(KING_ENDGAME)
+
+local function pickValues(s)
+	local pieces = 0
+	for sq = 1, 64 do
+		local kind = math.abs(s.board[sq])
+		if kind > PAWN and kind < KING then
+			pieces += MATERIAL[kind]
+		end
+	end
+	return if pieces <= 2600 then ENDGAME_VALUES else MIDDLEGAME_VALUES
+end
+
+local function evaluate(s, values)
+	local score = 0
+	for sq = 1, 64 do
+		local piece = s.board[sq]
+		if piece ~= 0 then
+			local value = values[piece + 7][sq]
+			score += if piece * s.turn > 0 then value else -value
+		end
+	end
+	return score
+end
+
+-- Оцінка позиції в сотих пішака для сторони, чий зараз хід.
+function ChessAI.evaluate(s)
+	return evaluate(s, pickValues(s))
+end
+
+---------------------------------------------------------------------------
+-- Пошук
+---------------------------------------------------------------------------
+
+-- options.counts: скільки разів траплялися позиції (щоб не повторювати їх з виграшем);
+-- options.pause: викликається між порціями обчислень; options.cancelled: чи партію вже перервано.
+-- Повертає хід і статистику або nil, якщо пошук скасовано.
+function ChessAI.choose(s, levelName, options)
+	local level = LEVELS[levelName] or LEVELS.medium
+	local counts = options.counts or {}
+	local values = pickValues(s)
+	local board = s.board
+
+	local legal = Chess.legalMoves(s)
+	if #legal == 0 then
+		return nil
+	end
+	if level.random and math.random() < level.random then
+		return legal[math.random(#legal)]
+	end
+
+	-- Коли в суперника лишився сам король, заохочуємо гнати його в кут.
+	local winner = 0
+	if Chess.isBareKing(s, -s.turn) then
+		winner = s.turn
+	elseif Chess.isBareKing(s, s.turn) then
+		winner = -s.turn
+	end
+
+	local nodes, spent = 0, 0
+	local sliceStart = os.clock()
+	local stopped = false
+	local killers = {}
+	local history = {}
+
+	local function checkTime()
+		local elapsed = os.clock() - sliceStart
+		if elapsed > SLICE then
+			spent += elapsed
+			if options.pause then
+				options.pause()
+			end
+			sliceStart = os.clock()
+			elapsed = 0
+			if options.cancelled and options.cancelled() then
+				stopped = true
+			end
+		end
+		if level.budget and spent + elapsed > level.budget then
+			stopped = true
+		end
+	end
+
+	-- Як зміниться оцінка для того, хто ходить.
+	local function gain(move)
+		local from, to, promotion = move % 64 + 1, (move // 64) % 64 + 1, move // 4096
+		local turn = s.turn
+		local piece = board[from]
+		local row = values[piece + 7]
+		local result = row[to] - row[from] + values[board[to] + 7][to]
+		if promotion ~= 0 then
+			result += values[promotion * turn + 7][to] - row[to]
+		elseif piece == PAWN * turn and to == s.ep then
+			result += values[-PAWN * turn + 7][to - 8 * turn]
+		elseif piece == KING * turn and (to - from == 2 or from - to == 2) then
+			local rook = values[Chess.ROOK * turn + 7]
+			result += if to > from then rook[from + 1] - rook[from + 3] else rook[from - 1] - rook[from - 4]
+		end
+		return result
+	end
+
+	local function sortMoves(moves, ply, first)
+		local scores = {}
+		local killer = killers[ply]
+		for i = 1, #moves do
+			local move = moves[i]
+			local to = (move // 64) % 64 + 1
+			local victim = math.abs(board[to])
+			local score
+			if move == first then
+				score = 10000000
+			elseif victim ~= 0 then
+				score = 1000000 + MATERIAL[victim] * 10 - math.abs(board[move % 64 + 1])
+			elseif move // 4096 == QUEEN then
+				score = 900000
+			elseif move == killer then
+				score = 800000
+			else
+				score = history[move] or 0
+			end
+			scores[move] = score
+		end
+		table.sort(moves, function(a, b)
+			return scores[a] > scores[b]
+		end)
+	end
+
+	local function mopUp(score)
+		local mine = Chess.kingSquare(s, winner)
+		local theirs = Chess.kingSquare(s, -winner)
+		local file, rank = Chess.fileOf(theirs), Chess.rankOf(theirs)
+		local fromCenter = math.max(4 - file, file - 5) + math.max(4 - rank, rank - 5)
+		local apart = math.abs(file - Chess.fileOf(mine)) + math.abs(rank - Chess.rankOf(mine))
+		local bonus = 20 * fromCenter + 6 * (14 - apart)
+		return score + (if s.turn == winner then bonus else -bonus)
+	end
+
+	-- Дограємо взяття, щоб не зупинитися посеред розміну.
+	local function quiesce(alpha, beta, score, ply)
+		nodes += 1
+		if nodes % 128 == 0 then checkTime() end
+		if stopped then return 0 end
+
+		local best = if winner ~= 0 then mopUp(score) else score
+		if best >= beta or ply >= MAX_PLY then return best end
+		if best > alpha then alpha = best end
+
+		local moves = Chess.generate(s, true)
+		sortMoves(moves, ply, nil)
+		for i = 1, #moves do
+			local move = moves[i]
+			local delta = gain(move)
+			if score + delta + 150 > alpha then
+				Chess.make(s, move)
+				if Chess.leftKingInCheck(s) then
+					Chess.unmake(s)
+				else
+					local value = -quiesce(-beta, -alpha, -(score + delta), ply + 1)
+					Chess.unmake(s)
+					if stopped then return 0 end
+					if value > best then
+						best = value
+						if value > alpha then alpha = value end
+						if alpha >= beta then break end
+					end
+				end
+			end
+		end
+		return best
+	end
+
+	local function search(depth, alpha, beta, score, ply)
+		nodes += 1
+		if nodes % 128 == 0 then checkTime() end
+		if stopped then return 0 end
+		if s.half >= 100 then return 0 end
+
+		local inCheck = Chess.inCheck(s)
+		if inCheck and ply < 16 then
+			depth += 1
+		end
+		if depth <= 0 then
+			return quiesce(alpha, beta, score, ply)
+		end
+
+		local moves = Chess.generate(s, false)
+		sortMoves(moves, ply, nil)
+		local best, played = -INFINITY, 0
+		for i = 1, #moves do
+			local move = moves[i]
+			local quiet = board[(move // 64) % 64 + 1] == 0 and move < 4096
+			local delta = gain(move)
+			Chess.make(s, move)
+			if Chess.leftKingInCheck(s) then
+				Chess.unmake(s)
+			else
+				played += 1
+				local nextScore = -(score + delta)
+				local value
+				if played == 1 then
+					value = -search(depth - 1, -beta, -alpha, nextScore, ply + 1)
+				else
+					-- Пізні тихі ходи спершу дивимось мілкіше, з нульовим вікном.
+					local reduction = if quiet and played > 5 and depth >= 3 and not inCheck then 1 else 0
+					value = -search(depth - 1 - reduction, -alpha - 1, -alpha, nextScore, ply + 1)
+					if value > alpha and (reduction > 0 or value < beta) then
+						value = -search(depth - 1, -beta, -alpha, nextScore, ply + 1)
+					end
+				end
+				Chess.unmake(s)
+				if stopped then return 0 end
+
+				if value > best then
+					best = value
+					if value > alpha then alpha = value end
+					if alpha >= beta then
+						if quiet then
+							killers[ply] = move
+							history[move] = (history[move] or 0) + depth * depth
+						end
+						break
+					end
+				end
+			end
+		end
+
+		if played == 0 then
+			return if inCheck then ply - MATE else 0
+		end
+		return best
+	end
+
+	local rootScore = evaluate(s, values)
+
+	local function searchRoot(move, depth, alpha, beta)
+		local delta = gain(move)
+		Chess.make(s, move)
+		local value
+		if (counts[Chess.key(s)] or 0) >= 1 then
+			value = 0 -- повторення позиції веде до нічиєї
+		elseif depth <= 0 then
+			value = rootScore + delta
+		else
+			value = -search(depth - 1, -beta, -alpha, -(rootScore + delta), 1)
+		end
+		Chess.unmake(s)
+		return value
+	end
+
+	-- На складному рівні перші ходи теж трохи випадкові, щоб партії не повторювались.
+	local fixed = level
+	if level.budget and s.full <= 2 then
+		fixed = { depth = 2, noise = 20 }
+	end
+
+	if fixed.depth then
+		local best, bestValue = nil, -INFINITY * 2
+		for _, move in ipairs(legal) do
+			local value = searchRoot(move, fixed.depth, -INFINITY, INFINITY)
+			if options.cancelled and options.cancelled() then return nil end
+			value += (math.random() * 2 - 1) * fixed.noise
+			if value > bestValue then
+				best, bestValue = move, value
+			end
+		end
+		return best, { nodes = nodes, depth = fixed.depth, score = bestValue }
+	end
+
+	local best, bestValue, reached = legal[1], -INFINITY, 0
+	for depth = 1, 20 do
+		sortMoves(legal, 0, best)
+		local alpha = -INFINITY
+		local iterationBest = nil
+		for i, move in ipairs(legal) do
+			local value
+			if i == 1 then
+				value = searchRoot(move, depth, -INFINITY, INFINITY)
+			else
+				value = searchRoot(move, depth, alpha, alpha + 1)
+				if value > alpha and not stopped then
+					value = searchRoot(move, depth, alpha, INFINITY)
+				end
+			end
+			if stopped then break end
+			if value > alpha then
+				alpha = value
+				iterationBest = move
+				best, bestValue = move, value
+			end
+		end
+		if options.cancelled and options.cancelled() then
+			return nil
+		end
+		if stopped then break end
+		best = iterationBest or best
+		reached = depth
+		-- Мат знайдено або вибору немає: глибше рахувати нема чого.
+		if math.abs(alpha) > MATE - 100 or #legal == 1 then break end
+	end
+	return best, { nodes = nodes, depth = reached, score = bestValue }
+end
+
+return ChessAI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує карту: дошки з місцями для гравців, доріжки, дерева, ліхтарі та світло.
+
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+
+local MapBuilder = {}
+
+local COLORS = Config.COLORS
+local SQUARE = Config.SQUARE
+local HALF = SQUARE * 4
+local TOP = Config.BOARD_HEIGHT
+local RIM = 1.6 -- ширина рамки з літерами та цифрами
+
+local function part(parent, name, size, cframe, color, material, shape)
+	local instance = Instance.new("Part")
+	instance.Name = name
+	instance.Shape = shape or Enum.PartType.Block
+	instance.Size = size
+	instance.CFrame = cframe
+	instance.Color = color
+	instance.Material = material or Enum.Material.SmoothPlastic
+	instance.Anchored = true
+	instance.TopSurface = Enum.SurfaceType.Smooth
+	instance.BottomSurface = Enum.SurfaceType.Smooth
+	instance.Parent = parent
+	return instance
+end
+
+local function label(parent, text, size, color)
+	local instance = Instance.new("TextLabel")
+	instance.BackgroundTransparency = 1
+	instance.Size = size
+	instance.Text = text
+	instance.TextColor3 = color
+	instance.TextScaled = true
+	instance.Font = Enum.Font.BuilderSansBold
+	instance.Parent = parent
+	return instance
+end
+
+-- Смужка рамки з вісьмома підписами. Лицьовий бік дивиться вгору, textUp — куди дивиться верх літер.
+local function coordinateStrip(model, origin, offset, textUp, vertical, names)
+	local length = HALF * 2
+	local position = origin + offset
+	local strip = part(
+		model,
+		"Coordinates",
+		if vertical then Vector3.new(RIM, length, 0.1) else Vector3.new(length, RIM, 0.1),
+		CFrame.lookAt(position, position + Vector3.yAxis, textUp),
+		COLORS.frame,
+		Enum.Material.Wood
+	)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.Parent = strip
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = if vertical then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = gui
+	for i, name in ipairs(names) do
+		local size = if vertical then UDim2.fromScale(1, 1 / 8) else UDim2.fromScale(1 / 8, 1)
+		local text = label(gui, name, size, COLORS.frameText)
+		text.LayoutOrder = i
+		local padding = Instance.new("UIPadding")
+		local inset = if vertical then UDim.new(0.3, 0) else UDim.new(0.12, 0)
+		padding.PaddingTop, padding.PaddingBottom = inset, inset
+		padding.Parent = text
+	end
+end
+
+local FILES = { "a", "b", "c", "d", "e", "f", "g", "h" }
+local RANKS = { "1", "2", "3", "4", "5", "6", "7", "8" }
+
+local function reversed(list)
+	local result = {}
+	for i = #list, 1, -1 do
+		result[#result + 1] = list[i]
+	end
+	return result
+end
+
+local function buildSeat(model, origin, side, index)
+	local white = side == "w"
+	-- Білі сидять з боку +Z, чорні навпроти й розвернуті.
+	local facing = CFrame.new(origin) * CFrame.Angles(0, if white then 0 else math.pi, 0)
+	local distance = HALF + RIM + 4.6
+	local main = if white then COLORS.whitePiece else COLORS.blackPiece
+	local trim = if white then COLORS.whiteTrim else COLORS.blackTrim
+
+	part(model, "SeatStep", Vector3.new(11, 0.7, 7), facing * CFrame.new(0, 0.35, distance), trim, Enum.Material.Marble)
+	local podium =
+		part(model, "Seat", Vector3.new(9.6, 0.7, 5.8), facing * CFrame.new(0, 1.05, distance), main, Enum.Material.Marble)
+
+	local attachment = Instance.new("Attachment")
+	attachment.Position = Vector3.new(0, 2.5, 0)
+	attachment.Parent = podium
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ObjectText = "Дошка " .. index
+	prompt.ActionText = "Грати за " .. (if white then "білих" else "чорних")
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = attachment
+
+	return { prompt = prompt, ground = facing * CFrame.new(0, 1.4, distance) }
+end
+
+local function buildBoard(parent, index, position)
+	local model = Instance.new("Model")
+	model.Name = "Board" .. index
+	local origin = position + Vector3.yAxis * TOP
+
+	local width = (HALF + RIM + 5) * 2 -- місце для збитих фігур ліворуч і праворуч
+	local depth = (HALF + RIM) * 2
+	part(model, "Base", Vector3.new(width, TOP - 0.15, depth), CFrame.new(position + Vector3.yAxis * (TOP - 0.15) / 2), COLORS.frame, Enum.Material.Wood)
+
+	local squares = Instance.new("Folder")
+	squares.Name = "Squares"
+	squares.Parent = model
+	for sq = 1, 64 do
+		local file, rank = (sq - 1) % 8, (sq - 1) // 8
+		part(
+			squares,
+			tostring(sq),
+			Vector3.new(SQUARE, 0.3, SQUARE),
+			CFrame.new(origin + Config.squareOffset(sq) - Vector3.yAxis * 0.15),
+			if (file + rank) % 2 == 0 then COLORS.darkSquare else COLORS.lightSquare,
+			Enum.Material.SmoothPlastic
+		)
+	end
+
+	local edge = HALF + RIM / 2
+	local lift = Vector3.yAxis * -0.08
+	coordinateStrip(model, origin, Vector3.new(0, 0, edge) + lift, -Vector3.zAxis, false, FILES)
+	coordinateStrip(model, origin, Vector3.new(0, 0, -edge) + lift, Vector3.zAxis, false, reversed(FILES))
+	coordinateStrip(model, origin, Vector3.new(-edge, 0, 0) + lift, -Vector3.zAxis, true, reversed(RANKS))
+	coordinateStrip(model, origin, Vector3.new(edge, 0, 0) + lift, Vector3.zAxis, true, RANKS)
+
+	local seats = {
+		w = buildSeat(model, position, "w", index),
+		b = buildSeat(model, position, "b", index),
+	}
+
+	-- Табличка над дошкою
+	local anchor = part(model, "SignAnchor", Vector3.one, CFrame.new(position + Vector3.yAxis * 15), COLORS.frame)
+	anchor.Transparency = 1
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	local sign = Instance.new("BillboardGui")
+	sign.Name = "Sign"
+	sign.Size = UDim2.fromScale(20, 5)
+	sign.MaxDistance = 170
+	sign.LightInfluence = 0
+	sign.Parent = anchor
+	local title = label(sign, "Дошка " .. index, UDim2.fromScale(1, 0.5), Color3.new(1, 1, 1))
+	title.Name = "Title"
+	local status = label(sign, "", UDim2.fromScale(1, 0.36), COLORS.frameText)
+	status.Name = "Status"
+	status.Position = UDim2.fromScale(0, 0.52)
+	for _, text in ipairs({ title, status }) do
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 2
+		stroke.Color = Color3.fromRGB(30, 24, 20)
+		stroke.Parent = text
+	end
+
+	model:SetAttribute("Origin", CFrame.new(origin))
+	model.Parent = parent
+	return { model = model, seats = seats, status = status, index = index }
+end
+
+---------------------------------------------------------------------------
+-- Оточення
+---------------------------------------------------------------------------
+
+local function buildTree(parent, position, scale)
+	local trunk = Color3.fromRGB(105, 75, 52)
+	local leaves = Color3.fromRGB(84 + math.random(-10, 14), 138 + math.random(-12, 12), 74)
+	part(parent, "Trunk", Vector3.new(8, 1.8, 1.8) * scale, CFrame.new(position + Vector3.yAxis * 4 * scale) * CFrame.Angles(0, 0, math.pi / 2), trunk, Enum.Material.Wood, Enum.PartType.Cylinder)
+	for _, blob in ipairs({ { 0, 10, 0, 9 }, { 2.6, 8.4, 1.4, 6.5 }, { -2.4, 8.8, -1.6, 6.5 }, { 0.4, 13, 0.6, 6 } }) do
+		local leaf = part(parent, "Leaves", Vector3.one * blob[4] * scale, CFrame.new(position + Vector3.new(blob[1], blob[2], blob[3]) * scale), leaves, Enum.Material.Grass, Enum.PartType.Ball)
+		leaf.CanCollide = false
+	end
+end
+
+local function buildLamp(parent, position)
+	local metal = Color3.fromRGB(52, 50, 56)
+	part(parent, "LampPost", Vector3.new(9, 0.6, 0.6), CFrame.new(position + Vector3.yAxis * 4.5) * CFrame.Angles(0, 0, math.pi / 2), metal, Enum.Material.Metal, Enum.PartType.Cylinder)
+	local bulb = part(parent, "Lamp", Vector3.one * 1.8, CFrame.new(position + Vector3.yAxis * 9.6), Color3.fromRGB(255, 226, 170), Enum.Material.Neon, Enum.PartType.Ball)
+	local light = Instance.new("PointLight")
+	light.Range = 26
+	light.Brightness = 0.9
+	light.Color = bulb.Color
+	light.Parent = bulb
+end
+
+local function buildStatue(parent, piece, position, angle)
+	part(parent, "Pedestal", Vector3.new(11, 2, 11), CFrame.new(position + Vector3.yAxis), Color3.fromRGB(196, 190, 180), Enum.Material.Marble)
+	local statue = PieceBuilder.create(piece)
+	statue.Name = "Statue"
+	statue:ScaleTo(3)
+	statue:PivotTo(CFrame.new(position + Vector3.yAxis * 2) * CFrame.Angles(0, angle, 0))
+	for _, descendant in ipairs(statue:GetDescendants()) do
+		if descendant:IsA("BasePart") then
+			descendant.CanCollide = true
+		end
+	end
+	statue.Parent = parent
+end
+
+local function buildScenery()
+	local folder = Instance.new("Folder")
+	folder.Name = "Scenery"
+
+	local paving = Color3.fromRGB(205, 198, 186)
+	part(folder, "Plaza", Vector3.new(0.3, 40, 40), CFrame.new(0, 0.1, 0) * CFrame.Angles(0, 0, math.pi / 2), paving, Enum.Material.Cobblestone, Enum.PartType.Cylinder)
+	part(folder, "Path", Vector3.new(13, 0.2, 190), CFrame.new(0, 0.06, 0), paving, Enum.Material.Cobblestone)
+	part(folder, "Path", Vector3.new(190, 0.2, 13), CFrame.new(0, 0.04, 0), paving, Enum.Material.Cobblestone)
+
+	buildStatue(folder, 6, Vector3.new(0, 0, -62), math.pi)
+	buildStatue(folder, -6, Vector3.new(0, 0, 62), 0)
+	buildStatue(folder, 2, Vector3.new(-84, 0, 0), -math.pi / 2)
+	buildStatue(folder, -2, Vector3.new(84, 0, 0), math.pi / 2)
+
+	for _, x in ipairs({ -11, 11 }) do
+		for _, z in ipairs({ -70, -30, 30, 70 }) do
+			buildLamp(folder, Vector3.new(x, 0, z))
+		end
+	end
+
+	-- Дерева по краю, повз дошки й доріжки
+	local random = Random.new(64)
+	for i = 1, 44 do
+		local angle = i / 44 * math.pi * 2
+		local radius = 108 + random:NextNumber(-5, 14)
+		buildTree(folder, Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius), random:NextNumber(0.9, 1.5))
+	end
+
+	-- Вказівник біля місця появи
+	local board = part(folder, "Welcome", Vector3.new(17, 6, 0.6), CFrame.new(0, 6.5, -17), COLORS.frame, Enum.Material.Wood)
+	for _, x in ipairs({ -7, 7 }) do
+		part(folder, "Leg", Vector3.new(0.8, 4, 0.8), CFrame.new(x, 2, -17), COLORS.frame, Enum.Material.Wood)
+	end
+	for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = face
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 50
+		gui.Parent = board
+		label(gui, "ШАХИ", UDim2.fromScale(1, 0.5), COLORS.whiteTrim).Position = UDim2.fromScale(0, 0.06)
+		label(gui, "Підійди до дошки та обери колір", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
+		label(gui, "Грай з другом або з ботом", UDim2.fromScale(0.9, 0.16), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.76)
+	end
+
+	folder.Parent = workspace
+end
+
+local function setupLighting()
+	Lighting.ClockTime = 15.2
+	Lighting.Brightness = 1.7
+	Lighting.Ambient = Color3.fromRGB(120, 112, 108)
+	Lighting.OutdoorAmbient = Color3.fromRGB(138, 132, 130)
+	local atmosphere = Instance.new("Atmosphere")
+	atmosphere.Density = 0.28
+	atmosphere.Color = Color3.fromRGB(222, 214, 205)
+	atmosphere.Parent = Lighting
+end
+
+function MapBuilder.build()
+	setupLighting()
+	buildScenery()
+
+	local folder = Instance.new("Folder")
+	folder.Name = "Boards"
+	local sites = {}
+	for index, position in ipairs(Config.BOARDS) do
+		sites[index] = buildBoard(folder, index, position)
+	end
+	folder.Parent = workspace
+	return sites
+end
+
+return MapBuilder
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Stats</string><ProtectedString name="Source"><![CDATA[-- Перемоги гравців: таблиця лідерів і збереження між сесіями.
+-- Збереження працює лише в опублікованій грі; у звичайному тесті в Studio лічильник починається з нуля.
+
+local DataStoreService = game:GetService("DataStoreService")
+
+local Stats = {}
+
+local available, store = pcall(function()
+	return DataStoreService:GetDataStore("ChessWins")
+end)
+
+function Stats.setup(player)
+	local folder = Instance.new("Folder")
+	folder.Name = "leaderstats"
+	local wins = Instance.new("IntValue")
+	wins.Name = "Перемоги"
+	wins.Parent = folder
+	folder.Parent = player
+
+	if not available then
+		return
+	end
+	local ok, saved = pcall(function()
+		return store:GetAsync(tostring(player.UserId))
+	end)
+	if ok and type(saved) == "number" then
+		-- Додаємо, а не присвоюємо: гравець міг уже виграти, поки дані вантажились.
+		wins.Value += saved
+	end
+end
+
+function Stats.addWin(player)
+	local folder = player:FindFirstChild("leaderstats")
+	local wins = folder and folder:FindFirstChild("Перемоги")
+	if wins then
+		wins.Value += 1
+	end
+	if available then
+		task.spawn(function()
+			local ok, message = pcall(function()
+				store:IncrementAsync(tostring(player.UserId), 1)
+			end)
+			if not ok then
+				warn("Не вдалося зберегти перемогу: " .. tostring(message))
+			end
+		end)
+	end
+end
+
+return Stats
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX22"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX21"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX20"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+
+local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
+local BoardView = require(script.Parent:WaitForChild("BoardView"))
+local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local Hud = require(script.Parent:WaitForChild("Hud"))
+
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local action = remotes:WaitForChild("Action")
+
+player.PlayerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+
+local CAMERA_NAMES = { angle = "Камера під кутом", top = "Камера згори", free = "Вільна камера" }
+
+local views = {} -- усі дошки
+local mine, side -- дошка, за якою сидить гравець, і його колір
+local selected -- вибрана клітинка
+local legal = {} -- легальні ходи поточної позиції, якщо хід наш
+local sentAt -- коли відправили хід, на який сервер ще не відповів
+
+local hud
+hud = Hud.new({
+	bot = function(level) action:FireServer("bot", level) end,
+	leave = function() action:FireServer("leave") end,
+	resign = function() action:FireServer("resign") end,
+	draw = function() action:FireServer("draw") end,
+	rematch = function() action:FireServer("rematch") end,
+	camera = function() hud:showToast(CAMERA_NAMES[CameraRig.nextMode()]) end,
+})
+
+remotes:WaitForChild("Toast").OnClientEvent:Connect(function(message)
+	hud:showToast(message)
+end)
+
+---------------------------------------------------------------------------
+-- Своя партія
+---------------------------------------------------------------------------
+
+local function findMine()
+	for _, view in ipairs(views) do
+		if view.model:GetAttribute("WhiteId") == player.UserId then
+			return view, "w"
+		elseif view.model:GetAttribute("BlackId") == player.UserId then
+			return view, "b"
+		end
+	end
+	return nil, nil
+end
+
+local function turnSide(view)
+	return if view.state.turn == Chess.WHITE then "w" else "b"
+end
+
+local function canMove()
+	return mine ~= nil and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
+end
+
+local function select(sq)
+	selected = sq
+	local moves = {}
+	if sq then
+		for _, move in ipairs(legal) do
+			if Chess.decode(move) == sq then
+				moves[#moves + 1] = move
+			end
+		end
+	end
+	if mine then
+		mine:showSelection(sq, moves)
+	end
+end
+
+local function refreshHud()
+	if not mine then
+		hud:render(nil)
+		return
+	end
+	local model = mine.model
+	local phase = model:GetAttribute("Phase")
+	local turn = turnSide(mine)
+	local winner = model:GetAttribute("Winner")
+	local offer = model:GetAttribute("DrawOffer")
+
+	local status
+	if phase == "waiting" then
+		status = "Чекаємо на суперника"
+	elseif phase == "over" then
+		status = "Партію завершено"
+	elseif turn == side then
+		status = if mine.inCheck then "Тобі шах! Твій хід" else "Твій хід"
+	else
+		status = if mine.inCheck then "Шах! Думає суперник" else "Думає суперник"
+	end
+
+	hud:render({
+		phase = phase,
+		side = side,
+		names = { w = model:GetAttribute("WhiteName"), b = model:GetAttribute("BlackName") },
+		turn = turn,
+		status = status,
+		moves = model:GetAttribute("Moves"),
+		title = if winner == side then "Перемога!" elseif winner == "draw" then "Нічия" else "Поразка",
+		result = model:GetAttribute("Result"),
+		drawOffered = offer ~= "" and offer ~= side,
+		drawPending = offer == side,
+	})
+end
+
+local function refresh()
+	for _, view in ipairs(views) do
+		local changed = view:apply(view.model:GetAttribute("Position"))
+		if changed and view == mine then
+			selected, sentAt = nil, nil
+			hud:hidePromotion()
+		end
+	end
+
+	local newMine, newSide = findMine()
+	if newMine ~= mine or newSide ~= side then
+		if mine then
+			mine:showSelection(nil)
+			mine.audible = false
+			mine.model.SignAnchor.Sign.Enabled = true
+		end
+		mine, side = newMine, newSide
+		selected, sentAt = nil, nil
+		hud:hidePromotion()
+		if mine then
+			mine.audible = true
+			mine.model.SignAnchor.Sign.Enabled = false -- табличка заступала б дошку
+			CameraRig.focus(mine.origin, side)
+		else
+			CameraRig.clear()
+		end
+		pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, mine == nil)
+		end)
+	end
+
+	legal = if canMove() then Chess.legalMoves(Chess.clone(mine.state)) else {}
+	if not canMove() then
+		select(nil)
+	end
+	refreshHud()
+end
+
+---------------------------------------------------------------------------
+-- Хід мишею або пальцем: спершу фігура, потім клітинка
+---------------------------------------------------------------------------
+
+local function send(from, to, promotion)
+	sentAt = os.clock()
+	select(nil)
+	action:FireServer("move", from, to, promotion)
+end
+
+local function onTap(position)
+	-- Якщо сервер мовчить понад дві секунди, дозволяємо спробувати ще раз.
+	if not canMove() or hud.promotion.Visible or (sentAt and os.clock() - sentAt < 2) then
+		return
+	end
+	local sq = mine:pick(position)
+	if not sq then
+		select(nil)
+		return
+	end
+
+	if selected then
+		for _, move in ipairs(legal) do
+			local from, to, promotion = Chess.decode(move)
+			if from == selected and to == sq then
+				if promotion == 0 then
+					send(from, to, 0)
+				else
+					hud:askPromotion(mine.state.turn, function(kind)
+						if canMove() then
+							send(from, to, kind)
+						end
+					end)
+				end
+				return
+			end
+		end
+	end
+
+	local own = mine.state.board[sq] * mine.state.turn > 0
+	select(if own and sq ~= selected then sq else nil)
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		onTap(input.Position)
+	end
+end)
+
+---------------------------------------------------------------------------
+-- Запуск
+---------------------------------------------------------------------------
+
+local pending = false
+local function scheduleRefresh()
+	-- Сервер міняє кілька атрибутів разом, тож оновлюємося один раз після всіх.
+	if not pending then
+		pending = true
+		task.defer(function()
+			pending = false
+			refresh()
+		end)
+	end
+end
+
+local container = Instance.new("Folder")
+container.Name = "ChessPieces"
+container.Parent = workspace
+
+local function addBoard(model)
+	model:WaitForChild("Squares")
+	model:WaitForChild("SignAnchor"):WaitForChild("Sign")
+	views[#views + 1] = BoardView.new(model, container)
+	model.AttributeChanged:Connect(scheduleRefresh)
+	scheduleRefresh()
+end
+
+local boards = workspace:WaitForChild("Boards")
+boards.ChildAdded:Connect(addBoard)
+for _, model in ipairs(boards:GetChildren()) do
+	task.spawn(addBoard, model)
+end
+
+RunService.Heartbeat:Connect(function()
+	if not mine then
+		return
+	end
+	local model = mine.model
+	local function remaining(prefix, clockSide)
+		local seconds = model:GetAttribute(prefix)
+		if seconds >= 0 and model:GetAttribute("Phase") == "playing" and turnSide(mine) == clockSide then
+			seconds = math.max(0, seconds - (workspace:GetServerTimeNow() - model:GetAttribute("ClockStamp")))
+		end
+		return seconds
+	end
+	local white, black = remaining("WhiteClock", "w"), remaining("BlackClock", "b")
+	if side == "w" then
+		hud:setClocks(white, black)
+	else
+		hud:setClocks(black, white)
+	end
+end)
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
+-- Позицію бере з атрибута Position, який публікує сервер.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local Chess = require(ReplicatedStorage.Shared.Chess)
+local Config = require(ReplicatedStorage.Shared.Config)
+local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+
+local BoardView = {}
+BoardView.__index = BoardView
+
+local MOVE_TIME = 0.38
+local TRAY_SCALE = 0.62
+local FULL_SET = { 8, 2, 2, 2, 1 }
+
+local MARKS = {
+	last = { color = Color3.fromRGB(250, 214, 80), transparency = 0.5, height = 0.03 },
+	check = { color = Color3.fromRGB(230, 50, 40), transparency = 0.25, height = 0.05 },
+	selected = { color = Color3.fromRGB(80, 200, 120), transparency = 0.3, height = 0.07 },
+	move = { color = Color3.fromRGB(50, 160, 90), transparency = 0.15, height = 0.09, radius = 0.6 },
+	capture = { color = Color3.fromRGB(230, 70, 50), transparency = 0.3, height = 0.09, radius = 1.8 },
+}
+
+local function playSound(id, speed, volume)
+	local sound = Instance.new("Sound")
+	sound.SoundId = id
+	sound.PlaybackSpeed = speed
+	sound.Volume = volume
+	SoundService:PlayLocalSound(sound)
+	task.delay(3, sound.Destroy, sound)
+end
+
+local function newFolder(name, parent)
+	local folder = Instance.new("Folder")
+	folder.Name = name
+	folder.Parent = parent
+	return folder
+end
+
+function BoardView.new(model, parent)
+	local folder = newFolder(model.Name, parent)
+	return setmetatable({
+		model = model,
+		origin = model:GetAttribute("Origin"),
+		pieceFolder = newFolder("Pieces", folder),
+		trayFolder = newFolder("Tray", folder),
+		markFolders = {
+			position = newFolder("PositionMarks", folder),
+			selection = newFolder("SelectionMarks", folder),
+		},
+		pieces = {}, -- [клітинка] = { model, piece }
+		audible = false, -- звук чути лише на своїй дошці
+		traySignature = "",
+	}, BoardView)
+end
+
+---------------------------------------------------------------------------
+-- Фігури
+---------------------------------------------------------------------------
+
+function BoardView:pieceCFrame(sq, piece)
+	return self.origin
+		* CFrame.new(Config.squareOffset(sq))
+		* CFrame.Angles(0, if piece > 0 then 0 else math.pi, 0)
+end
+
+function BoardView:place(sq, piece)
+	local model = PieceBuilder.create(piece)
+	model:PivotTo(self:pieceCFrame(sq, piece))
+	model.Parent = self.pieceFolder
+	self.pieces[sq] = { model = model, piece = piece }
+end
+
+function BoardView:rebuild(board)
+	self.pieceFolder:ClearAllChildren()
+	self.pieces = {}
+	for sq = 1, 64 do
+		if board[sq] ~= 0 then
+			self:place(sq, board[sq])
+		end
+	end
+end
+
+function BoardView:glide(record, sq, arc, onDone)
+	local model = record.model
+	local start, goal = model:GetPivot(), self:pieceCFrame(sq, record.piece)
+	local elapsed = 0
+	if record.connection then
+		record.connection:Disconnect()
+	end
+	record.connection = RunService.RenderStepped:Connect(function(dt)
+		if not model.Parent then
+			record.connection:Disconnect()
+			return
+		end
+		elapsed += dt
+		local t = math.min(elapsed / MOVE_TIME, 1)
+		local eased = TweenService:GetValue(t, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		model:PivotTo(start:Lerp(goal, eased) + Vector3.yAxis * math.sin(t * math.pi) * arc)
+		if t >= 1 then
+			record.connection:Disconnect()
+			if onDone then
+				onDone()
+			end
+		end
+	end)
+end
+
+local function fadeOut(record)
+	local info = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, MOVE_TIME * 0.5)
+	for _, part in ipairs(record.model:GetChildren()) do
+		part.CanQuery = false
+		TweenService:Create(part, info, { Transparency = 1 }):Play()
+	end
+	task.delay(MOVE_TIME * 0.5 + 0.3, record.model.Destroy, record.model)
+end
+
+function BoardView:animateMove(from, to, board)
+	local mover = self.pieces[from]
+	local kind = math.abs(mover.piece)
+
+	local victimSquare = to
+	if kind == Chess.PAWN and not self.pieces[to] and Chess.fileOf(from) ~= Chess.fileOf(to) then
+		victimSquare = to - 8 * math.sign(mover.piece) -- взяття на проході
+	end
+	local victim = self.pieces[victimSquare]
+	if victim then
+		self.pieces[victimSquare] = nil
+		fadeOut(victim)
+	end
+
+	self.pieces[from] = nil
+	self.pieces[to] = mover
+	local promoted = board[to] ~= mover.piece
+	self:glide(mover, to, if kind == Chess.KNIGHT then 6 else 2, function()
+		if promoted and self.pieces[to] == mover then
+			mover.model:Destroy()
+			self:place(to, mover.piece)
+		end
+		if self.audible then
+			playSound("rbxasset://sounds/action_jump_land.mp3", if victim then 0.8 else 1.25, if victim then 0.9 else 0.6)
+		end
+	end)
+	mover.piece = board[to]
+
+	if kind == Chess.KING and math.abs(to - from) == 2 then
+		local rookFrom = if to > from then from + 3 else from - 4
+		local rookTo = (from + to) // 2
+		local rook = self.pieces[rookFrom]
+		if rook then
+			self.pieces[rookFrom] = nil
+			self.pieces[rookTo] = rook
+			self:glide(rook, rookTo, 5)
+		end
+	end
+
+	-- Якщо картинка все ж розійшлася з позицією сервера, розставляємо заново.
+	for sq = 1, 64 do
+		local record = self.pieces[sq]
+		if (if record then record.piece else 0) ~= board[sq] then
+			self:rebuild(board)
+			return
+		end
+	end
+end
+
+-- Збиті фігури стоять обабіч дошки.
+function BoardView:showTray(board)
+	local present = {}
+	for sq = 1, 64 do
+		present[board[sq]] = (present[board[sq]] or 0) + 1
+	end
+	local lost = { [1] = {}, [-1] = {} }
+	for _, color in ipairs({ 1, -1 }) do
+		local promoted = 0
+		for kind = Chess.QUEEN, Chess.PAWN, -1 do
+			local missing = FULL_SET[kind] - (present[kind * color] or 0)
+			if kind == Chess.PAWN then
+				missing -= promoted -- ці пішаки не збиті, а перетворені
+			elseif missing < 0 then
+				promoted -= missing
+			end
+			for _ = 1, missing do
+				table.insert(lost[color], kind * color)
+			end
+		end
+	end
+
+	local signature = table.concat(lost[1], ",") .. "|" .. table.concat(lost[-1], ",")
+	if signature == self.traySignature then
+		return
+	end
+	self.traySignature = signature
+	self.trayFolder:ClearAllChildren()
+	for color, list in pairs(lost) do
+		for i, piece in ipairs(list) do
+			local column, row = (i - 1) % 2, (i - 1) // 2
+			local x, z = 18.9 + column * 2.4, 15 - row * 2.6
+			local model = PieceBuilder.create(piece)
+			model:ScaleTo(TRAY_SCALE)
+			-- Збиті чорні стоять праворуч від білих, збиті білі — праворуч від чорних.
+			model:PivotTo(self.origin * CFrame.Angles(0, if color < 0 then 0 else math.pi, 0) * CFrame.new(x, -0.15, z))
+			model.Parent = self.trayFolder
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Підсвітка
+---------------------------------------------------------------------------
+
+function BoardView:mark(folder, sq, style)
+	local settings = MARKS[style]
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = settings.color
+	part.Transparency = settings.transparency
+	local cframe = self.origin * CFrame.new(Config.squareOffset(sq) + Vector3.yAxis * settings.height)
+	if settings.radius then
+		part.Shape = Enum.PartType.Cylinder
+		part.Size = Vector3.new(0.08, settings.radius * 2, settings.radius * 2)
+		part.CFrame = cframe * CFrame.Angles(0, 0, math.pi / 2)
+	else
+		part.Size = Vector3.new(Config.SQUARE, 0.06, Config.SQUARE)
+		part.CFrame = cframe
+	end
+	part.Parent = folder
+end
+
+-- moves: список легальних ходів вибраної фігури.
+function BoardView:showSelection(sq, moves)
+	local folder = self.markFolders.selection
+	folder:ClearAllChildren()
+	if not sq then
+		return
+	end
+	self:mark(folder, sq, "selected")
+	local seen = {}
+	for _, move in ipairs(moves) do
+		local _, to = Chess.decode(move)
+		if not seen[to] then -- перетворення дає чотири ходи на одну клітинку
+			seen[to] = true
+			local takes = self.state.board[to] ~= 0
+				or (to == self.state.ep and math.abs(self.state.board[sq]) == Chess.PAWN)
+			self:mark(folder, to, if takes then "capture" else "move")
+		end
+	end
+end
+
+-- Застосовує позицію із сервера. Повертає true, якщо вона змінилася.
+function BoardView:apply(position)
+	if not position or position == self.position then
+		return false
+	end
+	self.position = position
+	local fields = string.split(position, ";")
+	local gameId, ply = tonumber(fields[1]), tonumber(fields[2])
+	local from, to = tonumber(fields[3]), tonumber(fields[4])
+	local state = Chess.fromFen(fields[5])
+	local board = state.board
+
+	if gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] then
+		self:animateMove(from, to, board)
+	else
+		self:rebuild(board)
+	end
+	self.gameId, self.ply, self.state = gameId, ply, state
+	self:showTray(board)
+
+	local folder = self.markFolders.position
+	folder:ClearAllChildren()
+	if from > 0 then
+		self:mark(folder, from, "last")
+		self:mark(folder, to, "last")
+	end
+	self.inCheck = Chess.inCheck(state)
+	if self.inCheck then
+		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
+	end
+	self:showSelection(nil)
+	return true
+end
+
+-- Яка клітинка під точкою екрана: можна тицяти і в клітинку, і в саму фігуру.
+function BoardView:pick(screenPosition)
+	local camera = workspace.CurrentCamera
+	local ray = camera:ScreenPointToRay(screenPosition.X, screenPosition.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { self.pieceFolder, self.model.Squares }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	if not hit then
+		return nil
+	end
+	if hit.Instance.Parent == self.model.Squares then
+		return tonumber(hit.Instance.Name)
+	end
+	for sq, record in pairs(self.pieces) do
+		if record.model == hit.Instance.Parent then
+			return sq
+		end
+	end
+	return nil
+end
+
+return BoardView
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
+
+local RunService = game:GetService("RunService")
+
+local CameraRig = {}
+
+local MODES = { "angle", "top", "free" }
+local PITCH = { angle = math.rad(57), top = math.rad(89.9) }
+local FIELD_OF_VIEW = 50
+local BOARD_HALF = 18.5 -- половина дошки разом з рамкою
+
+local origin, side
+local mode = 1
+local saved -- звичайний кут огляду, щоб повернути його після гри
+
+-- Відстань, з якої вся дошка вміщається в екран будь-якої форми.
+local function targetCFrame(camera)
+	local pitch = PITCH[MODES[mode]]
+	local viewport = camera.ViewportSize
+	local tanV = math.tan(math.rad(FIELD_OF_VIEW) / 2)
+	local tanH = tanV * viewport.X / math.max(viewport.Y, 1)
+	local near = BOARD_HALF * math.cos(pitch) -- ближній край дошки ближче до камери, ніж центр
+	local distance = math.max(BOARD_HALF / tanH + near, BOARD_HALF * math.sin(pitch) / tanV + near) * 1.04
+
+	local base = origin * CFrame.Angles(0, if side == "w" then 0 else math.pi, 0)
+	local eye = base * Vector3.new(0, math.sin(pitch) * distance, math.cos(pitch) * distance)
+	return CFrame.lookAt(eye, base.Position, base.LookVector)
+end
+
+local function release(camera)
+	if saved then
+		camera.CameraType = Enum.CameraType.Custom
+		camera.FieldOfView = saved
+		saved = nil
+	end
+end
+
+RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local camera = workspace.CurrentCamera
+	if not origin or MODES[mode] == "free" then
+		release(camera)
+		return
+	end
+	if not saved then
+		saved = camera.FieldOfView
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	local alpha = 1 - math.exp(-7 * dt)
+	camera.CFrame = camera.CFrame:Lerp(targetCFrame(camera), alpha)
+	camera.FieldOfView += (FIELD_OF_VIEW - camera.FieldOfView) * alpha
+end)
+
+function CameraRig.focus(boardOrigin, playerSide)
+	origin, side = boardOrigin, playerSide
+end
+
+function CameraRig.clear()
+	origin, side = nil, nil
+	mode = 1
+end
+
+function CameraRig.nextMode()
+	mode = mode % #MODES + 1
+	return MODES[mode]
+end
+
+return CameraRig
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Інтерфейс партії: картки гравців з годинниками, запис ходів, кнопки, вікна перетворення й результату.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+
+local Hud = {}
+Hud.__index = Hud
+
+local INK = Color3.fromRGB(33, 27, 24)
+local PANEL = Color3.fromRGB(48, 39, 34)
+local CARD = Color3.fromRGB(66, 54, 46)
+local TEXT = Color3.fromRGB(246, 238, 224)
+local MUTED = Color3.fromRGB(190, 174, 156)
+local GOLD = Color3.fromRGB(226, 180, 90)
+local RED = Color3.fromRGB(188, 72, 60)
+local GREEN = Color3.fromRGB(84, 150, 92)
+
+local REGULAR, BOLD = Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
+
+local function make(class, properties, children)
+	local instance = Instance.new(class)
+	for name, value in pairs(properties) do
+		if name ~= "Parent" then
+			instance[name] = value
+		end
+	end
+	for _, child in ipairs(children or {}) do
+		child.Parent = instance
+	end
+	instance.Parent = properties.Parent
+	return instance
+end
+
+local function corner(radius)
+	return make("UICorner", { CornerRadius = UDim.new(0, radius) })
+end
+
+local function padding(x, y)
+	return make("UIPadding", {
+		PaddingLeft = UDim.new(0, x),
+		PaddingRight = UDim.new(0, x),
+		PaddingTop = UDim.new(0, y),
+		PaddingBottom = UDim.new(0, y),
+	})
+end
+
+local function list(direction, gap, align)
+	return make("UIListLayout", {
+		FillDirection = direction,
+		Padding = UDim.new(0, gap),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = align or Enum.HorizontalAlignment.Left,
+	})
+end
+
+local function text(properties)
+	local defaults = {
+		BackgroundTransparency = 1,
+		Font = REGULAR,
+		TextSize = 18,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}
+	for name, value in pairs(properties) do
+		defaults[name] = value
+	end
+	return make("TextLabel", defaults)
+end
+
+local function button(caption, color, order, onClick)
+	local instance = make("TextButton", {
+		BackgroundColor3 = color,
+		AutoButtonColor = true,
+		Font = BOLD,
+		TextSize = 17,
+		TextColor3 = TEXT,
+		Text = caption,
+		Size = UDim2.new(1, 0, 0, 40),
+		LayoutOrder = order,
+	}, { corner(8) })
+	instance.Activated:Connect(onClick)
+	return instance
+end
+
+local function playerCard(order)
+	local dot = make("Frame", {
+		Size = UDim2.fromOffset(20, 20),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 12, 0.5, 0),
+	}, { corner(10), make("UIStroke", { Color = MUTED, Thickness = 1.5 }) })
+	local name = text({
+		Font = BOLD,
+		Position = UDim2.fromOffset(42, 0),
+		Size = UDim2.new(1, -126, 1, 0),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = "",
+	})
+	local clock = text({
+		Font = BOLD,
+		TextSize = 24,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 0),
+		Size = UDim2.new(0, 72, 1, 0),
+		Text = "",
+	})
+	local outline = make("UIStroke", { Color = GOLD, Thickness = 2, Enabled = false })
+	local frame = make("Frame", {
+		BackgroundColor3 = CARD,
+		Size = UDim2.new(1, 0, 0, 46),
+		LayoutOrder = order,
+	}, { corner(8), dot, name, clock, outline })
+	return { frame = frame, dot = dot, name = name, clock = clock, outline = outline }
+end
+
+-- handlers: bot(level), leave(), resign(), draw(), rematch(), camera(), promote(kind)
+function Hud.new(handlers)
+	local self = setmetatable({ handlers = handlers }, Hud)
+	local scale = make("UIScale", {})
+
+	self.gui = make("ScreenGui", {
+		Name = "ChessHud",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+
+	-- Бічна панель -------------------------------------------------------
+	self.opponent = playerCard(1)
+	self.me = playerCard(4)
+	self.status = text({
+		Font = BOLD,
+		TextSize = 20,
+		TextColor3 = GOLD,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 30),
+		LayoutOrder = 2,
+		Text = "",
+	})
+	self.movesText = text({
+		TextSize = 17,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		LineHeight = 1.15,
+		Text = "",
+	})
+	self.moves = make("ScrollingFrame", {
+		BackgroundColor3 = INK,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 150),
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 5,
+		ScrollBarImageColor3 = MUTED,
+		LayoutOrder = 3,
+	}, { corner(8), padding(10, 8), self.movesText })
+
+	self.botMenu = make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 5,
+	}, {
+		list(Enum.FillDirection.Vertical, 8),
+		text({
+			Text = "Друг може сісти навпроти. Або обери бота:",
+			TextWrapped = true,
+			TextColor3 = MUTED,
+			Size = UDim2.new(1, 0, 0, 42),
+			LayoutOrder = 0,
+		}),
+		button("Легкий бот", GREEN, 1, function() handlers.bot("easy") end),
+		button("Середній бот", Color3.fromRGB(176, 128, 52), 2, function() handlers.bot("medium") end),
+		button("Складний бот", RED, 3, function() handlers.bot("hard") end),
+	})
+
+	self.drawButton = button("Запропонувати нічию", CARD, 6, handlers.draw)
+	self.resignButton = button("Здатися", CARD, 7, function() self:askResign() end)
+	self.leaveButton = button("Встати з-за дошки", CARD, 8, handlers.leave)
+	self.cameraButton = button("Змінити камеру", CARD, 9, handlers.camera)
+
+	self.panel = make("Frame", {
+		BackgroundColor3 = PANEL,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(264, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Visible = false,
+		Parent = self.gui,
+	}, {
+		corner(12),
+		padding(12, 12),
+		list(Enum.FillDirection.Vertical, 8),
+		scale,
+		self.opponent.frame,
+		self.status,
+		self.moves,
+		self.me.frame,
+		self.botMenu,
+		self.drawButton,
+		self.resignButton,
+		self.leaveButton,
+		self.cameraButton,
+	})
+
+	-- Результат -----------------------------------------------------------
+	self.resultTitle = text({
+		Font = BOLD,
+		TextSize = 30,
+		TextColor3 = GOLD,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 38),
+		LayoutOrder = 1,
+		Text = "",
+	})
+	self.resultText = text({
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+		Size = UDim2.new(1, 0, 0, 44),
+		LayoutOrder = 2,
+		Text = "",
+	})
+	self.result = make("Frame", {
+		BackgroundColor3 = PANEL,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 12),
+		Size = UDim2.fromOffset(380, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Visible = false,
+		Parent = self.gui,
+	}, {
+		corner(12),
+		padding(16, 14),
+		list(Enum.FillDirection.Vertical, 8),
+		scale:Clone(),
+		make("UIStroke", { Color = GOLD, Thickness = 2 }),
+		self.resultTitle,
+		self.resultText,
+		button("Зіграти ще раз", GREEN, 3, handlers.rematch),
+	})
+
+	-- Перетворення пішака --------------------------------------------------
+	self.promotionRow = make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 120),
+		LayoutOrder = 2,
+	}, { list(Enum.FillDirection.Horizontal, 10, Enum.HorizontalAlignment.Center) })
+	self.promotion = make("Frame", {
+		BackgroundColor3 = PANEL,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(440, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Visible = false,
+		Parent = self.gui,
+	}, {
+		corner(12),
+		padding(14, 12),
+		list(Enum.FillDirection.Vertical, 10),
+		scale:Clone(),
+		make("UIStroke", { Color = GOLD, Thickness = 2 }),
+		text({
+			Font = BOLD,
+			TextSize = 20,
+			Text = "На кого перетворити пішака?",
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.new(1, 0, 0, 26),
+			LayoutOrder = 1,
+		}),
+		self.promotionRow,
+	})
+
+	-- Коротке повідомлення --------------------------------------------------
+	self.toast = text({
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 1,
+		TextTransparency = 1,
+		Font = BOLD,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -24),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Text = "",
+		Parent = self.gui,
+	})
+	corner(8).Parent = self.toast
+	padding(18, 10).Parent = self.toast
+
+	self:followScreenSize()
+	return self
+end
+
+-- На телефоні панель зменшується разом з висотою екрана.
+function Hud:followScreenSize()
+	local camera = workspace.CurrentCamera
+	local function update()
+		local factor = math.clamp(camera.ViewportSize.Y / 760, 0.5, 1.3)
+		for _, frame in ipairs({ self.panel, self.result, self.promotion }) do
+			frame:FindFirstChildOfClass("UIScale").Scale = factor
+		end
+	end
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
+	update()
+end
+
+function Hud:askResign()
+	if self.confirming then
+		self.confirming = nil
+		self.resignButton.Text = "Здатися"
+		self.resignButton.BackgroundColor3 = CARD
+		self.handlers.resign()
+		return
+	end
+	local token = {}
+	self.confirming = token
+	self.resignButton.Text = "Точно здатися?"
+	self.resignButton.BackgroundColor3 = RED
+	task.delay(3, function()
+		if self.confirming == token then
+			self.confirming = nil
+			self.resignButton.Text = "Здатися"
+			self.resignButton.BackgroundColor3 = CARD
+		end
+	end)
+end
+
+function Hud:showToast(message)
+	local token = {}
+	self.toastToken = token
+	self.toast.Text = message
+	self.toast.TextTransparency = 0
+	self.toast.BackgroundTransparency = 0.1
+	task.delay(3, function()
+		if self.toastToken == token then
+			TweenService:Create(self.toast, TweenInfo.new(0.4), { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
+		end
+	end)
+end
+
+-- Вибір фігури для пішака кольору color; callback отримує тип фігури.
+function Hud:askPromotion(color, callback)
+	for _, child in ipairs(self.promotionRow:GetChildren()) do
+		if child:IsA("GuiButton") then
+			child:Destroy()
+		end
+	end
+	for order, choice in ipairs({ { 5, "Ферзь" }, { 4, "Тура" }, { 3, "Слон" }, { 2, "Кінь" } }) do
+		local camera = Instance.new("Camera")
+		camera.FieldOfView = 40
+		camera.CFrame = CFrame.lookAt(Vector3.new(-4, 5.2, -8.4), Vector3.new(0, 2.7, 0))
+		local model = PieceBuilder.create(choice[1] * color)
+		local viewport = make("ViewportFrame", {
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 1, -28),
+			CurrentCamera = camera,
+			Ambient = Color3.fromRGB(170, 165, 160),
+			LightColor = Color3.new(1, 1, 1),
+		}, { camera, model })
+		local option = button("", CARD, order, function()
+			self.promotion.Visible = false
+			callback(choice[1])
+		end)
+		option.Size = UDim2.new(0, 95, 1, 0)
+		viewport.Parent = option
+		text({
+			Font = BOLD,
+			TextSize = 16,
+			Text = choice[2],
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.new(0, 0, 1, -28),
+			Size = UDim2.new(1, 0, 0, 24),
+			Parent = option,
+		})
+		option.Parent = self.promotionRow
+	end
+	self.promotion.Visible = true
+end
+
+function Hud:hidePromotion()
+	self.promotion.Visible = false
+end
+
+local function numberMoves(moves)
+	local lines = {}
+	for i, san in ipairs(string.split(moves, " ")) do
+		if i % 2 == 1 then
+			lines[#lines + 1] = (i + 1) // 2 .. ". " .. san
+		else
+			lines[#lines] ..= "   " .. san
+		end
+	end
+	return table.concat(lines, "\n")
+end
+
+-- view: nil, якщо гравець не за дошкою, інакше
+-- { phase, side, names = {w, b}, turn, status, moves, title, result, drawOffered, drawPending }
+function Hud:render(view)
+	self.panel.Visible = view ~= nil
+	self.result.Visible = view ~= nil and view.phase == "over"
+	if not view then
+		self.promotion.Visible = false
+		return
+	end
+
+	local playing = view.phase == "playing"
+	local rival = if view.side == "w" then "b" else "w"
+	for side, card in pairs({ [view.side] = self.me, [rival] = self.opponent }) do
+		local name = view.names[side]
+		card.name.Text = if name == "" then "Вільне місце" else name
+		card.name.TextColor3 = if name == "" then MUTED else TEXT
+		card.dot.BackgroundColor3 = if side == "w" then Color3.fromRGB(250, 243, 228) else Color3.fromRGB(24, 22, 26)
+		card.outline.Enabled = playing and view.turn == side
+	end
+
+	self.status.Text = view.status
+	self.moves.Visible = view.phase ~= "waiting"
+	local moves = if view.moves == "" then "Ходів ще немає" else numberMoves(view.moves)
+	if moves ~= self.movesText.Text then
+		self.movesText.Text = moves
+		self.movesText.TextColor3 = if view.moves == "" then MUTED else TEXT
+		task.defer(function()
+			self.moves.CanvasPosition = Vector2.new(0, math.max(0, self.moves.AbsoluteCanvasSize.Y))
+		end)
+	end
+
+	self.botMenu.Visible = view.phase == "waiting"
+	self.drawButton.Visible = playing
+	self.drawButton.Text = if view.drawOffered
+		then "Прийняти нічию"
+		elseif view.drawPending then "Нічию запропоновано"
+		else "Запропонувати нічию"
+	self.drawButton.BackgroundColor3 = if view.drawOffered then GREEN else CARD
+	self.resignButton.Visible = playing
+	self.leaveButton.Visible = not playing
+	self.resultTitle.Text = view.title
+	self.resultText.Text = view.result
+end
+
+local function formatClock(seconds)
+	if seconds < 0 then
+		return ""
+	elseif seconds < 10 then
+		return string.format("%.1f", seconds)
+	end
+	local whole = math.floor(seconds)
+	return string.format("%d:%02d", whole // 60, whole % 60)
+end
+
+-- Секунди для себе й суперника; від'ємне число — партія без годинника.
+function Hud:setClocks(mine, theirs)
+	for card, seconds in pairs({ [self.me] = mine, [self.opponent] = theirs }) do
+		card.clock.Text = formatClock(seconds)
+		card.clock.TextColor3 = if seconds >= 0 and seconds < 30 then Color3.fromRGB(240, 110, 90) else TEXT
+	end
+end
+
+return Hud
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+</Item>
+</roblox>

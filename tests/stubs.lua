@@ -1,0 +1,54 @@
+-- Мінімальні замінники Roblox API для тестів поза Studio.
+
+-- STUB приймає будь-які звернення, виклики й арифметику та повертає себе.
+local STUB
+local function same() return STUB end
+STUB = setmetatable({}, {
+	__index = same, __newindex = function() end, __call = same,
+	__add = same, __sub = same, __mul = same, __unm = same,
+})
+
+local CLOCK = { now = 1000 }
+local WINS = {}
+local Stats = {
+	addWin = function(player) WINS[player] = (WINS[player] or 0) + 1 end,
+}
+
+-- task.spawn і task.wait виконуються одразу, тож бот відповідає ще до повернення з виклику.
+local task = {
+	spawn = function(callback, ...) callback(...) end,
+	wait = function() end,
+	delay = function() end,
+	defer = function(callback) callback() end,
+}
+local workspace = setmetatable({
+	GetServerTimeNow = function() return CLOCK.now end,
+}, { __index = same })
+
+local Vector3, CFrame, Color3, Enum, TweenInfo, RaycastParams, Instance =
+	STUB, STUB, STUB, STUB, STUB, STUB, STUB
+
+-- RenderStepped: зберігаємо обробники, STEP() проганяє їх до кінця анімації.
+local handlers = {}
+local RunService = { RenderStepped = {} }
+function RunService.RenderStepped:Connect(callback)
+	local connection = {}
+	handlers[connection] = callback
+	function connection:Disconnect() handlers[connection] = nil end
+	return connection
+end
+local function STEP()
+	local ready = {}
+	for _, callback in pairs(handlers) do
+		ready[#ready + 1] = callback
+	end
+	for _, callback in ipairs(ready) do
+		callback(10)
+	end
+end
+
+local game = {
+	GetService = function(_, name)
+		return if name == "RunService" then RunService else STUB
+	end,
+}
