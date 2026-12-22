@@ -490,6 +490,49 @@ function Chess.legalMoves(s)
 end
 
 ---------------------------------------------------------------------------
+-- Режим «Зрадник»: одна ворожа фігура може перейти на бік того, чий хід
+---------------------------------------------------------------------------
+
+-- Клітинки з фігурами кольору color, які можуть бути зрадниками: коні та слони.
+function Chess.traitorSquares(s, color)
+	local list = {}
+	for sq = 1, 64 do
+		local kind = s.board[sq] * color
+		if kind == KNIGHT or kind == BISHOP then
+			list[#list + 1] = sq
+		end
+	end
+	return list
+end
+
+-- Чи може ворожа фігура на sq зрадити зараз; fromMove — з якого ходу це дозволено.
+function Chess.canDefect(s, sq, fromMove)
+	local board, turn = s.board, s.turn
+	local piece = board[sq]
+	local kind = -piece * turn
+	if (kind ~= KNIGHT and kind ~= BISHOP) or s.full < fromMove or Chess.inCheck(s) then
+		return false
+	end
+	-- Після зради ворожий король не може опинитися під шахом.
+	board[sq] = -piece
+	local givesCheck = isAttacked(board, Chess.kingSquare(s, -turn), turn)
+	board[sq] = piece
+	return not givesCheck
+end
+
+-- Зрада замість ходу. Скасувати її через unmake не можна, тому історія ходів очищується.
+function Chess.defect(s, sq)
+	s.board[sq] = -s.board[sq]
+	s.ep = 0
+	s.half = 0
+	if s.turn == BLACK then
+		s.full += 1
+	end
+	s.turn = -s.turn
+	s.n = 0
+end
+
+---------------------------------------------------------------------------
 -- Завершення партії
 ---------------------------------------------------------------------------
 

@@ -153,4 +153,44 @@ for game = 1, 4 do
 	check("medium beats easy " .. game, winner, if mediumIsWhite then "white" else "black")
 end
 
+-- 6. Режим «Зрадник»: коли фігура може перейти до суперника і що стає з позицією.
+local function canDefect(fen, square)
+	local state = Chess.fromFen(fen)
+	local result = Chess.canDefect(state, Chess.parseSquare(square), 5)
+	check("canDefect leaves position intact", Chess.toFen(state), fen)
+	return result
+end
+local function defected(fen, square)
+	local state = Chess.fromFen(fen)
+	Chess.defect(state, Chess.parseSquare(square))
+	return Chess.toFen(state)
+end
+check("knight may defect", canDefect("4k3/8/2n5/8/8/8/8/4K3 w - - 0 5", "c6"), true)
+check("bishop may defect", canDefect("4k3/8/8/2B5/8/8/8/4K3 b - - 0 5", "c5"), true)
+check("too early", canDefect("4k3/8/2n5/8/8/8/8/4K3 w - - 0 4", "c6"), false)
+check("not while in check", canDefect("4k3/8/2n5/8/8/8/8/r3K3 w - - 0 5", "c6"), false)
+check("must not give check", canDefect("4k3/8/5n2/8/8/8/8/4K3 w - - 0 5", "f6"), false)
+check("bishop must not give check", canDefect("4k3/8/8/1b6/8/8/8/4K3 w - - 0 5", "b5"), false)
+check("blocked bishop may defect", canDefect("4k3/3p4/8/1b6/8/8/8/4K3 w - - 0 5", "b5"), true)
+check("queen cannot defect", canDefect("4k3/8/8/q7/8/8/8/6K1 w - - 0 5", "a5"), false)
+check("own piece cannot defect", canDefect("4k3/8/2N5/8/8/8/8/4K3 w - - 0 5", "c6"), false)
+check("empty square cannot defect", canDefect("4k3/8/2n5/8/8/8/8/4K3 w - - 0 5", "d4"), false)
+check("defect takes the turn", defected("4k3/8/2n5/8/8/8/8/4K3 w - - 7 5", "c6"), "4k3/8/2N5/8/8/8/8/4K3 b - - 0 5")
+check(
+	"defect clears en passant, counts the move",
+	defected("4k3/8/8/8/3pP3/2N5/8/4K3 b - e3 3 5", "c3"),
+	"4k3/8/8/8/3pP3/2n5/8/4K3 w - - 0 6"
+)
+check("defect keeps castling rights", defected("r3k2r/8/2n5/8/8/8/8/R3K2R w KQkq - 0 5", "c6"), "r3k2r/8/2N5/8/8/8/8/R3K2R b KQkq - 0 5")
+check("four candidates each", #Chess.traitorSquares(Chess.new(), 1) + #Chess.traitorSquares(Chess.new(), -1), 8)
+
+do
+	local state = Chess.fromFen("4k3/pppppppp/2n5/8/8/8/PPPPPPPP/4K3 w - - 0 8")
+	local before = Chess.toFen(state)
+	local _, best = ChessAI.choose(state, "medium", {})
+	check("bot sees a useful betrayal", ChessAI.prefersDefect(state, Chess.parseSquare("c6"), "medium", best.score, {}), true)
+	check("bot prefers mate", ChessAI.prefersDefect(state, Chess.parseSquare("c6"), "medium", 99999, {}), false)
+	check("prefersDefect leaves position intact", Chess.toFen(state), before)
+end
+
 print("passed " .. passed .. ", failed " .. failed)

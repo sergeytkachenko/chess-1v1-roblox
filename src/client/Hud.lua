@@ -17,6 +17,7 @@ local MUTED = Color3.fromRGB(190, 174, 156)
 local GOLD = Color3.fromRGB(226, 180, 90)
 local RED = Color3.fromRGB(188, 72, 60)
 local GREEN = Color3.fromRGB(84, 150, 92)
+local PURPLE = Color3.fromRGB(134, 72, 184)
 
 local REGULAR, BOLD = Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
 
@@ -116,7 +117,7 @@ local function playerCard(order)
 	return { frame = frame, dot = dot, name = name, clock = clock, outline = outline }
 end
 
--- handlers: bot(level), leave(), resign(), draw(), rematch(), camera(), promote(kind)
+-- handlers: bot(level), leave(), resign(), draw(), rematch(), camera(), betray()
 function Hud.new(handlers)
 	local self = setmetatable({ handlers = handlers }, Hud)
 	local scale = make("UIScale", {})
@@ -130,7 +131,7 @@ function Hud.new(handlers)
 
 	-- Бічна панель -------------------------------------------------------
 	self.opponent = playerCard(1)
-	self.me = playerCard(4)
+	self.me = playerCard(5)
 	self.status = text({
 		Font = BOLD,
 		TextSize = 20,
@@ -138,6 +139,17 @@ function Hud.new(handlers)
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, 30),
 		LayoutOrder = 2,
+		Text = "",
+	})
+	-- Пояснення режиму «Зрадник» перед партією.
+	self.hint = text({
+		TextSize = 17,
+		TextColor3 = MUTED,
+		TextWrapped = true,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 3,
+		Visible = false,
 		Text = "",
 	})
 	self.movesText = text({
@@ -157,14 +169,14 @@ function Hud.new(handlers)
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 5,
 		ScrollBarImageColor3 = MUTED,
-		LayoutOrder = 3,
+		LayoutOrder = 4,
 	}, { corner(8), padding(10, 8), self.movesText })
 
 	self.botMenu = make("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		LayoutOrder = 5,
+		LayoutOrder = 6,
 	}, {
 		list(Enum.FillDirection.Vertical, 8),
 		text({
@@ -179,10 +191,11 @@ function Hud.new(handlers)
 		button("Складний бот", RED, 3, function() handlers.bot("hard") end),
 	})
 
-	self.drawButton = button("Запропонувати нічию", CARD, 6, handlers.draw)
-	self.resignButton = button("Здатися", CARD, 7, function() self:askResign() end)
-	self.leaveButton = button("Встати з-за дошки", CARD, 8, handlers.leave)
-	self.cameraButton = button("Змінити камеру", CARD, 9, handlers.camera)
+	self.betrayButton = button("", CARD, 7, handlers.betray)
+	self.drawButton = button("Запропонувати нічию", CARD, 8, handlers.draw)
+	self.resignButton = button("Здатися", CARD, 9, function() self:askResign() end)
+	self.leaveButton = button("Встати з-за дошки", CARD, 10, handlers.leave)
+	self.cameraButton = button("Змінити камеру", CARD, 11, handlers.camera)
 
 	self.panel = make("Frame", {
 		BackgroundColor3 = PANEL,
@@ -199,9 +212,11 @@ function Hud.new(handlers)
 		scale,
 		self.opponent.frame,
 		self.status,
+		self.hint,
 		self.moves,
 		self.me.frame,
 		self.botMenu,
+		self.betrayButton,
 		self.drawButton,
 		self.resignButton,
 		self.leaveButton,
@@ -398,7 +413,8 @@ local function numberMoves(moves)
 end
 
 -- view: nil, якщо гравець не за дошкою, інакше
--- { phase, side, names = {w, b}, turn, status, moves, title, result, drawOffered, drawPending }
+-- { phase, side, names = {w, b}, turn, status, hint, moves, title, result, drawOffered, drawPending,
+--   betrayal = { text, ready } або nil }
 function Hud:render(view)
 	self.panel.Visible = view ~= nil
 	self.result.Visible = view ~= nil and view.phase == "over"
@@ -418,7 +434,9 @@ function Hud:render(view)
 	end
 
 	self.status.Text = view.status
-	self.moves.Visible = view.phase ~= "waiting"
+	self.hint.Visible = view.hint ~= nil
+	self.hint.Text = view.hint or ""
+	self.moves.Visible = playing or view.phase == "over"
 	local moves = if view.moves == "" then "Ходів ще немає" else numberMoves(view.moves)
 	if moves ~= self.movesText.Text then
 		self.movesText.Text = moves
@@ -429,6 +447,14 @@ function Hud:render(view)
 	end
 
 	self.botMenu.Visible = view.phase == "waiting"
+	self.betrayButton.Visible = view.betrayal ~= nil
+	if view.betrayal then
+		self.betrayButton.Text = view.betrayal.text
+		self.betrayButton.Active = view.betrayal.ready
+		self.betrayButton.AutoButtonColor = view.betrayal.ready
+		self.betrayButton.BackgroundColor3 = if view.betrayal.ready then PURPLE else CARD
+		self.betrayButton.TextColor3 = if view.betrayal.ready then TEXT else MUTED
+	end
 	self.drawButton.Visible = playing
 	self.drawButton.Text = if view.drawOffered
 		then "Прийняти нічию"
@@ -439,6 +465,10 @@ function Hud:render(view)
 	self.leaveButton.Visible = not playing
 	self.resultTitle.Text = view.title
 	self.resultText.Text = view.result
+end
+
+function Hud:setStatus(message)
+	self.status.Text = message
 end
 
 local function formatClock(seconds)

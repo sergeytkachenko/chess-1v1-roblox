@@ -16,7 +16,8 @@ end
 ---------------------------------------------------------------------------
 
 local toasts = {}
-local function newSite()
+local secrets = {} -- [гравець] = останнє, що сервер таємно сказав йому про зрадника
+local function newSite(mode)
 	local attributes = {}
 	local model = {}
 	function model:SetAttribute(name, value) attributes[name] = value end
@@ -26,17 +27,19 @@ local function newSite()
 		function prompt.Triggered:Connect(callback) prompt.fire = callback end
 		return { prompt = prompt, ground = STUB }
 	end
-	return { model = model, seats = { w = seat(), b = seat() }, status = {} }, attributes
+	return { mode = mode, model = model, seats = { w = seat(), b = seat() }, status = {} }, attributes
 end
 local nextId = 0
 local function newPlayer(name)
 	nextId += 1
 	return { UserId = nextId, DisplayName = name }
 end
-local function newMatch()
-	local site, attributes = newSite()
+local function newMatch(mode)
+	local site, attributes = newSite(mode)
 	local match = Match.new(site, function(player, text)
 		toasts[#toasts + 1] = player.DisplayName .. ": " .. text
+	end, function(player, _, square)
+		secrets[player] = square
 	end)
 	return match, attributes, site
 end
@@ -158,16 +161,184 @@ do
 	check("table is free", attributes.Phase .. attributes.WhiteName .. attributes.BlackName, "idle")
 end
 
--- 4. Показ дошки: після кожного ходу фігури збігаються з позицією сервера без повного перерозставляння.
+-- 4. Режим «Зрадник».
+local function newTraitorMatch()
+	local match, attributes, site = newMatch("traitor")
+	local white, black = newPlayer("Б"), newPlayer("Ч")
+	site.seats.w.prompt.fire(white)
+	site.seats.b.prompt.fire(black)
+	return match, attributes, { w = white, b = black }, site
+end
+local function snapshot(attributes)
+	local list = {}
+	for name, value in pairs(attributes) do
+		if name ~= "WhiteId" and name ~= "BlackId" then
+			list[#list + 1] = name .. "=" .. tostring(value)
+		end
+	end
+	table.sort(list)
+	return table.concat(list, "|")
+end
+local OPENING = "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 d2d3 g8f6"
+
+-- Вибір, зрада обох сторін, запис і годинник.
+do
+	local match, attributes, players = newTraitorMatch()
+	check("choosing first", attributes.Phase, "choosing")
+	check("no clock while choosing", attributes.WhiteClock, -1)
+	play(match, players, "e2e4")
+	check("no moves while choosing", attributes.Moves, "")
+	for _, name in ipairs({ "b1", "d8", "a7", "e8", "e4" }) do
+		match:choose(players.w, sq(name))
+	end
+	check("only enemy knights and bishops", attributes.WhiteChosen, false)
+	match:choose(newPlayer("Гість"), sq("b8"))
+	match:choose(players.w, sq("b8"))
+	match:choose(players.w, sq("c8"))
+	check("choice is final", secrets[players.w], sq("b8"))
+	check("rival is told nothing", secrets[players.b], nil)
+	check("still choosing", attributes.Phase .. tostring(attributes.WhiteChosen), "choosingtrue")
+	CLOCK.now += 9
+	match:choose(players.b, sq("f1"))
+	check("game begins", attributes.Phase .. attributes.WhiteClock, "playing600")
+
+	match:betray(players.w)
+	check("no betrayal on move 1", attributes.Moves, "")
+	play(match, players, OPENING)
+	check("traitor followed", secrets[players.w] .. " " .. secrets[players.b], sq("c6") .. " " .. sq("c4"))
+	local before = attributes.Moves
+	match:betray(players.b)
+	check("not in rival turn", attributes.Moves, before)
+	CLOCK.now += 10
+	match:betray(players.w)
+	check("betrayal recorded", attributes.Moves, before .. " Зрада:Кc6")
+	check("betrayal costs time like a move", attributes.WhiteClock, 600 - 10 + 5 * 5)
+	check("piece changed sides", match.state.board[sq("c6")], Chess.KNIGHT)
+	check("betrayed kind is public", attributes.WhiteBetrayed .. "," .. attributes.BlackBetrayed, "2,0")
+	check("both are told", toasts[#toasts - 1] ~= toasts[#toasts] and #toasts >= 2, true)
+	check("secret is over", secrets[players.w], 0)
+	match:betray(players.b)
+	check("black betrays on move 5 too", match.state.board[sq("c4")], -Chess.BISHOP)
+	match:betray(players.w)
+	check("only once", match:turnSide() .. #match.sans, "w10")
+	match:resign(players.w)
+	match:askRematch(players.w)
+	match:askRematch(players.b)
+	check("rematch chooses again", attributes.Phase .. tostring(attributes.WhiteChosen) .. attributes.WhiteBetrayed, "choosingfalse0")
+end
+
+-- Різний вибір не має лишати жодного сліду в тому, що бачать усі.
+do
+	local function record(choice)
+		CLOCK.now = 5000
+		local match, attributes, players = newTraitorMatch()
+		local seen = {}
+		match:choose(players.b, sq("b1"))
+		match:choose(players.w, sq(choice))
+		seen[1] = snapshot(attributes)
+		for text in string.gmatch(OPENING .. " c4e6 c6d4", "%S+") do
+			play(match, players, text)
+			seen[#seen + 1] = snapshot(attributes)
+		end
+		return table.concat(seen, "\n")
+	end
+	local reference = record("b8")
+	for _, name in ipairs({ "c8", "f8", "g8" }) do
+		check("choice " .. name .. " is not visible", record(name) == reference, true)
+	end
+end
+
+-- Побитий власноруч зрадник, вихід і тайм-аут під час вибору.
+do
+	local match, attributes, players = newTraitorMatch()
+	match:choose(players.w, sq("g8"))
+	match:choose(players.b, sq("b1"))
+	play(match, players, "g1f3 g8f6 f3e5 f6e4 d2d3 a7a6 d3e4 a6a5")
+	check("captured traitor is lost", secrets[players.w], 0)
+	match:betray(players.w)
+	check("nobody left to betray", #match.sans, 8)
+
+	local second, state, pair = newTraitorMatch()
+	second:choose(pair.w, sq("b8"))
+	second:leave(pair.b)
+	check("leaving while choosing is no defeat", state.Phase .. state.Winner .. tostring(state.WhiteChosen), "waitingfalse")
+
+	local third, public, both = newTraitorMatch()
+	CLOCK.now += 14
+	third:checkClock()
+	check("time to choose remains", public.Phase, "choosing")
+	CLOCK.now += 1
+	third:checkClock()
+	check("game chooses after 15 seconds", public.Phase, "playing")
+	check("random white choice", table.find(Chess.traitorSquares(Chess.new(), -1), secrets[both.w]) ~= nil, true)
+	check("random black choice", table.find(Chess.traitorSquares(Chess.new(), 1), secrets[both.b]) ~= nil, true)
+end
+
+-- Партії ботів у цьому режимі: зрадник завжди на місці, зрада дозволена, не більше однієї на сторону.
+do
+	local betrayals, broken, finished, earliest, latest = 0, 0, 0, 999, 0
+	for game = 1, 8 do
+		local match, attributes = newMatch("traitor")
+		local defect, turn = match.defect, match.botTurn
+		match.defect = function(self)
+			local side = self:turnSide()
+			if self.betrayed[side] or not self:canBetray(side) then
+				broken += 1
+			end
+			betrayals += 1
+			earliest, latest = math.min(earliest, self.state.full), math.max(latest, self.state.full)
+			defect(self)
+		end
+		match.botTurn = function(self)
+			for side, square in pairs(self.traitors) do
+				local kind = self.state.board[square] * (if side == "w" then -1 else 1)
+				if kind ~= Chess.KNIGHT and kind ~= Chess.BISHOP then
+					broken += 1
+				end
+			end
+			if #self.sans < 160 then
+				turn(self)
+			end
+		end
+		match.seats = { w = { bot = "medium", name = "1" }, b = { bot = if game % 2 == 0 then "medium" else "easy", name = "2" } }
+		match:start()
+		match:checkClock()
+		if attributes.Phase == "choosing" then
+			match:begin()
+		end
+		if attributes.Phase == "over" then
+			finished += 1
+		end
+	end
+	check("bot games follow the rules", broken, 0)
+	check("bots do betray", betrayals > 0, true)
+	check("bots wait for move 5", earliest >= 5, true)
+	print("bots: 8 games, finished " .. finished .. ", betrayals " .. betrayals .. ", on moves " .. earliest .. "-" .. latest)
+end
+
+-- Людина проти бота: бот вибирає сам, партія стартує після вибору людини.
+do
+	local match, attributes, site = newMatch("traitor")
+	local player = newPlayer("Ігор")
+	site.seats.b.prompt.fire(player)
+	match:addBot(player, "medium")
+	check("bot has chosen, human has not", attributes.Phase .. tostring(attributes.WhiteChosen) .. tostring(attributes.BlackChosen), "choosingtruefalse")
+	check("bot choice is not told", secrets[player], nil)
+	match:choose(player, sq("c1"))
+	check("bot opens after the choice", attributes.Phase .. match:turnSide() .. #match.sans, "playingb1")
+end
+
+-- 5. Показ дошки: після кожного ходу фігури збігаються з позицією сервера без повного перерозставляння.
 local function newView()
 	local rebuilds = 0
-	local view = BoardView.new({ Name = "Board", GetAttribute = function() return STUB end }, STUB)
+	local attributes = { Origin = STUB, WhiteBetrayed = 0, BlackBetrayed = 0 }
+	local view = BoardView.new({ Name = "Board", GetAttribute = function(_, name) return attributes[name] end }, STUB)
 	local original = view.rebuild
 	view.rebuild = function(self, board)
 		rebuilds += 1
 		original(self, board)
 	end
-	return view, function() return rebuilds end
+	return view, function() return rebuilds end, attributes
 end
 local function matches(view, board)
 	for i = 1, 64 do
@@ -177,6 +348,24 @@ local function matches(view, board)
 		end
 	end
 	return true
+end
+
+-- Зрада на дошці: фігура міняє колір без перерозставляння й не потрапляє до збитих.
+do
+	local view, rebuilds, attributes = newView()
+	local state = Chess.fromFen("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 1 5")
+	view:apply(table.concat({ 1, 8, 0, 0, Chess.toFen(state) }, ";"))
+	Chess.defect(state, sq("c6"))
+	attributes.WhiteBetrayed = Chess.KNIGHT
+	view:apply(table.concat({ 1, 9, sq("c6"), sq("c6"), Chess.toFen(state) }, ";"))
+	STEP()
+	check("betrayal is shown", matches(view, state.board), true)
+	check("betrayal does not rebuild", rebuilds(), 1)
+	check("nobody is in the tray", view.traySignature, "|")
+	Chess.make(state, Chess.encode(sq("d7"), sq("c6")))
+	view:apply(table.concat({ 1, 10, sq("d7"), sq("c6"), Chess.toFen(state) }, ";"))
+	STEP()
+	check("captured traitor lies with its new colour", view.traySignature, "2|")
 end
 
 local seen = { castle = 0, passant = 0, promotion = 0 }

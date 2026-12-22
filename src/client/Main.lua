@@ -7,6 +7,7 @@ local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
+local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
@@ -24,9 +25,19 @@ local mine, side -- дошка, за якою сидить гравець, і й
 local selected -- вибрана клітинка
 local legal = {} -- легальні ходи поточної позиції, якщо хід наш
 local sentAt -- коли відправили хід, на який сервер ще не відповів
+local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає)
 
-local hud
+local PREFIX = { w = "White", b = "Black" }
+local HINTS = {
+	waiting = "Режим «Зрадник»: один кінь або слон суперника таємно працює на тебе. А один із твоїх — на нього!",
+	choosing = "Торкнись коня або слона суперника. З "
+		.. Config.TRAITOR.fromMove
+		.. "-го ходу він один раз може перейти до тебе. Суперник вибору не бачить.",
+}
+
+local hud, betray
 hud = Hud.new({
+	betray = function() betray() end,
 	bot = function(level) action:FireServer("bot", level) end,
 	leave = function() action:FireServer("leave") end,
 	resign = function() action:FireServer("resign") end,
@@ -62,6 +73,51 @@ local function canMove()
 	return mine ~= nil and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
 end
 
+-- Мій зрадник у цій партії або nil, якщо його ще не вибрано чи вже немає.
+local function mySecret()
+	return if secret.gameId == mine.gameId and secret.sq > 0 then secret.sq else nil
+end
+
+local function canChoose()
+	return mine ~= nil
+		and mine.model:GetAttribute("Phase") == "choosing"
+		and not mine.model:GetAttribute(PREFIX[side] .. "Chosen")
+end
+
+local function candidates()
+	return Chess.traitorSquares(mine.state, if side == "w" then Chess.BLACK else Chess.WHITE)
+end
+
+-- Що показати на кнопці зради; nil — кнопка не потрібна.
+local function betrayal()
+	local model = mine.model
+	if
+		model:GetAttribute("Mode") ~= "traitor"
+		or model:GetAttribute("Phase") ~= "playing"
+		or model:GetAttribute(PREFIX[side] .. "Betrayed") > 0
+	then
+		return nil
+	end
+	local sq, state = mySecret(), mine.state
+	if not sq then
+		return { text = "Зрадника збито", ready = false }
+	elseif state.full < Config.TRAITOR.fromMove then
+		return { text = "Зрада — з " .. Config.TRAITOR.fromMove .. "-го ходу", ready = false }
+	elseif not canMove() then
+		return { text = "Зрада — у свій хід", ready = false }
+	elseif mine.inCheck then
+		return { text = "Під шахом зрада неможлива", ready = false }
+	elseif not Chess.canDefect(state, sq, Config.TRAITOR.fromMove) then
+		return { text = "Зрада зараз дала б шах", ready = false }
+	end
+	return { text = "Зрада!", ready = true }
+end
+
+local function chooseStatus()
+	local seconds = math.max(0, math.ceil(mine.model:GetAttribute("ChooseEnds") - workspace:GetServerTimeNow()))
+	return (if canChoose() then "Вибери зрадника: " else "Суперник вибирає: ") .. seconds
+end
+
 local function select(sq)
 	selected = sq
 	local moves = {}
@@ -91,6 +147,8 @@ local function refreshHud()
 	local status
 	if phase == "waiting" then
 		status = "Чекаємо на суперника"
+	elseif phase == "choosing" then
+		status = chooseStatus()
 	elseif phase == "over" then
 		status = "Партію завершено"
 	elseif turn == side then
@@ -105,6 +163,8 @@ local function refreshHud()
 		names = { w = model:GetAttribute("WhiteName"), b = model:GetAttribute("BlackName") },
 		turn = turn,
 		status = status,
+		hint = if model:GetAttribute("Mode") == "traitor" then HINTS[phase] else nil,
+		betrayal = betrayal(),
 		moves = model:GetAttribute("Moves"),
 		title = if winner == side then "Перемога!" elseif winner == "draw" then "Нічия" else "Поразка",
 		result = model:GetAttribute("Result"),
@@ -126,6 +186,7 @@ local function refresh()
 	if newMine ~= mine or newSide ~= side then
 		if mine then
 			mine:showSelection(nil)
+			mine:showTraitors({})
 			mine.audible = false
 			mine.model.SignAnchor.Sign.Enabled = true
 		end
@@ -148,6 +209,9 @@ local function refresh()
 	if not canMove() then
 		select(nil)
 	end
+	if mine then
+		mine:showTraitors(if canChoose() then candidates() else { mySecret() })
+	end
 	refreshHud()
 end
 
@@ -161,7 +225,24 @@ local function send(from, to, promotion)
 	action:FireServer("move", from, to, promotion)
 end
 
+function betray()
+	local state = betrayal()
+	if state and state.ready and not (sentAt and os.clock() - sentAt < 2) then
+		sentAt = os.clock()
+		select(nil)
+		hud:hidePromotion()
+		action:FireServer("betray")
+	end
+end
+
 local function onTap(position)
+	if canChoose() then
+		local sq = mine:pick(position)
+		if sq and table.find(candidates(), sq) then
+			action:FireServer("choose", sq)
+		end
+		return
+	end
 	-- Якщо сервер мовчить понад дві секунди, дозволяємо спробувати ще раз.
 	if not canMove() or hud.promotion.Visible or (sentAt and os.clock() - sentAt < 2) then
 		return
@@ -219,6 +300,11 @@ local function scheduleRefresh()
 	end
 end
 
+remotes:WaitForChild("Traitor").OnClientEvent:Connect(function(gameId, sq)
+	secret = { gameId = gameId, sq = sq }
+	scheduleRefresh()
+end)
+
 local container = Instance.new("Folder")
 container.Name = "ChessPieces"
 container.Parent = workspace
@@ -242,6 +328,9 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 	local model = mine.model
+	if model:GetAttribute("Phase") == "choosing" then
+		hud:setStatus(chooseStatus())
+	end
 	local function remaining(prefix, clockSide)
 		local seconds = model:GetAttribute(prefix)
 		if seconds >= 0 and model:GetAttribute("Phase") == "playing" and turnSide(mine) == clockSide then

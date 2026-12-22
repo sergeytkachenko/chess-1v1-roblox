@@ -23,6 +23,7 @@ local MARKS = {
 	selected = { color = Color3.fromRGB(80, 200, 120), transparency = 0.3, height = 0.07 },
 	move = { color = Color3.fromRGB(50, 160, 90), transparency = 0.15, height = 0.09, radius = 0.6 },
 	capture = { color = Color3.fromRGB(230, 70, 50), transparency = 0.3, height = 0.09, radius = 1.8 },
+	traitor = { color = Color3.fromRGB(170, 80, 230), transparency = 0.2, height = 0.06 },
 }
 
 local function playSound(id, speed, volume)
@@ -51,6 +52,7 @@ function BoardView.new(model, parent)
 		markFolders = {
 			position = newFolder("PositionMarks", folder),
 			selection = newFolder("SelectionMarks", folder),
+			traitor = newFolder("TraitorMarks", folder),
 		},
 		pieces = {}, -- [клітинка] = { model, piece }
 		audible = false, -- звук чути лише на своїй дошці
@@ -158,7 +160,22 @@ function BoardView:animateMove(from, to, board)
 		end
 	end
 
-	-- Якщо картинка все ж розійшлася з позицією сервера, розставляємо заново.
+	self:reconcile(board)
+end
+
+-- Зрада: фігура підстрибує на місці й міняє колір.
+function BoardView:animateDefection(sq, board)
+	self.pieces[sq].model:Destroy()
+	self:place(sq, board[sq])
+	self:glide(self.pieces[sq], sq, 6)
+	if self.audible then
+		playSound("rbxasset://sounds/action_jump_land.mp3", 0.5, 1)
+	end
+	self:reconcile(board)
+end
+
+-- Якщо картинка все ж розійшлася з позицією сервера, розставляємо заново.
+function BoardView:reconcile(board)
 	for sq = 1, 64 do
 		local record = self.pieces[sq]
 		if (if record then record.piece else 0) ~= board[sq] then
@@ -174,11 +191,16 @@ function BoardView:showTray(board)
 	for sq = 1, 64 do
 		present[board[sq]] = (present[board[sq]] or 0) + 1
 	end
+	-- Фігура, що зрадила, не збита: вона просто перейшла до іншого кольору.
+	local joined = { [1] = self.model:GetAttribute("WhiteBetrayed"), [-1] = self.model:GetAttribute("BlackBetrayed") }
 	local lost = { [1] = {}, [-1] = {} }
 	for _, color in ipairs({ 1, -1 }) do
 		local promoted = 0
 		for kind = Chess.QUEEN, Chess.PAWN, -1 do
-			local missing = FULL_SET[kind] - (present[kind * color] or 0)
+			local expected = FULL_SET[kind]
+				+ (if joined[color] == kind then 1 else 0)
+				- (if joined[-color] == kind then 1 else 0)
+			local missing = expected - (present[kind * color] or 0)
 			if kind == Chess.PAWN then
 				missing -= promoted -- ці пішаки не збиті, а перетворені
 			elseif missing < 0 then
@@ -254,6 +276,16 @@ function BoardView:showSelection(sq, moves)
 	end
 end
 
+-- Фіолетові клітинки режиму «Зрадник»: кого можна вибрати або де стоїть твій зрадник.
+-- Їх бачить лише власник цього екрана.
+function BoardView:showTraitors(squares)
+	local folder = self.markFolders.traitor
+	folder:ClearAllChildren()
+	for _, sq in ipairs(squares) do
+		self:mark(folder, sq, "traitor")
+	end
+end
+
 -- Застосовує позицію із сервера. Повертає true, якщо вона змінилася.
 function BoardView:apply(position)
 	if not position or position == self.position then
@@ -267,7 +299,11 @@ function BoardView:apply(position)
 	local board = state.board
 
 	if gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] then
-		self:animateMove(from, to, board)
+		if from == to then
+			self:animateDefection(to, board)
+		else
+			self:animateMove(from, to, board)
+		end
 	else
 		self:rebuild(board)
 	end
@@ -278,7 +314,9 @@ function BoardView:apply(position)
 	folder:ClearAllChildren()
 	if from > 0 then
 		self:mark(folder, from, "last")
-		self:mark(folder, to, "last")
+		if to ~= from then
+			self:mark(folder, to, "last")
+		end
 	end
 	self.inCheck = Chess.inCheck(state)
 	if self.inCheck then
