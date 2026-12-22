@@ -111,8 +111,10 @@ end
 
 -- Однакові клітинки: count у ряду, кожна заввишки height.
 function Kit.grid(count, height, gap, items)
+	-- Roblox відкидає частки пікселя, тож округлюємо самі: інакше остання клітинка не вміститься в ряд.
+	local lost = math.ceil(gap * (count - 1) / count)
 	return stacked(nil, make("UIGridLayout", {
-		CellSize = UDim2.new(1 / count, -gap * (count - 1) / count, 0, height),
+		CellSize = UDim2.new(1 / count, -lost, 0, height),
 		CellPadding = UDim2.fromOffset(gap, gap),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}), items)
