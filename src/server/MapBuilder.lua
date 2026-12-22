@@ -256,7 +256,7 @@ local function buildScenery()
 		gui.PixelsPerStud = 50
 		gui.Parent = board
 		label(gui, "TRAITOR CHESS", UDim2.fromScale(1, 0.5), COLORS.whiteTrim).Position = UDim2.fromScale(0, 0.06)
-		label(gui, "Walk up to a board and pick a color", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
+		label(gui, "Press Play or walk up to a board", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
 		label(gui, "Play with a friend or a bot", UDim2.fromScale(0.9, 0.16), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.76)
 	end
 

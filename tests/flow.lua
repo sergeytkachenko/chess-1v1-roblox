@@ -16,6 +16,7 @@ end
 ---------------------------------------------------------------------------
 
 local toasts = {}
+local news = {} -- що оголосили всьому серверу
 local secrets = {} -- [гравець] = останнє, що сервер таємно сказав йому про зрадника
 local function newSite(mode)
 	local attributes = {}
@@ -27,7 +28,7 @@ local function newSite(mode)
 		function prompt.Triggered:Connect(callback) prompt.fire = callback end
 		return { prompt = prompt, ground = STUB }
 	end
-	return { mode = mode, model = model, seats = { w = seat(), b = seat() }, status = {} }, attributes
+	return { mode = mode, model = model, seats = { w = seat(), b = seat() }, status = {}, index = 1 }, attributes
 end
 local nextId = 0
 local function newPlayer(name)
@@ -40,6 +41,8 @@ local function newMatch(mode)
 		toasts[#toasts + 1] = player.DisplayName .. ": " .. text
 	end, function(player, _, square)
 		secrets[player] = square
+	end, function(text)
+		news[#news + 1] = text
 	end)
 	return match, attributes, site
 end
@@ -83,6 +86,9 @@ do
 	check("winner", attributes.Winner, "w")
 	check("notation", attributes.Moves, "e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#")
 	check("win counted", WINS[anna], 1)
+	check("short game does not reach move 5", FUNNEL[anna]["Reached move 5"], nil)
+	check("finished game is counted", FUNNEL[anna]["Finished a game"] .. FUNNEL[oleh]["Finished a game"], "11")
+	check("nothing to reveal in classic", attributes.WhiteTraitor .. attributes.BlackTraitor, "")
 
 	match:askRematch(anna)
 	check("rematch needs both", attributes.Phase, "over")
@@ -106,6 +112,7 @@ do
 	check("new rival starts a game", attributes.Phase .. attributes.WhiteName, "playingГість")
 	match:leave(guest)
 	check("leaving loses", attributes.Winner, "b")
+	check("who left has not finished", FUNNEL[guest]["Finished a game"], nil)
 	match:leave(anna)
 	check("idle again", attributes.Phase, "idle")
 	check("anna is free", Match.of(anna), nil)
@@ -157,6 +164,12 @@ do
 	match:resign(player)
 	match:askRematch(player)
 	check("bot rematch is instant", attributes.Phase .. attributes.BlackName, "playingBot · Medium")
+	match:resign(player)
+	match:askRematch(player, "impossible")
+	check("unknown rematch level keeps the bot", attributes.WhiteName, "Bot · Medium")
+	match:resign(player)
+	match:askRematch(player, "easy")
+	check("rematch with an easier bot", attributes.Phase .. attributes.BlackName, "playingBot · Easy")
 	match:leave(player)
 	check("table is free", attributes.Phase .. attributes.WhiteName .. attributes.BlackName, "idle")
 end
@@ -215,15 +228,30 @@ do
 	check("betrayal costs time like a move", attributes.WhiteClock, 600 - 10 + 5 * 5)
 	check("piece changed sides", match.state.board[sq("c6")], Chess.KNIGHT)
 	check("betrayed kind is public", attributes.WhiteBetrayed .. "," .. attributes.BlackBetrayed, "2,0")
-	check("both are told", toasts[#toasts - 1] ~= toasts[#toasts] and #toasts >= 2, true)
+	check("the server hears about it", news[#news], "Betrayal! Knight on board 1 now fights for White")
 	check("secret is over", secrets[players.w], 0)
+	check("traitors stay secret during the game", attributes.WhiteTraitor .. attributes.BlackTraitor, "")
+	local after = attributes.Moves
 	match:betray(players.b)
+	play(match, players, "a7a6")
+	check("nobody acts during the scene", attributes.Moves, after)
+	CLOCK.now += Config.TRAITOR.sceneSeconds
+	match:checkClock()
+	check("clock waits for the scene", match:thinkingTime(), 0)
+	CLOCK.now += 7
+	match:betray(players.b)
+	check("only thinking after the scene counts", attributes.BlackClock, 600 + 4 * 5 + 5 - 7)
+	CLOCK.now += Config.TRAITOR.sceneSeconds
 	check("black betrays on move 5 too", match.state.board[sq("c4")], -Chess.BISHOP)
 	match:betray(players.w)
 	check("only once", match:turnSide() .. #match.sans, "w10")
+	check("steps are counted", FUNNEL[players.w]["Reached move 5"] ~= nil and FUNNEL[players.w].Betrayal, 1)
 	match:resign(players.w)
+	check("both traitors are revealed", attributes.WhiteTraitor .. " " .. attributes.BlackTraitor, "2:b8:betrayed:5 3:f1:betrayed:5")
 	match:askRematch(players.w)
 	match:askRematch(players.b)
+	check("played again is counted", FUNNEL[players.b]["Played again"], 1)
+	check("secrets are covered again", attributes.WhiteTraitor .. attributes.BlackTraitor, "")
 	check("rematch chooses again", attributes.Phase .. tostring(attributes.WhiteChosen) .. attributes.WhiteBetrayed, "choosingfalse0")
 end
 
@@ -257,6 +285,8 @@ do
 	check("captured traitor is lost", secrets[players.w], 0)
 	match:betray(players.w)
 	check("nobody left to betray", #match.sans, 8)
+	match:resign(players.b)
+	check("captured and hidden traitors", attributes.WhiteTraitor .. " " .. attributes.BlackTraitor, "2:g8:captured:4 2:b1:hidden:b1")
 
 	local second, state, pair = newTraitorMatch()
 	second:choose(pair.w, sq("b8"))
@@ -328,6 +358,24 @@ do
 	check("bot opens after the choice", attributes.Phase .. match:turnSide() .. #match.sans, "playingb1")
 end
 
+-- Кнопка Play: перша вільна дошка зі зрадником, потім класична, потім відмова.
+do
+	local boards, seen = {}, {}
+	for index, mode in ipairs({ "classic", "traitor", "traitor" }) do
+		boards[index], seen[index] = newMatch(mode)
+	end
+	local first = newPlayer("Перший")
+	check("play finds a board", Match.quickPlay(boards, first), true)
+	check("easy bot is ready at once", seen[2].Phase .. seen[2].WhiteName .. seen[2].BlackName, "choosingПершийBot · Easy")
+	check("second press changes nothing", tostring(Match.quickPlay(boards, first)) .. seen[3].Phase, "trueidle")
+	Match.quickPlay(boards, newPlayer("Другий"))
+	Match.quickPlay(boards, newPlayer("Третій"))
+	check("then the next boards", seen[3].Phase .. seen[1].Phase, "choosingplaying")
+	check("no free board", Match.quickPlay(boards, newPlayer("Четвертий")), false)
+	boards[2]:leave(first)
+	check("freed board works again", Match.quickPlay(boards, newPlayer("П'ятий")), true)
+end
+
 -- 5. Показ дошки: після кожного ходу фігури збігаються з позицією сервера без повного перерозставляння.
 local function newView()
 	local rebuilds = 0
@@ -352,7 +400,7 @@ end
 
 -- Які ефекти показано відтоді, як питали востаннє.
 local shown = {}
-for _, name in ipairs({ "dust", "capture", "beam", "promotion", "check", "mate", "charge", "flash", "slam" }) do
+for _, name in ipairs({ "dust", "capture", "beam", "promotion", "check", "mate", "charge", "flash", "slam", "beacon" }) do
 	Effects[name] = function() shown[#shown + 1] = name end
 end
 local function effects()
@@ -371,7 +419,9 @@ do
 	view:apply(table.concat({ 1, 9, sq("c6"), sq("c6"), Chess.toFen(state) }, ";"))
 	STEP()
 	check("betrayal is shown", matches(view, state.board), true)
-	check("betrayal effect", effects(), "charge flash slam")
+	check("betrayal effect", effects(), "charge beacon flash slam")
+	STEP() -- наляканий король
+	check("king is back on its square", matches(view, state.board), true)
 	check("other boards do not shake my camera", SHAKES.count, 0)
 	check("betrayal does not rebuild", rebuilds(), 1)
 	check("nobody is in the tray", view.traySignature, "|")

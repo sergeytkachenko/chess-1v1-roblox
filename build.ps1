@@ -40,6 +40,7 @@ $server = New-Item3D 'Folder' 'ChessServer' '' (
     (New-ScriptItem 'Script' 'Main' 'src\server\Main.lua') +
     (New-ScriptItem 'ModuleScript' 'Match' 'src\server\Match.lua') +
     (New-ScriptItem 'ModuleScript' 'ChessAI' 'src\server\ChessAI.lua') +
+    (New-ScriptItem 'ModuleScript' 'Funnel' 'src\server\Funnel.lua') +
     (New-ScriptItem 'ModuleScript' 'MapBuilder' 'src\server\MapBuilder.lua') +
     (New-ScriptItem 'ModuleScript' 'Stats' 'src\server\Stats.lua'))
 $serverScripts = New-Item3D 'ServerScriptService' 'ServerScriptService' '' $server
@@ -48,9 +49,11 @@ $client = New-Item3D 'Folder' 'ChessClient' '' (
     (New-ScriptItem 'LocalScript' 'Main' 'src\client\Main.lua') +
     (New-ScriptItem 'ModuleScript' 'BoardView' 'src\client\BoardView.lua') +
     (New-ScriptItem 'ModuleScript' 'CameraRig' 'src\client\CameraRig.lua') +
+    (New-ScriptItem 'ModuleScript' 'Easing' 'src\client\Easing.lua') +
     (New-ScriptItem 'ModuleScript' 'Effects' 'src\client\Effects.lua') +
     (New-ScriptItem 'ModuleScript' 'Hud' 'src\client\Hud.lua') +
     (New-ScriptItem 'ModuleScript' 'HudKit' 'src\client\HudKit.lua') +
+    (New-ScriptItem 'ModuleScript' 'HudMotions' 'src\client\HudMotions.lua') +
     (New-ScriptItem 'ModuleScript' 'Motions' 'src\client\Motions.lua') +
     (New-ScriptItem 'ModuleScript' 'Sounds' 'src\client\Sounds.lua'))
 $playerScripts = New-Item3D 'StarterPlayerScripts' 'StarterPlayerScripts' '' $client

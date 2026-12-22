@@ -16,6 +16,7 @@ traitorRemote.Name = "Traitor"
 traitorRemote.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
+local Funnel = require(script.Parent.Funnel)
 local MapBuilder = require(script.Parent.MapBuilder)
 local Match = require(script.Parent.Match)
 local Stats = require(script.Parent.Stats)
@@ -29,9 +30,18 @@ local function tellTraitor(player, gameId, sq)
 	traitorRemote:FireClient(player, gameId, sq)
 end
 
+-- Новина для тих, хто не за дошкою: гравцям вона закривала б власну партію.
+local function announce(text)
+	for _, player in ipairs(Players:GetPlayers()) do
+		if not Match.of(player) then
+			notify(player, text)
+		end
+	end
+end
+
 local matches = {}
 for index, site in ipairs(MapBuilder.build()) do
-	matches[index] = Match.new(site, notify, tellTraitor)
+	matches[index] = Match.new(site, notify, tellTraitor, announce)
 end
 
 local function isInteger(value, low, high)
@@ -64,8 +74,8 @@ local ACTIONS = {
 	draw = function(match, player)
 		match:offerDraw(player)
 	end,
-	rematch = function(match, player)
-		match:askRematch(player)
+	rematch = function(match, player, level)
+		match:askRematch(player, if type(level) == "string" then level else nil)
 	end,
 	leave = function(match, player)
 		match:leave(player)
@@ -73,6 +83,12 @@ local ACTIONS = {
 }
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)
+	if name == "play" then
+		if not Match.quickPlay(matches, player) then
+			notify(player, "All boards are busy. Try again in a minute!")
+		end
+		return
+	end
 	local match = Match.of(player)
 	local action = type(name) == "string" and ACTIONS[name]
 	if match and action then
@@ -81,6 +97,7 @@ actionRemote.OnServerEvent:Connect(function(player, name, ...)
 end)
 
 local function onPlayer(player)
+	Funnel.step(player, "Joined")
 	player.CharacterAdded:Connect(function(character)
 		-- Якщо персонаж відродився посеред партії, повертаємо його на місце.
 		character:WaitForChild("HumanoidRootPart", 10)

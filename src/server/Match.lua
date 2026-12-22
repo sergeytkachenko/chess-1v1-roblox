@@ -2,13 +2,14 @@
 --
 -- Стан партії лежить в атрибутах моделі дошки, тож його бачать усі клієнти, зокрема глядачі
 -- й ті, хто зайшов посеред партії. Тому вибір зрадника туди не потрапляє: його через tellTraitor
--- дізнається лише той, хто вибирав.
+-- дізнається лише той, хто вибирав. Після партії обидва вибори відкриваються.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local ChessAI = require(script.Parent.ChessAI)
+local Funnel = require(script.Parent.Funnel)
 local Stats = require(script.Parent.Stats)
 
 local Match = {}
@@ -33,12 +34,14 @@ function Match.of(player)
 	return byPlayer[player]
 end
 
-function Match.new(site, notify, tellTraitor)
+-- notify(player, text) — повідомлення одному гравцеві, announce(text) — усім, хто зараз не грає.
+function Match.new(site, notify, tellTraitor, announce)
 	local self = setmetatable({
 		site = site,
 		model = site.model,
 		notify = notify,
 		tellTraitor = tellTraitor,
+		announce = announce,
 		mode = site.mode or "classic", -- classic, traitor
 		seats = {}, -- w/b = { player, name } або { bot, name }
 		phase = "idle", -- idle, waiting, choosing, playing, over
@@ -55,12 +58,41 @@ function Match.new(site, notify, tellTraitor)
 	return self
 end
 
+-- Кнопка «Play»: одразу садить за вільну дошку проти легкого бота, найкраще в режимі «Зрадник».
+-- Повертає false, якщо вільних дощок немає.
+function Match.quickPlay(matches, player)
+	if byPlayer[player] then
+		return true
+	end
+	for _, mode in ipairs({ "traitor", "classic" }) do
+		for _, match in ipairs(matches) do
+			if match.mode == mode and match.phase == "idle" then
+				match:join(player, "w")
+				match:addBot(player, "easy")
+				return true
+			end
+		end
+	end
+	return false
+end
+
 ---------------------------------------------------------------------------
 -- Стан для клієнтів
 ---------------------------------------------------------------------------
 
 function Match:turnSide()
 	return if self.state.turn == Chess.WHITE then "w" else "b"
+end
+
+-- Зрадник цієї сторони для вікна результату: "тип:звідки:доля:подробиця".
+-- Доля: hidden (подробиця — де він стоїть), betrayed або captured (подробиця — на якому ході).
+function Match:revealTraitor(side)
+	local hired = self.hired[side]
+	if self.phase ~= "over" or not hired then
+		return ""
+	end
+	local detail = if hired.fate == "hidden" then Chess.squareName(self.traitors[side]) else hired.move
+	return table.concat({ hired.kind, Chess.squareName(hired.home), hired.fate, detail }, ":")
 end
 
 function Match:publish()
@@ -73,6 +105,7 @@ function Match:publish()
 		-- Режим «Зрадник»: чи вже вибрано зрадника і яка фігура зрадила на користь цієї сторони (0 — ще жодна).
 		model:SetAttribute(prefix .. "Chosen", self.chosen[side] == true)
 		model:SetAttribute(prefix .. "Betrayed", self.betrayed[side] or 0)
+		model:SetAttribute(prefix .. "Traitor", self:revealTraitor(side))
 		self.site.seats[side].prompt.Enabled = seat == nil and self.phase ~= "playing"
 	end
 	model:SetAttribute("ClockStamp", self.clockStamp or 0)
@@ -114,7 +147,9 @@ function Match:resetBoard()
 	self.clockStamp = 0
 	self.traitors = {} -- [сторона] = де стоїть ворожа фігура, що таємно працює на неї
 	self.chosen, self.betrayed = {}, {}
+	self.hired = {} -- [сторона] = { kind, home, fate, move }: історія її зрадника
 	self.chooseEnds = 0
+	self.sceneEnds = 0 -- доки триває сцена зради: ніхто не ходить, годинник стоїть
 end
 
 ---------------------------------------------------------------------------
@@ -159,6 +194,7 @@ function Match:join(player, side)
 	self.seats[side] = { player = player, name = player.DisplayName }
 	byPlayer[player] = self
 	self:seatCharacter(player)
+	Funnel.step(player, "Sat down")
 	if self.seats[OTHER[side]] then
 		self:start()
 	else
@@ -183,7 +219,7 @@ function Match:leave(player)
 		return
 	end
 	if self.phase == "playing" then
-		self:finish(OTHER[side], player.DisplayName .. " left the game. " .. WINNERS[OTHER[side]])
+		self:finish(OTHER[side], player.DisplayName .. " left the game. " .. WINNERS[OTHER[side]], player)
 	end
 	self.seats[side] = nil
 	byPlayer[player] = nil
@@ -237,15 +273,26 @@ function Match:begin()
 		self.clock = { w = Config.CLOCK_SECONDS, b = Config.CLOCK_SECONDS }
 		self.clockStamp = workspace:GetServerTimeNow()
 	end
+	for _, seat in pairs(self.seats) do
+		if seat.player then
+			Funnel.step(seat.player, "Game started")
+		end
+	end
 	self:publish()
 	self:botTurn()
 end
 
-function Match:finish(winner, text)
+-- Скільки вже думає той, чий хід. Під час сцени зради відлік ще не почався.
+function Match:thinkingTime()
+	return math.max(0, workspace:GetServerTimeNow() - self.clockStamp)
+end
+
+-- quitter: хто вийшов посеред партії; для нього вона не догравана.
+function Match:finish(winner, text, quitter)
 	if self.timed then
 		-- Фіксуємо час того, хто думав, щоб годинник у всіх зупинився однаково.
 		local side = self:turnSide()
-		self.clock[side] = math.max(0, self.clock[side] - (workspace:GetServerTimeNow() - self.clockStamp))
+		self.clock[side] = math.max(0, self.clock[side] - self:thinkingTime())
 	end
 	self.phase = "over"
 	self.result = text
@@ -255,17 +302,24 @@ function Match:finish(winner, text)
 	if seat and seat.player and #self.sans >= 2 then
 		Stats.addWin(seat.player)
 	end
+	for _, one in pairs(self.seats) do
+		if one.player and one.player ~= quitter then
+			Funnel.step(one.player, "Finished a game")
+		end
+	end
 	self:publish()
 end
 
 function Match:play(move)
 	local side = self:turnSide()
 	local from, to = Chess.decode(move)
+	local number = self.state.full
 	self.sans[#self.sans + 1] = Chess.san(self.state, move, Config.LETTERS)
 	self.lastFrom, self.lastTo = from, to
 	Chess.make(self.state, move)
 
 	if self.traitors[side] == to then
+		self.hired[side].fate, self.hired[side].move = "captured", number
 		self:setTraitor(side, nil) -- побив власного зрадника
 	end
 	if self.traitors[OTHER[side]] == from then
@@ -275,11 +329,22 @@ function Match:play(move)
 end
 
 -- Спільне завершення ходу та зради: годинник, повторення, результат, хід бота.
-function Match:endTurn(side)
+-- scene: скільки секунд триває сцена, яку спершу мають побачити обидва гравці.
+function Match:endTurn(side, scene)
+	self.sceneEnds = workspace:GetServerTimeNow() + (scene or 0)
 	if self.timed then
-		local now = workspace:GetServerTimeNow()
-		self.clock[side] = math.max(0, self.clock[side] - (now - self.clockStamp)) + Config.CLOCK_INCREMENT
-		self.clockStamp = now
+		self.clock[side] = math.max(0, self.clock[side] - self:thinkingTime()) + Config.CLOCK_INCREMENT
+		self.clockStamp = self.sceneEnds
+	end
+
+	local mover = self.seats[side].player
+	if mover then
+		Funnel.step(mover, "First move")
+	end
+	for _, seat in pairs(self.seats) do
+		if seat.player and self.state.full >= 5 then
+			Funnel.step(seat.player, "Reached move 5")
+		end
 	end
 
 	local key = Chess.key(self.state)
@@ -300,8 +365,15 @@ function Match:endTurn(side)
 	end
 end
 
+-- Чи може цей гравець зараз ходити або зраджувати.
+function Match:canAct(player)
+	return self.phase == "playing"
+		and self:sideOf(player) == self:turnSide()
+		and workspace:GetServerTimeNow() >= self.sceneEnds
+end
+
 function Match:move(player, from, to, promotion)
-	if self.phase ~= "playing" or self:sideOf(player) ~= self:turnSide() then
+	if not self:canAct(player) then
 		return
 	end
 	local wanted = Chess.encode(from, to, promotion)
@@ -325,10 +397,15 @@ function Match:setTraitor(side, sq)
 	end
 end
 
+function Match:hire(side, sq)
+	self.chosen[side] = true
+	self.hired[side] = { kind = math.abs(self.state.board[sq]), home = sq, fate = "hidden" }
+	self:setTraitor(side, sq)
+end
+
 function Match:chooseRandom(side)
 	local options = Chess.traitorSquares(self.state, COLOR[OTHER[side]])
-	self.chosen[side] = true
-	self:setTraitor(side, options[math.random(#options)])
+	self:hire(side, options[math.random(#options)])
 end
 
 function Match:choose(player, sq)
@@ -339,8 +416,7 @@ function Match:choose(player, sq)
 	if not table.find(Chess.traitorSquares(self.state, COLOR[OTHER[side]]), sq) then
 		return
 	end
-	self.chosen[side] = true
-	self:setTraitor(side, sq)
+	self:hire(side, sq)
 	if self.chosen[OTHER[side]] then
 		self:begin()
 	else
@@ -354,9 +430,9 @@ function Match:canBetray(side)
 end
 
 function Match:betray(player)
-	local side = self:sideOf(player)
-	if self.phase == "playing" and side and side == self:turnSide() and self:canBetray(side) then
+	if self:canAct(player) and self:canBetray(self:turnSide()) then
 		self:defect()
+		Funnel.betrayed(player)
 	end
 end
 
@@ -369,16 +445,14 @@ function Match:defect()
 	self.sans[#self.sans + 1] = "Betrayal:" .. Config.LETTERS[kind] .. square
 	self.lastFrom, self.lastTo = sq, sq
 	self.betrayed[side] = kind
+	self.hired[side].fate, self.hired[side].move = "betrayed", self.state.full
 	Chess.defect(self.state, sq)
 	self:setTraitor(side, nil)
 
-	local text = "Betrayal! " .. PIECE_NAMES[kind] .. " on " .. square .. " now fights for " .. (if side == "w" then "White" else "Black")
-	for _, seat in pairs(self.seats) do
-		if seat.player then
-			self.notify(seat.player, text)
-		end
-	end
-	self:endTurn(side)
+	-- Гравці за дошкою бачать цілу сцену, а решті сервера вистачить напису.
+	self.announce("Betrayal! " .. PIECE_NAMES[kind] .. " on board " .. self.site.index
+		.. " now fights for " .. (if side == "w" then "White" else "Black"))
+	self:endTurn(side, Config.TRAITOR.sceneSeconds)
 end
 
 ---------------------------------------------------------------------------
@@ -398,7 +472,8 @@ function Match:botTurn()
 
 	task.spawn(function()
 		local started = os.clock()
-		task.wait(0.4) -- даємо дограти анімацію попереднього ходу
+		-- Даємо дограти анімацію попереднього ходу або сцену зради.
+		task.wait(0.4 + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
 		if cancelled() then
 			return
 		end
@@ -458,7 +533,8 @@ function Match:offerDraw(player)
 	end
 end
 
-function Match:askRematch(player)
+-- level: новий рівень бота або nil, якщо лишається той самий.
+function Match:askRematch(player, level)
 	local side = self:sideOf(player)
 	if self.phase ~= "over" or not side then
 		return
@@ -476,12 +552,16 @@ function Match:askRematch(player)
 		self.notify(opponent.player, player.DisplayName .. " wants a rematch")
 		return
 	end
+	if opponent.bot and Config.BOT_NAMES[level] then
+		opponent.bot, opponent.name = level, Config.BOT_NAMES[level]
+	end
 
 	-- У новій партії міняємося кольорами.
 	self.seats.w, self.seats.b = self.seats.b, self.seats.w
 	for _, seat in pairs(self.seats) do
 		if seat.player then
 			self:seatCharacter(seat.player)
+			Funnel.step(seat.player, "Played again")
 		end
 	end
 	self:start()
@@ -502,7 +582,7 @@ function Match:checkClock()
 		return
 	end
 	local side = self:turnSide()
-	if self.clock[side] - (workspace:GetServerTimeNow() - self.clockStamp) > 0 then
+	if self.clock[side] - self:thinkingTime() > 0 then
 		return
 	end
 	local rival = OTHER[side]

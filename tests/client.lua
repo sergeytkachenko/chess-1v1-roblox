@@ -35,14 +35,18 @@ local seats = {}
 for _, side in ipairs({ "w", "b" }) do
 	seats[side] = { prompt = { Enabled = true, Triggered = newSignal() }, ground = STUB }
 end
-local match = Match.new({ mode = "traitor", model = model, seats = seats, status = {} }, function(player, text)
+local match = Match.new({ mode = "traitor", model = model, seats = seats, status = {}, index = 1 }, function(player, text)
 	if player == me then REMOTES.Toast.OnClientEvent:Fire(text) end
 end, function(player, gameId, square)
 	if player == me then REMOTES.Traitor.OnClientEvent:Fire(gameId, square) end
-end)
+end, function() end)
 -- Ті самі назви команд, що й у server/Main.lua.
 local ACTIONS = { rematch = "askRematch", draw = "offerDraw", bot = "addBot" }
 function REMOTES.Action:FireServer(name, ...)
+	if name == "play" then
+		Match.quickPlay({ match }, me)
+		return
+	end
 	match[ACTIONS[name] or name](match, me, ...)
 end
 
@@ -90,8 +94,19 @@ FLUSH()
 gui = LOCAL_PLAYER.PlayerGui:FindFirstChild("ChessHud")
 
 check("no window away from the board", shown("Find an opponent"), nil)
+check("play button away from the board", shown("Play") ~= nil, true)
+shown("Play").Activated:Fire()
+FLUSH()
+check("play button slides away", shown("Play") ~= nil and shown("Pick your traitor") ~= nil, true)
+STEP()
+check("play starts choosing against the easy bot", shown("Pick your traitor") ~= nil and model:GetAttribute("BlackName"), "Bot · Easy")
+check("play button is gone", shown("Play"), nil)
+shown("Leave the board").Activated:Fire()
+FLUSH()
+check("play button is back", shown("Play") ~= nil, true)
 seats.w.prompt.Triggered:Fire(me)
 FLUSH()
+STEP()
 check("mode is explained while waiting", shown("<b>Traitor mode") ~= nil, true)
 check("bots are offered", shown("Easy bot") ~= nil and shown("Medium bot") ~= nil and shown("Hard bot") ~= nil, true)
 check("board makes room for the windows", RESERVED.pixels > 300, true)
@@ -119,6 +134,13 @@ check("game begins", shown("Your turn") ~= nil, true)
 check("start sound", sounds(), "start")
 check("rival has a name", shown("Суперник") ~= nil and shown("Black") ~= nil, true)
 check("traitor is named", shown("Knight on b8") ~= nil, true)
+check("first move is explained", shown("Your move! Tap one of your pieces.") ~= nil, true)
+tapped = sq("e2")
+CLOCK.now += 3
+USER_INPUT.InputBegan:Fire({ UserInputType = Enum.UserInputType.Touch, Position = STUB }, false)
+check("then the square", shown("Now tap a green spot.") ~= nil, true)
+tap("e2")
+check("deselected", shown("Your move! Tap one of your pieces.") ~= nil, true)
 check("betrayal is locked", shown("Can switch sides from move 5") ~= nil and shown("Betray!") == nil, true)
 
 for _, pair in ipairs({ { "e2", "e4", "e7", "e5" }, { "g1", "f3", "b8", "c6" }, { "f1", "c4", "f8", "c5" }, { "d2", "d3", "g8", "f6" } }) do
@@ -127,12 +149,14 @@ for _, pair in ipairs({ { "e2", "e4", "e7", "e5" }, { "g1", "f3", "b8", "c6" }, 
 	check("not in rival turn", shown("Betray!"), nil)
 	rivalMove(pair[3], pair[4])
 end
+check("hint is gone after the first move", shown("Your move!") or shown("Now tap"), nil)
 check("moves were played by tapping", #match.sans, 8)
 check("move sounds", sounds(), "move move move move move move move move")
 check("moves do not shake the camera", SHAKES.count, 0)
 check("traitor is still marked", traitorMarks(), 1)
 check("traitor is followed", shown("Knight on c6") ~= nil, true)
 check("betrayal is ready", shown("Betray!") ~= nil, true)
+check("betrayal is hinted", shown("Your traitor is ready. Press Betray!") ~= nil, true)
 
 -- Поворот на телефон малює вікна заново, але партія та сама.
 gui.AbsoluteSize = { X = 844, Y = 390 }
@@ -149,6 +173,7 @@ check("move list is back", shown("e4") ~= nil and shown("Nf6") ~= nil, true)
 -- Здачу перепитуємо, нічию суперника пропонуємо прийняти.
 shown("Resign").Activated:Fire()
 check("resigning is confirmed", shown("Resign?") ~= nil and match.phase, "playing")
+check("hint makes room for the question", shown("Your traitor is ready."), nil)
 shown("Play on").Activated:Fire()
 check("changed my mind", shown("Resign?") == nil and shown("Draw") ~= nil, true)
 match:offerDraw(rival)
@@ -176,9 +201,25 @@ check("betrayal shakes the camera", SHAKES.count, 1)
 check("betrayal reached the server", match.state.board[sq("c6")], Chess.KNIGHT)
 check("button is gone", visible(betrayButton), false)
 check("mark is gone", traitorMarks(), 0)
-check("everyone reads about it", shown("Betrayal! Knight on c6 now fights for White") ~= nil, true)
+check("scene begins with a riddle", shown("Something is wrong with the knight on c6…") ~= nil and shown("Betrayal!"), nil)
+STEP()
+check("windows hide during the scene", shown("Resign"), nil)
+rivalMove("d7", "c6")
+check("rival waits for the scene", #match.sans, 9)
+LATER(Motions.SLAM)
+check("then the truth", shown("Betrayal!") ~= nil and shown("Their knight was working for you all along!") ~= nil and shown("Something"), nil)
+gui.AbsoluteSize = { X = 844, Y = 390 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+check("turning the phone keeps the scene", shown("Betrayal!") ~= nil and shown("Resign"), nil)
+gui.AbsoluteSize = { X = 1280, Y = 720 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+LATER(Motions.SCENE)
+FLUSH()
+STEP()
+check("windows are back after the scene", shown("Resign") ~= nil and shown("Betrayal!"), nil)
 check("move list shows it", shown("Betrayal:Nc6") ~= nil, true)
 
+CLOCK.now += Config.TRAITOR.sceneSeconds
 rivalMove("d7", "c6")
 tap("b1")
 tap("c3")
@@ -191,8 +232,24 @@ tap("f2")
 sounds()
 match:resign(rival)
 FLUSH()
+check("traitors are a riddle at first", shown("Your traitor was…") ~= nil and shown("Their traitor was…") ~= nil, true)
+check("buttons work at once", shown("Play again") ~= nil, true)
+STEP(1.75)
+check("my card turns first", shown("Your traitor: Knight b8") ~= nil and shown("Their traitor was…") ~= nil, true)
+STEP()
+check("no riddles left", shown("Your traitor was…") or shown("Their traitor was…"), nil)
 check("victory", shown("Victory!") ~= nil and shown("Black resigned. White wins") ~= nil, true)
+check("my traitor is revealed", shown("Your traitor: Knight b8") ~= nil and shown("Joined you on move 5") ~= nil, true)
+check("their traitor is revealed", shown("Their traitor: Bishop f1") ~= nil and shown("Still hiding on c4") ~= nil, true)
+check("hidden traitor is marked on the board", traitorMarks(), 1)
+check("best moment", shown("Best moment: betrayal on move 5!") ~= nil, true)
+check("no easier bot after a human", shown("Easier bot"), nil)
 check("result replaces the panel", shown("Resign"), nil)
+gui.AbsoluteSize = { X = 844, Y = 390 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+check("turning the phone keeps the cards open", shown("Your traitor: Knight b8") ~= nil and shown("Their traitor was…"), nil)
+gui.AbsoluteSize = { X = 1280, Y = 720 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
 check("victory sound", sounds(), "win")
 shown("Play again").Activated:Fire()
 match:askRematch(rival)
@@ -204,6 +261,47 @@ shown("Leave the board").Activated:Fire()
 FLUSH()
 check("left the board", shown("Pick your traitor"), nil)
 check("marks are cleared", traitorMarks(), 0)
+
+-- Програш боту: пропонуємо слабшого. Зрадник суперника може зрадити й нас.
+match:leave(rival)
+seats.w.prompt.Triggered:Fire(me)
+match:addBot(me, "medium")
+FLUSH()
+tap("b8")
+match.hired.b = { kind = Chess.KNIGHT, home = sq("b1"), fate = "hidden" }
+match.traitors.b = sq("b1")
+match.botTurn = function() end
+sounds()
+for _, pair in ipairs({ { "g1", "f3" }, { "f3", "g1" }, { "g1", "f3" }, { "f3", "g1" } }) do
+	tap(pair[1])
+	tap(pair[2])
+	CLOCK.now += 3
+	match:play(Chess.encode(sq(if match.state.board[sq("g8")] ~= 0 then "g8" else "f6"), sq(if match.state.board[sq("g8")] ~= 0 then "f6" else "g8"), 0))
+	match.counts = {}
+	FLUSH()
+	STEP()
+end
+tap("d2")
+tap("d4")
+match:defect()
+FLUSH()
+LATER(Motions.SLAM)
+check("victim sees the betrayal", shown("Betrayed!") ~= nil and shown("Your own knight was working for Bot · Medium!") ~= nil, true)
+LATER(Motions.SCENE)
+FLUSH()
+CLOCK.now += Config.TRAITOR.sceneSeconds
+GUI_SERVICE.ReducedMotionEnabled = true
+match:resign(me)
+FLUSH()
+check("reduced motion shows the result at once", shown("Their traitor: Knight b1") ~= nil and shown("Their traitor was…"), nil)
+check("defeat still has something nice", shown("Defeat") ~= nil and shown("Moves you played: 5") ~= nil, true)
+check("who betrayed me", shown("Their traitor: Knight b1") ~= nil and shown("Betrayed you on move 5") ~= nil, true)
+GUI_SERVICE.ReducedMotionEnabled = false
+shown("Easier bot").Activated:Fire()
+FLUSH()
+check("easier bot at once", model:GetAttribute("Phase") .. model:GetAttribute("WhiteName"), "choosingBot · Easy")
+shown("Leave the board").Activated:Fire()
+FLUSH()
 
 -- Кожна подія має свій завантажений звук, і довгий номер не псується в адресі.
 for name, own in Config.SOUNDS do

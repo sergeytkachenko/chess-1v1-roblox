@@ -19,6 +19,20 @@ local function FLUSH()
 	end
 end
 
+-- Дії із затримкою чекають на LATER(секунди), від найближчої до найдальшої.
+local delayed = {}
+task.delay = function(seconds, callback, ...) delayed[#delayed + 1] = { seconds, callback, { ... } } end
+local function LATER(limit)
+	local ready = {}
+	for i = #delayed, 1, -1 do
+		if delayed[i][1] <= limit then
+			table.insert(ready, 1, table.remove(delayed, i))
+		end
+	end
+	table.sort(ready, function(a, b) return a[1] < b[1] end)
+	for _, item in ipairs(ready) do item[2](table.unpack(item[3])) end
+end
+
 local methods = {}
 local newInstance
 local instanceMeta = {
@@ -135,6 +149,7 @@ REMOTES.Parent, Shared.Parent = ReplicatedStorage, ReplicatedStorage
 
 local USER_INPUT = { InputBegan = newSignal() }
 local HEARTBEAT = newSignal()
+local GUI_SERVICE = { ReducedMotionEnabled = false }
 RunService.Heartbeat = HEARTBEAT
 
 local WORKSPACE_CHILDREN = newInstance("Workspace", "Workspace")
@@ -147,6 +162,7 @@ local boardsFolder = newInstance("Folder", "Boards", workspace)
 local game = {
 	GetService = function(_, name)
 		if name == "RunService" then return RunService end
+		if name == "GuiService" then return GUI_SERVICE end
 		if name == "UserInputService" then return USER_INPUT end
 		if name == "ReplicatedStorage" then return ReplicatedStorage end
 		if name == "Players" then return { LocalPlayer = LOCAL_PLAYER } end
