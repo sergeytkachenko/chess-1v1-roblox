@@ -108,7 +108,7 @@ function methods:GetAttribute(name) return self.attributes[name] end
 function methods:GetPropertyChangedSignal() return newSignal() end
 
 local Instance = { new = function(class) return newInstance(class) end }
-local UDim, UDim2, Vector2 = STUB, STUB, STUB
+local UDim, UDim2 = STUB, STUB
 local Enum = setmetatable({
 	UserInputType = { MouseButton1 = "mouse", Touch = "touch" },
 }, { __index = function() return STUB end })
@@ -136,8 +136,6 @@ workspace.GetServerTimeNow = function() return CLOCK.now end
 workspace.CurrentCamera = newInstance("Camera")
 workspace.CurrentCamera.ViewportSize = { X = 1280, Y = 720 }
 local boardsFolder = newInstance("Folder", "Boards", workspace)
-
-local CameraRig = { focus = function() end, clear = function() end, nextMode = function() return "top" end }
 
 local game = {
 	GetService = function(_, name)

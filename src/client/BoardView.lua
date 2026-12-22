@@ -8,6 +8,8 @@ local TweenService = game:GetService("TweenService")
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local BoardView = {}
@@ -55,6 +57,10 @@ end
 -- Фігури
 ---------------------------------------------------------------------------
 
+function BoardView:squarePosition(sq)
+	return self.origin * Config.squareOffset(sq)
+end
+
 function BoardView:pieceCFrame(sq, piece)
 	return self.origin
 		* CFrame.new(Config.squareOffset(sq))
@@ -78,7 +84,8 @@ function BoardView:rebuild(board)
 	end
 end
 
-function BoardView:glide(record, sq, arc, onDone)
+-- spins: скільки обертів зробити в польоті.
+function BoardView:glide(record, sq, arc, onDone, spins)
 	local model = record.model
 	local start, goal = model:GetPivot(), self:pieceCFrame(sq, record.piece)
 	local elapsed = 0
@@ -93,7 +100,8 @@ function BoardView:glide(record, sq, arc, onDone)
 		elapsed += dt
 		local t = math.min(elapsed / MOVE_TIME, 1)
 		local eased = TweenService:GetValue(t, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-		model:PivotTo(start:Lerp(goal, eased) + Vector3.yAxis * math.sin(t * math.pi) * arc)
+		local turn = CFrame.Angles(0, eased * (spins or 0) * math.pi * 2, 0)
+		model:PivotTo((start:Lerp(goal, eased) + Vector3.yAxis * math.sin(t * math.pi) * arc) * turn)
 		if t >= 1 then
 			record.connection:Disconnect()
 			if onDone then
@@ -134,6 +142,10 @@ function BoardView:animateMove(from, to, board)
 			mover.model:Destroy()
 			self:place(to, mover.piece)
 		end
+		if victim then
+			local colors = Config.COLORS
+			Effects.capture(self:squarePosition(victimSquare), if victim.piece > 0 then colors.whiteTrim else colors.blackTrim)
+		end
 		if self.audible then
 			Sounds.play(if victim then "capture" else "move")
 		end
@@ -154,12 +166,14 @@ function BoardView:animateMove(from, to, board)
 	self:reconcile(board)
 end
 
--- Зрада: фігура підстрибує на місці й міняє колір.
+-- Зрада: у спалаху фігура підстрибує, обертається й міняє колір.
 function BoardView:animateDefection(sq, board)
 	self.pieces[sq].model:Destroy()
 	self:place(sq, board[sq])
-	self:glide(self.pieces[sq], sq, 6)
+	self:glide(self.pieces[sq], sq, 6, nil, 1)
+	Effects.betrayal(self:squarePosition(sq), self.pieces[sq].model)
 	if self.audible then
+		CameraRig.shake()
 		Sounds.play("betrayal")
 	end
 	self:reconcile(board)
@@ -232,7 +246,8 @@ function BoardView:mark(folder, sq, style)
 	part.Anchored = true
 	part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
 	part.CastShadow = false
-	part.Material = Enum.Material.Neon
+	-- Суцільна неонова клітинка засвічує дошку, тому світяться лише кружечки ходів.
+	part.Material = if settings.radius then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	part.Color = settings.color
 	part.Transparency = settings.transparency
 	local cframe = self.origin * CFrame.new(Config.squareOffset(sq) + Vector3.yAxis * settings.height)
@@ -289,7 +304,8 @@ function BoardView:apply(position)
 	local state = Chess.fromFen(fields[5])
 	local board = state.board
 
-	if gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] then
+	local animated = gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] ~= nil
+	if animated then
 		if from == to then
 			self:animateDefection(to, board)
 		else
@@ -311,7 +327,11 @@ function BoardView:apply(position)
 	end
 	self.inCheck = Chess.inCheck(state)
 	if self.inCheck then
-		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
+		local king = Chess.kingSquare(state, state.turn)
+		self:mark(folder, king, "check")
+		if animated and #Chess.legalMoves(state) == 0 then
+			task.delay(MOVE_TIME, Effects.mate, self:squarePosition(king))
+		end
 	end
 	self:showSelection(nil)
 	return true

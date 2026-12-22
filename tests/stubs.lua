@@ -27,6 +27,16 @@ local workspace = setmetatable({
 
 local Vector3, CFrame, Color3, Enum, TweenInfo, RaycastParams, Instance =
 	STUB, STUB, STUB, STUB, STUB, STUB, STUB
+local Vector2, ColorSequence, NumberSequence, NumberRange = STUB, STUB, STUB, STUB
+
+-- Скільки разів здригнулася камера.
+local SHAKES = { count = 0 }
+local CameraRig = {
+	focus = function() end,
+	clear = function() end,
+	nextMode = function() return "top" end,
+	shake = function() SHAKES.count += 1 end,
+}
 
 -- RenderStepped: зберігаємо обробники, STEP() проганяє їх до кінця анімації.
 local handlers = {}

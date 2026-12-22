@@ -350,6 +350,20 @@ local function matches(view, board)
 	return true
 end
 
+-- Які ефекти показано відтоді, як питали востаннє.
+local shown = {}
+for _, name in ipairs({ "betrayal", "capture", "mate" }) do
+	Effects[name] = function() shown[#shown + 1] = name end
+end
+task.delay = function(_, callback, ...)
+	if callback == Effects.mate then callback(...) end
+end
+local function effects()
+	local text = table.concat(shown, " ")
+	table.clear(shown)
+	return text
+end
+
 -- Зрада на дошці: фігура міняє колір без перерозставляння й не потрапляє до збитих.
 do
 	local view, rebuilds, attributes = newView()
@@ -360,12 +374,33 @@ do
 	view:apply(table.concat({ 1, 9, sq("c6"), sq("c6"), Chess.toFen(state) }, ";"))
 	STEP()
 	check("betrayal is shown", matches(view, state.board), true)
+	check("betrayal effect", effects(), "betrayal")
+	check("other boards do not shake my camera", SHAKES.count, 0)
 	check("betrayal does not rebuild", rebuilds(), 1)
 	check("nobody is in the tray", view.traySignature, "|")
 	Chess.make(state, Chess.encode(sq("d7"), sq("c6")))
 	view:apply(table.concat({ 1, 10, sq("d7"), sq("c6"), Chess.toFen(state) }, ";"))
 	STEP()
 	check("captured traitor lies with its new colour", view.traySignature, "2|")
+	check("capture effect", effects(), "capture")
+end
+
+-- Мат у два ходи: ефект лише тоді, коли його щойно поставили, а не коли гравець зайшов пізніше.
+do
+	local view = newView()
+	local state, ply, last = Chess.new(), 0, nil
+	view:apply(table.concat({ 1, 0, 0, 0, Chess.toFen(state) }, ";"))
+	for _, pair in ipairs({ { "f2", "f3" }, { "e7", "e5" }, { "g2", "g4" }, { "d8", "h4" } }) do
+		check("no effect before mate", effects(), "")
+		Chess.make(state, Chess.encode(sq(pair[1]), sq(pair[2])))
+		ply += 1
+		last = table.concat({ 1, ply, sq(pair[1]), sq(pair[2]), Chess.toFen(state) }, ";")
+		view:apply(last)
+		STEP()
+	end
+	check("mate effect", effects(), "mate")
+	newView():apply(last)
+	check("late visitor sees no effect", effects(), "")
 end
 
 local seen = { castle = 0, passant = 0, promotion = 0 }

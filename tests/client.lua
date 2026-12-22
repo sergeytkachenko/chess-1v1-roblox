@@ -126,6 +126,7 @@ for _, pair in ipairs({ { "e2", "e4", "e7", "e5" }, { "g1", "f3", "b8", "c6" }, 
 end
 check("moves were played by tapping", #match.sans, 8)
 check("move sounds", sounds(), "move move move move move move move move")
+check("moves do not shake the camera", SHAKES.count, 0)
 check("traitor is still marked", traitorMarks(), 1)
 check("betrayal is ready", shown("Betray!") ~= nil, true)
 CLOCK.now += 3
@@ -134,6 +135,7 @@ betrayButton.Activated:Fire()
 FLUSH()
 STEP()
 check("betrayal sound", sounds(), "betrayal")
+check("betrayal shakes the camera", SHAKES.count, 1)
 check("betrayal reached the server", match.state.board[sq("c6")], Chess.KNIGHT)
 check("button is gone", visible(betrayButton), false)
 check("mark is gone", traitorMarks(), 0)

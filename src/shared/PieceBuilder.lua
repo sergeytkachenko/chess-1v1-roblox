@@ -15,8 +15,9 @@ local function addPart(builder, size, cframe, trim, shape)
 	part.Size = size
 	part.CFrame = cframe
 	part.Color = if trim then builder.trim else builder.body
-	part.Material = Enum.Material.SmoothPlastic
-	part.Reflectance = if trim then 0.12 else 0.03
+	part.Material = if trim then Enum.Material.Metal else Enum.Material.SmoothPlastic
+	part.Reflectance = if trim then 0.15 else 0.02
+	part.CastShadow = not trim -- тіні корпусу досить, а телефонам легше
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanTouch = false

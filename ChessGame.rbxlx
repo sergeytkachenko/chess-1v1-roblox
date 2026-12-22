@@ -2,7 +2,7 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX24"><Properties><string name="Name">Lighting</string></Properties></Item>
+<Item class="Lighting" referent="RBX25"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
 <Item class="ReplicatedStorage" referent="RBX8"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
@@ -689,9 +689,9 @@ local Config = {
 		darkSquare = Color3.fromRGB(168, 120, 82),
 		frame = Color3.fromRGB(74, 48, 33),
 		frameText = Color3.fromRGB(240, 217, 181),
-		whitePiece = Color3.fromRGB(238, 229, 210),
+		whitePiece = Color3.fromRGB(224, 211, 186),
 		whiteTrim = Color3.fromRGB(214, 170, 84),
-		blackPiece = Color3.fromRGB(44, 40, 48),
+		blackPiece = Color3.fromRGB(50, 43, 44),
 		blackTrim = Color3.fromRGB(168, 60, 60),
 	},
 
@@ -730,8 +730,9 @@ local function addPart(builder, size, cframe, trim, shape)
 	part.Size = size
 	part.CFrame = cframe
 	part.Color = if trim then builder.trim else builder.body
-	part.Material = Enum.Material.SmoothPlastic
-	part.Reflectance = if trim then 0.12 else 0.03
+	part.Material = if trim then Enum.Material.Metal else Enum.Material.SmoothPlastic
+	part.Reflectance = if trim then 0.15 else 0.02
+	part.CastShadow = not trim -- тіні корпусу досить, а телефонам легше
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanTouch = false
@@ -2053,7 +2054,7 @@ local function buildBoard(parent, index, position, mode)
 			Vector3.new(SQUARE, 0.3, SQUARE),
 			CFrame.new(origin + Config.squareOffset(sq) - Vector3.yAxis * 0.15),
 			if (file + rank) % 2 == 0 then COLORS.darkSquare else COLORS.lightSquare,
-			Enum.Material.SmoothPlastic
+			Enum.Material.Wood
 		)
 	end
 
@@ -2184,15 +2185,34 @@ local function buildScenery()
 	folder.Parent = workspace
 end
 
+local function addToLighting(class, properties)
+	local instance = Instance.new(class)
+	for name, value in pairs(properties) do
+		instance[name] = value
+	end
+	instance.Parent = Lighting
+end
+
+-- Тепле надвечір'я з м'якими тінями. Стиль світла (Realistic) записує у файл гри build.ps1.
 local function setupLighting()
-	Lighting.ClockTime = 15.2
-	Lighting.Brightness = 1.7
-	Lighting.Ambient = Color3.fromRGB(120, 112, 108)
-	Lighting.OutdoorAmbient = Color3.fromRGB(138, 132, 130)
-	local atmosphere = Instance.new("Atmosphere")
-	atmosphere.Density = 0.28
-	atmosphere.Color = Color3.fromRGB(222, 214, 205)
-	atmosphere.Parent = Lighting
+	Lighting.ClockTime = 15.3
+	Lighting.Brightness = 2
+	Lighting.Ambient = Color3.fromRGB(92, 84, 88)
+	Lighting.OutdoorAmbient = Color3.fromRGB(126, 118, 128)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 214, 160)
+	Lighting.EnvironmentDiffuseScale = 0.6
+	Lighting.EnvironmentSpecularScale = 0.5
+	Lighting.ShadowSoftness = 0.35
+	addToLighting("Atmosphere", {
+		Density = 0.3,
+		Color = Color3.fromRGB(222, 212, 206),
+		Decay = Color3.fromRGB(150, 110, 96),
+		Haze = 1.2,
+		Glare = 0.2,
+	})
+	addToLighting("BloomEffect", { Intensity = 0.35, Size = 20, Threshold = 1.6 })
+	addToLighting("SunRaysEffect", { Intensity = 0.05, Spread = 0.6 })
+	addToLighting("ColorCorrectionEffect", { Contrast = 0.05, Saturation = 0.04, TintColor = Color3.fromRGB(255, 248, 238) })
 end
 
 function MapBuilder.build()
@@ -2264,7 +2284,7 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX23"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX22"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX21"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX24"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX23"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX22"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2645,6 +2665,8 @@ local TweenService = game:GetService("TweenService")
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local BoardView = {}
@@ -2692,6 +2714,10 @@ end
 -- Фігури
 ---------------------------------------------------------------------------
 
+function BoardView:squarePosition(sq)
+	return self.origin * Config.squareOffset(sq)
+end
+
 function BoardView:pieceCFrame(sq, piece)
 	return self.origin
 		* CFrame.new(Config.squareOffset(sq))
@@ -2715,7 +2741,8 @@ function BoardView:rebuild(board)
 	end
 end
 
-function BoardView:glide(record, sq, arc, onDone)
+-- spins: скільки обертів зробити в польоті.
+function BoardView:glide(record, sq, arc, onDone, spins)
 	local model = record.model
 	local start, goal = model:GetPivot(), self:pieceCFrame(sq, record.piece)
 	local elapsed = 0
@@ -2730,7 +2757,8 @@ function BoardView:glide(record, sq, arc, onDone)
 		elapsed += dt
 		local t = math.min(elapsed / MOVE_TIME, 1)
 		local eased = TweenService:GetValue(t, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-		model:PivotTo(start:Lerp(goal, eased) + Vector3.yAxis * math.sin(t * math.pi) * arc)
+		local turn = CFrame.Angles(0, eased * (spins or 0) * math.pi * 2, 0)
+		model:PivotTo((start:Lerp(goal, eased) + Vector3.yAxis * math.sin(t * math.pi) * arc) * turn)
 		if t >= 1 then
 			record.connection:Disconnect()
 			if onDone then
@@ -2771,6 +2799,10 @@ function BoardView:animateMove(from, to, board)
 			mover.model:Destroy()
 			self:place(to, mover.piece)
 		end
+		if victim then
+			local colors = Config.COLORS
+			Effects.capture(self:squarePosition(victimSquare), if victim.piece > 0 then colors.whiteTrim else colors.blackTrim)
+		end
 		if self.audible then
 			Sounds.play(if victim then "capture" else "move")
 		end
@@ -2791,12 +2823,14 @@ function BoardView:animateMove(from, to, board)
 	self:reconcile(board)
 end
 
--- Зрада: фігура підстрибує на місці й міняє колір.
+-- Зрада: у спалаху фігура підстрибує, обертається й міняє колір.
 function BoardView:animateDefection(sq, board)
 	self.pieces[sq].model:Destroy()
 	self:place(sq, board[sq])
-	self:glide(self.pieces[sq], sq, 6)
+	self:glide(self.pieces[sq], sq, 6, nil, 1)
+	Effects.betrayal(self:squarePosition(sq), self.pieces[sq].model)
 	if self.audible then
+		CameraRig.shake()
 		Sounds.play("betrayal")
 	end
 	self:reconcile(board)
@@ -2869,7 +2903,8 @@ function BoardView:mark(folder, sq, style)
 	part.Anchored = true
 	part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
 	part.CastShadow = false
-	part.Material = Enum.Material.Neon
+	-- Суцільна неонова клітинка засвічує дошку, тому світяться лише кружечки ходів.
+	part.Material = if settings.radius then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	part.Color = settings.color
 	part.Transparency = settings.transparency
 	local cframe = self.origin * CFrame.new(Config.squareOffset(sq) + Vector3.yAxis * settings.height)
@@ -2926,7 +2961,8 @@ function BoardView:apply(position)
 	local state = Chess.fromFen(fields[5])
 	local board = state.board
 
-	if gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] then
+	local animated = gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] ~= nil
+	if animated then
 		if from == to then
 			self:animateDefection(to, board)
 		else
@@ -2948,7 +2984,11 @@ function BoardView:apply(position)
 	end
 	self.inCheck = Chess.inCheck(state)
 	if self.inCheck then
-		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
+		local king = Chess.kingSquare(state, state.turn)
+		self:mark(folder, king, "check")
+		if animated and #Chess.legalMoves(state) == 0 then
+			task.delay(MOVE_TIME, Effects.mate, self:squarePosition(king))
+		end
 	end
 	self:showSelection(nil)
 	return true
@@ -2980,6 +3020,7 @@ return BoardView
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
 
+local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 
 local CameraRig = {}
@@ -2991,6 +3032,10 @@ local BOARD_HALF = 18.5 -- половина дошки разом з рамко�
 
 local origin, side
 local mode = 1
+local SHAKE_TIME = 0.45
+local SHAKE_ANGLE = math.rad(0.7)
+local steady -- де була б камера без тремтіння
+local shakeLeft = 0
 local saved -- звичайний кут огляду, щоб повернути його після гри
 
 -- Відстань, з якої вся дошка вміщається в екран будь-якої форми.
@@ -3011,7 +3056,7 @@ local function release(camera)
 	if saved then
 		camera.CameraType = Enum.CameraType.Custom
 		camera.FieldOfView = saved
-		saved = nil
+		saved, steady = nil, nil
 	end
 end
 
@@ -3026,7 +3071,11 @@ RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1,
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	local alpha = 1 - math.exp(-7 * dt)
-	camera.CFrame = camera.CFrame:Lerp(targetCFrame(camera), alpha)
+	steady = (steady or camera.CFrame):Lerp(targetCFrame(camera), alpha)
+	shakeLeft = math.max(0, shakeLeft - dt)
+	local swing = SHAKE_ANGLE * (shakeLeft / SHAKE_TIME) ^ 2
+	camera.CFrame = steady
+		* CFrame.Angles(math.sin(shakeLeft * 75) * swing, math.sin(shakeLeft * 58) * swing, 0)
 	camera.FieldOfView += (FIELD_OF_VIEW - camera.FieldOfView) * alpha
 end)
 
@@ -3039,6 +3088,13 @@ function CameraRig.clear()
 	mode = 1
 end
 
+-- Легке тремтіння. Хто ввімкнув у Roblox «Reduce Motion», його не бачить.
+function CameraRig.shake()
+	if not GuiService.ReducedMotionEnabled then
+		shakeLeft = SHAKE_TIME
+	end
+end
+
 function CameraRig.nextMode()
 	mode = mode % #MODES + 1
 	return MODES[mode]
@@ -3046,7 +3102,108 @@ end
 
 return CameraRig
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Інтерфейс партії: картки гравців з годинниками, запис ходів, кнопки, вікна перетворення й результату.
+<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Ефекти на дошці: зрада, взяття й мат. Живуть лише на екрані гравця.
+
+local TweenService = game:GetService("TweenService")
+
+local Effects = {}
+
+local BETRAYAL = Color3.fromRGB(125, 45, 235)
+local MATE = Color3.fromRGB(255, 190, 80)
+local LYING = CFrame.Angles(0, 0, math.pi / 2) -- циліндр у Roblox лежить уздовж X, кладемо його плазом
+
+local folder = Instance.new("Folder")
+folder.Name = "ChessEffects"
+folder.Parent = workspace
+
+local function newPart(shape, size, cframe, color)
+	local part = Instance.new("Part")
+	part.Shape = shape
+	part.Size = size
+	part.CFrame = cframe
+	part.Color = color
+	part.Material = Enum.Material.Neon
+	part.Anchored = true
+	part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+	part.CastShadow = false
+	part.Parent = folder
+	return part
+end
+
+local function tween(instance, seconds, goal)
+	TweenService:Create(instance, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+end
+
+-- Іскри, що розлітаються з однієї точки вгору й падають.
+local function sparks(position, color, count, speed, size)
+	local source = newPart(Enum.PartType.Block, Vector3.one * 0.2, CFrame.new(position), color)
+	source.Transparency = 1
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Enabled = false
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 0.25
+	emitter.LightInfluence = 0
+	emitter.Size = NumberSequence.new(size, 0)
+	emitter.Lifetime = NumberRange.new(0.4, 0.9)
+	emitter.Speed = NumberRange.new(speed * 0.4, speed)
+	emitter.SpreadAngle = Vector2.new(75, 75)
+	emitter.Acceleration = Vector3.yAxis * -speed * 1.5
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.Parent = source
+	emitter:Emit(count)
+	task.delay(1.5, source.Destroy, source)
+end
+
+-- Кільце світла, що розбігається по дошці.
+local function wave(position, color, radius, seconds)
+	local ring = newPart(Enum.PartType.Cylinder, Vector3.new(0.05, 1, 1), CFrame.new(position + Vector3.yAxis * 0.12) * LYING, color)
+	ring.Transparency = 0.35
+	tween(ring, seconds, { Size = Vector3.new(0.05, radius * 2, radius * 2), Transparency = 1 })
+	task.delay(seconds, ring.Destroy, ring)
+end
+
+-- Головний момент гри: спалах ховає зміну кольору, фігура ще мить світиться.
+function Effects.betrayal(position, model)
+	local center = position + Vector3.yAxis * 2.5
+	local flash = newPart(Enum.PartType.Ball, Vector3.one * 2, CFrame.new(center), BETRAYAL)
+	flash.Transparency = 0.1
+	tween(flash, 0.45, { Size = Vector3.one * 9, Transparency = 1 })
+
+	local light = Instance.new("PointLight")
+	light.Color = BETRAYAL
+	light.Range = 22
+	light.Brightness = 6
+	light.Parent = flash
+	tween(light, 0.9, { Brightness = 0 })
+	task.delay(1, flash.Destroy, flash)
+
+	-- Підсвітка лежить окремо від фігури: BoardView чекає в моделі лише деталі.
+	local glow = Instance.new("Highlight")
+	glow.Adornee = model
+	glow.FillColor = BETRAYAL
+	glow.OutlineColor = BETRAYAL
+	glow.FillTransparency = 0
+	glow.DepthMode = Enum.HighlightDepthMode.Occluded
+	glow.Parent = folder
+	tween(glow, 1.4, { FillTransparency = 1, OutlineTransparency = 1 })
+	task.delay(1.4, glow.Destroy, glow)
+
+	wave(position, BETRAYAL, 9, 0.7)
+	sparks(center, BETRAYAL, 45, 24, 1.6)
+end
+
+function Effects.capture(position, color)
+	sparks(position + Vector3.yAxis, color, 18, 14, 1.1)
+end
+
+function Effects.mate(position)
+	wave(position, MATE, 7, 0.9)
+	sparks(position + Vector3.yAxis * 4, MATE, 30, 18, 1.2)
+end
+
+return Effects
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Інтерфейс партії: картки гравців з годинниками, запис ходів, кнопки, вікна перетворення й результату.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -3539,7 +3696,7 @@ end
 
 return Hud
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
