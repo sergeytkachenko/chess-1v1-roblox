@@ -2,7 +2,7 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX23"><Properties><string name="Name">Lighting</string></Properties></Item>
+<Item class="Lighting" referent="RBX24"><Properties><string name="Name">Lighting</string></Properties></Item>
 <Item class="ReplicatedStorage" referent="RBX8"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
@@ -670,6 +670,19 @@ local Config = {
 	-- Годинник у партіях між гравцями: секунди на партію та додаток за кожен хід.
 	CLOCK_SECONDS = 600,
 	CLOCK_INCREMENT = 5,
+
+	-- Звуки: id — номер завантаженого в Roblox файлу з папки sounds (0 — ще немає), volume — гучність.
+	SOUNDS = {
+		move = { id = 0, volume = 0.6 },
+		capture = { id = 0, volume = 0.8 },
+		check = { id = 0, volume = 0.6 },
+		choose = { id = 0, volume = 0.6 },
+		betrayal = { id = 0, volume = 1 },
+		start = { id = 0, volume = 0.6 },
+		win = { id = 0, volume = 0.8 },
+		lose = { id = 0, volume = 0.7 },
+		draw = { id = 0, volume = 0.7 },
+	},
 
 	COLORS = {
 		lightSquare = Color3.fromRGB(240, 217, 181),
@@ -2251,7 +2264,7 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX22"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX21"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX20"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX23"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX22"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX21"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2264,6 +2277,7 @@ local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -2278,6 +2292,7 @@ local mine, side -- дошка, за якою сидить гравець, і й
 local selected -- вибрана клітинка
 local legal = {} -- легальні ходи поточної позиції, якщо хід наш
 local sentAt -- коли відправили хід, на який сервер ще не відповів
+local heardPhase -- для якої фази своєї партії вже програно звук
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає)
 
 local PREFIX = { w = "White", b = "Black" }
@@ -2426,12 +2441,31 @@ local function refreshHud()
 	})
 end
 
+-- Початок і кінець партії мають свої звуки.
+local function playPhaseSound()
+	local phase = mine and mine.model:GetAttribute("Phase")
+	if phase == heardPhase then
+		return
+	end
+	heardPhase = phase
+	if phase == "playing" then
+		Sounds.play("start")
+	elseif phase == "over" then
+		local winner = mine.model:GetAttribute("Winner")
+		Sounds.play(if winner == side then "win" elseif winner == "draw" then "draw" else "lose")
+	end
+end
+
 local function refresh()
 	for _, view in ipairs(views) do
 		local changed = view:apply(view.model:GetAttribute("Position"))
 		if changed and view == mine then
 			selected, sentAt = nil, nil
 			hud:hidePromotion()
+			-- Мат озвучує кінець партії, тому тут лише шах посеред гри.
+			if view.inCheck and view.model:GetAttribute("Phase") == "playing" then
+				Sounds.play("check")
+			end
 		end
 	end
 
@@ -2465,6 +2499,7 @@ local function refresh()
 	if mine then
 		mine:showTraitors(if canChoose() then candidates() else { mySecret() })
 	end
+	playPhaseSound()
 	refreshHud()
 end
 
@@ -2492,6 +2527,7 @@ local function onTap(position)
 	if canChoose() then
 		local sq = mine:pick(position)
 		if sq and table.find(candidates(), sq) then
+			Sounds.play("choose")
 			action:FireServer("choose", sq)
 		end
 		return
@@ -2604,12 +2640,12 @@ end)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local BoardView = {}
 BoardView.__index = BoardView
@@ -2626,15 +2662,6 @@ local MARKS = {
 	capture = { color = Color3.fromRGB(230, 70, 50), transparency = 0.3, height = 0.09, radius = 1.8 },
 	traitor = { color = Color3.fromRGB(170, 80, 230), transparency = 0.2, height = 0.06 },
 }
-
-local function playSound(id, speed, volume)
-	local sound = Instance.new("Sound")
-	sound.SoundId = id
-	sound.PlaybackSpeed = speed
-	sound.Volume = volume
-	SoundService:PlayLocalSound(sound)
-	task.delay(3, sound.Destroy, sound)
-end
 
 local function newFolder(name, parent)
 	local folder = Instance.new("Folder")
@@ -2745,7 +2772,7 @@ function BoardView:animateMove(from, to, board)
 			self:place(to, mover.piece)
 		end
 		if self.audible then
-			playSound("rbxasset://sounds/action_jump_land.mp3", if victim then 0.8 else 1.25, if victim then 0.9 else 0.6)
+			Sounds.play(if victim then "capture" else "move")
 		end
 	end)
 	mover.piece = board[to]
@@ -2770,7 +2797,7 @@ function BoardView:animateDefection(sq, board)
 	self:place(sq, board[sq])
 	self:glide(self.pieces[sq], sq, 6)
 	if self.audible then
-		playSound("rbxasset://sounds/action_jump_land.mp3", 0.5, 1)
+		Sounds.play("betrayal")
 	end
 	self:reconcile(board)
 end
@@ -3511,6 +3538,52 @@ function Hud:setClocks(mine, theirs)
 end
 
 return Hud
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local Sounds = {}
+
+-- Поки свого звуку немає, ходи озвучує вбудований звук Roblox, решта подій мовчить.
+local BUILT_IN = "rbxasset://sounds/action_jump_land.mp3"
+local FALLBACK = {
+	move = { speed = 1.25, volume = 0.6 },
+	capture = { speed = 0.8, volume = 0.9 },
+	betrayal = { speed = 0.5, volume = 1 },
+}
+
+-- Що саме програти: адреса, швидкість, гучність; nil — тиша.
+function Sounds.resolve(name)
+	local own = Config.SOUNDS[name]
+	if own.id ~= 0 then
+		return "rbxassetid://" .. own.id, 1, own.volume
+	end
+	local fallback = FALLBACK[name]
+	if fallback then
+		return BUILT_IN, fallback.speed, fallback.volume
+	end
+	return nil
+end
+
+function Sounds.play(name)
+	local id, speed, volume = Sounds.resolve(name)
+	if not id then
+		return
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = id
+	sound.PlaybackSpeed = speed
+	sound.Volume = volume
+	sound.Parent = SoundService
+	SoundService:PlayLocalSound(sound)
+	task.delay(10, sound.Destroy, sound)
+end
+
+return Sounds
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>

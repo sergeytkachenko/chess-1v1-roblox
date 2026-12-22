@@ -29,6 +29,19 @@ local Config = {
 	CLOCK_SECONDS = 600,
 	CLOCK_INCREMENT = 5,
 
+	-- Звуки: id — номер завантаженого в Roblox файлу з папки sounds (0 — ще немає), volume — гучність.
+	SOUNDS = {
+		move = { id = 0, volume = 0.6 },
+		capture = { id = 0, volume = 0.8 },
+		check = { id = 0, volume = 0.6 },
+		choose = { id = 0, volume = 0.6 },
+		betrayal = { id = 0, volume = 1 },
+		start = { id = 0, volume = 0.6 },
+		win = { id = 0, volume = 0.8 },
+		lose = { id = 0, volume = 0.7 },
+		draw = { id = 0, volume = 0.7 },
+	},
+
 	COLORS = {
 		lightSquare = Color3.fromRGB(240, 217, 181),
 		darkSquare = Color3.fromRGB(168, 120, 82),

@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -25,6 +26,7 @@ local mine, side -- дошка, за якою сидить гравець, і й
 local selected -- вибрана клітинка
 local legal = {} -- легальні ходи поточної позиції, якщо хід наш
 local sentAt -- коли відправили хід, на який сервер ще не відповів
+local heardPhase -- для якої фази своєї партії вже програно звук
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає)
 
 local PREFIX = { w = "White", b = "Black" }
@@ -173,12 +175,31 @@ local function refreshHud()
 	})
 end
 
+-- Початок і кінець партії мають свої звуки.
+local function playPhaseSound()
+	local phase = mine and mine.model:GetAttribute("Phase")
+	if phase == heardPhase then
+		return
+	end
+	heardPhase = phase
+	if phase == "playing" then
+		Sounds.play("start")
+	elseif phase == "over" then
+		local winner = mine.model:GetAttribute("Winner")
+		Sounds.play(if winner == side then "win" elseif winner == "draw" then "draw" else "lose")
+	end
+end
+
 local function refresh()
 	for _, view in ipairs(views) do
 		local changed = view:apply(view.model:GetAttribute("Position"))
 		if changed and view == mine then
 			selected, sentAt = nil, nil
 			hud:hidePromotion()
+			-- Мат озвучує кінець партії, тому тут лише шах посеред гри.
+			if view.inCheck and view.model:GetAttribute("Phase") == "playing" then
+				Sounds.play("check")
+			end
 		end
 	end
 
@@ -212,6 +233,7 @@ local function refresh()
 	if mine then
 		mine:showTraitors(if canChoose() then candidates() else { mySecret() })
 	end
+	playPhaseSound()
 	refreshHud()
 end
 
@@ -239,6 +261,7 @@ local function onTap(position)
 	if canChoose() then
 		local sq = mine:pick(position)
 		if sq and table.find(candidates(), sq) then
+			Sounds.play("choose")
 			action:FireServer("choose", sq)
 		end
 		return

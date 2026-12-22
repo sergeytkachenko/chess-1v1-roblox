@@ -3,12 +3,12 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local PieceBuilder = require(ReplicatedStorage.Shared.PieceBuilder)
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local BoardView = {}
 BoardView.__index = BoardView
@@ -25,15 +25,6 @@ local MARKS = {
 	capture = { color = Color3.fromRGB(230, 70, 50), transparency = 0.3, height = 0.09, radius = 1.8 },
 	traitor = { color = Color3.fromRGB(170, 80, 230), transparency = 0.2, height = 0.06 },
 }
-
-local function playSound(id, speed, volume)
-	local sound = Instance.new("Sound")
-	sound.SoundId = id
-	sound.PlaybackSpeed = speed
-	sound.Volume = volume
-	SoundService:PlayLocalSound(sound)
-	task.delay(3, sound.Destroy, sound)
-end
 
 local function newFolder(name, parent)
 	local folder = Instance.new("Folder")
@@ -144,7 +135,7 @@ function BoardView:animateMove(from, to, board)
 			self:place(to, mover.piece)
 		end
 		if self.audible then
-			playSound("rbxasset://sounds/action_jump_land.mp3", if victim then 0.8 else 1.25, if victim then 0.9 else 0.6)
+			Sounds.play(if victim then "capture" else "move")
 		end
 	end)
 	mover.piece = board[to]
@@ -169,7 +160,7 @@ function BoardView:animateDefection(sq, board)
 	self:place(sq, board[sq])
 	self:glide(self.pieces[sq], sq, 6)
 	if self.audible then
-		playSound("rbxasset://sounds/action_jump_land.mp3", 0.5, 1)
+		Sounds.play("betrayal")
 	end
 	self:reconcile(board)
 end

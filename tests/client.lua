@@ -10,6 +10,14 @@ local function check(name, got, expected)
 		print("FAIL " .. name .. ": got " .. tostring(got) .. ", expected " .. tostring(expected))
 	end
 end
+-- Що пролунало відтоді, як питали востаннє.
+local heard = {}
+Sounds.play = function(name) heard[#heard + 1] = name end
+local function sounds()
+	local text = table.concat(heard, " ")
+	table.clear(heard)
+	return text
+end
 local function sq(name)
 	return Chess.parseSquare(name)
 end
@@ -96,13 +104,16 @@ check("countdown goes on", shown("Вибери зрадника: 11") ~= nil, tr
 check("four candidates are marked", traitorMarks(), 4)
 tap("d8")
 check("queen cannot be chosen", model:GetAttribute("WhiteChosen"), false)
+check("silence so far", sounds(), "")
 tap("b8")
 check("tap chooses", model:GetAttribute("WhiteChosen"), true)
+check("choice sound", sounds(), "choose")
 check("only my traitor is marked", traitorMarks(), 1)
 check("waiting for the rival", shown("Суперник вибирає") ~= nil, true)
 match:choose(rival, sq("f1"))
 FLUSH()
 check("game begins", shown("Твій хід") ~= nil, true)
+check("start sound", sounds(), "start")
 check("betrayal is locked", shown("Зрада — з 5-го ходу") ~= nil, true)
 shown("Зрада — з 5-го ходу").Activated:Fire()
 check("locked button does nothing", #match.sans, 0)
@@ -114,6 +125,7 @@ for _, pair in ipairs({ { "e2", "e4", "e7", "e5" }, { "g1", "f3", "b8", "c6" }, 
 	rivalMove(pair[3], pair[4])
 end
 check("moves were played by tapping", #match.sans, 8)
+check("move sounds", sounds(), "move move move move move move move move")
 check("traitor is still marked", traitorMarks(), 1)
 check("betrayal is ready", shown("Зрада!") ~= nil, true)
 CLOCK.now += 3
@@ -121,6 +133,7 @@ local betrayButton = shown("Зрада!")
 betrayButton.Activated:Fire()
 FLUSH()
 STEP()
+check("betrayal sound", sounds(), "betrayal")
 check("betrayal reached the server", match.state.board[sq("c6")], Chess.KNIGHT)
 check("button is gone", visible(betrayButton), false)
 check("mark is gone", traitorMarks(), 0)
@@ -131,9 +144,16 @@ rivalMove("d7", "c6")
 tap("b1")
 tap("c3")
 check("game goes on", #match.sans, 11)
+check("capture sound", sounds(), "capture move")
+rivalMove("c5", "f2")
+check("check sound", sounds(), "check capture")
+tap("e1")
+tap("f2")
+sounds()
 match:resign(rival)
 FLUSH()
 check("victory", shown("Перемога!") ~= nil, true)
+check("victory sound", sounds(), "win")
 shown("Зіграти ще раз").Activated:Fire()
 match:askRematch(rival)
 FLUSH()
@@ -144,5 +164,12 @@ shown("Встати з-за дошки").Activated:Fire()
 FLUSH()
 check("left the board", shown("Вибери зрадника"), nil)
 check("marks are cleared", traitorMarks(), 0)
+
+-- Свій звук замінює вбудований, щойно в Config з'являється номер.
+check("built-in move sound", (Sounds.resolve("move")), "rbxasset://sounds/action_jump_land.mp3")
+check("no built-in victory sound", (Sounds.resolve("win")), nil)
+Config.SOUNDS.win.id = 123
+check("own sound", table.concat({ Sounds.resolve("win") }, " "), "rbxassetid://123 1 0.8")
+Config.SOUNDS.win.id = 0
 
 print("passed " .. passed .. ", failed " .. failed)
