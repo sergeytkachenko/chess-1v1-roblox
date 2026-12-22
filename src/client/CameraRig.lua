@@ -1,5 +1,6 @@
 -- Камера гравця за дошкою: під кутом, згори або вільна.
 
+local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 
 local CameraRig = {}
@@ -11,6 +12,10 @@ local BOARD_HALF = 18.5 -- половина дошки разом з рамко�
 
 local origin, side
 local mode = 1
+local SHAKE_TIME = 0.35
+local SHAKE_ANGLE = math.rad(0.7)
+local steady -- де була б камера без тремтіння
+local shakeLeft = 0
 local saved -- звичайний кут огляду, щоб повернути його після гри
 
 -- Відстань, з якої вся дошка вміщається в екран будь-якої форми.
@@ -31,7 +36,7 @@ local function release(camera)
 	if saved then
 		camera.CameraType = Enum.CameraType.Custom
 		camera.FieldOfView = saved
-		saved = nil
+		saved, steady = nil, nil
 	end
 end
 
@@ -46,7 +51,11 @@ RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1,
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	local alpha = 1 - math.exp(-7 * dt)
-	camera.CFrame = camera.CFrame:Lerp(targetCFrame(camera), alpha)
+	steady = (steady or camera.CFrame):Lerp(targetCFrame(camera), alpha)
+	shakeLeft = math.max(0, shakeLeft - dt)
+	local swing = SHAKE_ANGLE * (shakeLeft / SHAKE_TIME) ^ 2
+	camera.CFrame = steady
+		* CFrame.Angles(math.sin(shakeLeft * 75) * swing, math.sin(shakeLeft * 58) * swing, 0)
 	camera.FieldOfView += (FIELD_OF_VIEW - camera.FieldOfView) * alpha
 end)
 
@@ -57,6 +66,13 @@ end
 function CameraRig.clear()
 	origin, side = nil, nil
 	mode = 1
+end
+
+-- Легке тремтіння. Хто ввімкнув у Roblox «Reduce Motion», його не бачить.
+function CameraRig.shake()
+	if not GuiService.ReducedMotionEnabled then
+		shakeLeft = SHAKE_TIME
+	end
 end
 
 function CameraRig.nextMode()

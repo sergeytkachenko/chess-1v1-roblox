@@ -47,9 +47,9 @@ local Config = {
 		darkSquare = Color3.fromRGB(168, 120, 82),
 		frame = Color3.fromRGB(74, 48, 33),
 		frameText = Color3.fromRGB(240, 217, 181),
-		whitePiece = Color3.fromRGB(238, 229, 210),
+		whitePiece = Color3.fromRGB(224, 211, 186),
 		whiteTrim = Color3.fromRGB(214, 170, 84),
-		blackPiece = Color3.fromRGB(44, 40, 48),
+		blackPiece = Color3.fromRGB(50, 43, 44),
 		blackTrim = Color3.fromRGB(168, 60, 60),
 	},
 

@@ -132,7 +132,7 @@ local function buildBoard(parent, index, position, mode)
 			Vector3.new(SQUARE, 0.3, SQUARE),
 			CFrame.new(origin + Config.squareOffset(sq) - Vector3.yAxis * 0.15),
 			if (file + rank) % 2 == 0 then COLORS.darkSquare else COLORS.lightSquare,
-			Enum.Material.SmoothPlastic
+			Enum.Material.Wood
 		)
 	end
 
@@ -263,15 +263,34 @@ local function buildScenery()
 	folder.Parent = workspace
 end
 
+local function addToLighting(class, properties)
+	local instance = Instance.new(class)
+	for name, value in pairs(properties) do
+		instance[name] = value
+	end
+	instance.Parent = Lighting
+end
+
+-- Тепле надвечір'я з м'якими тінями. Стиль світла (Realistic) записує у файл гри build.ps1.
 local function setupLighting()
-	Lighting.ClockTime = 15.2
-	Lighting.Brightness = 1.7
-	Lighting.Ambient = Color3.fromRGB(120, 112, 108)
-	Lighting.OutdoorAmbient = Color3.fromRGB(138, 132, 130)
-	local atmosphere = Instance.new("Atmosphere")
-	atmosphere.Density = 0.28
-	atmosphere.Color = Color3.fromRGB(222, 214, 205)
-	atmosphere.Parent = Lighting
+	Lighting.ClockTime = 15.3
+	Lighting.Brightness = 2
+	Lighting.Ambient = Color3.fromRGB(92, 84, 88)
+	Lighting.OutdoorAmbient = Color3.fromRGB(126, 118, 128)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 214, 160)
+	Lighting.EnvironmentDiffuseScale = 0.6
+	Lighting.EnvironmentSpecularScale = 0.5
+	Lighting.ShadowSoftness = 0.35
+	addToLighting("Atmosphere", {
+		Density = 0.3,
+		Color = Color3.fromRGB(222, 212, 206),
+		Decay = Color3.fromRGB(150, 110, 96),
+		Haze = 1.2,
+		Glare = 0.2,
+	})
+	addToLighting("BloomEffect", { Intensity = 0.35, Size = 20, Threshold = 1.6 })
+	addToLighting("SunRaysEffect", { Intensity = 0.05, Spread = 0.6 })
+	addToLighting("ColorCorrectionEffect", { Contrast = 0.05, Saturation = 0.04, TintColor = Color3.fromRGB(255, 248, 238) })
 end
 
 function MapBuilder.build()

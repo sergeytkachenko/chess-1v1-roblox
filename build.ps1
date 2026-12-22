@@ -48,12 +48,16 @@ $client = New-Item3D 'Folder' 'ChessClient' '' (
     (New-ScriptItem 'LocalScript' 'Main' 'src\client\Main.lua') +
     (New-ScriptItem 'ModuleScript' 'BoardView' 'src\client\BoardView.lua') +
     (New-ScriptItem 'ModuleScript' 'CameraRig' 'src\client\CameraRig.lua') +
+    (New-ScriptItem 'ModuleScript' 'Effects' 'src\client\Effects.lua') +
     (New-ScriptItem 'ModuleScript' 'Hud' 'src\client\Hud.lua') +
+    (New-ScriptItem 'ModuleScript' 'Motions' 'src\client\Motions.lua') +
     (New-ScriptItem 'ModuleScript' 'Sounds' 'src\client\Sounds.lua'))
 $playerScripts = New-Item3D 'StarterPlayerScripts' 'StarterPlayerScripts' '' $client
 $starterPlayer = New-Item3D 'StarterPlayer' 'StarterPlayer' '<float name="CharacterWalkSpeed">22</float>' $playerScripts
 
-$lighting = New-Item3D 'Lighting' 'Lighting' '' ''
+# LightingStyle 0 = Realistic. A property missing here loads as off, so shadows must be switched on explicitly.
+# Technology 4 = Future, the old name of the same style. Without it Studio migrates the place to flat lighting.
+$lighting = New-Item3D 'Lighting' 'Lighting' '<token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool>' ''
 
 $document = '<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" ' +
     'xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">' + "`n" +
