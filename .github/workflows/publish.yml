@@ -1,0 +1,39 @@
+# Збирає гру й публікує її в Roblox без Roblox Studio. Запускається лише вручну.
+# Потрібен секрет ROBLOX_API_KEY: ключ Open Cloud з дозволом universe:publish для цієї гри.
+name: Publish to Roblox
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: publish
+
+env:
+  PLACE_ID: 94036357263849
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+      - name: Publish
+        shell: bash
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: |
+          if [ -z "$ROBLOX_API_KEY" ]; then
+            echo "::error::Секрет ROBLOX_API_KEY не додано"
+            exit 1
+          fi
+          curl --silent --show-error --fail-with-body --request PATCH \
+            "https://apis.roblox.com/assets/v1/assets/$PLACE_ID" \
+            --header "x-api-key: $ROBLOX_API_KEY" \
+            --form "request={\"assetId\": $PLACE_ID, \"assetType\": \"Place\", \"published\": true}" \
+            --form "fileContent=@ChessGame.rbxlx;type=application/xml"
