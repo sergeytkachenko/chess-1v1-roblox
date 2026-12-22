@@ -52,9 +52,12 @@ function newInstance(class, name, parent)
 		class = class,
 		children = {},
 		attributes = {},
+		signals = {},
 		properties = {
 			Name = name or class,
 			AbsoluteCanvasSize = { X = 0, Y = 0 },
+			AbsoluteSize = { X = 1280, Y = 720 },
+			AbsolutePosition = { X = 0, Y = 0 },
 			Activated = newSignal(),
 			AttributeChanged = newSignal(),
 			ChildAdded = newSignal(),
@@ -105,7 +108,11 @@ function methods:SetAttribute(name, value)
 	end
 end
 function methods:GetAttribute(name) return self.attributes[name] end
-function methods:GetPropertyChangedSignal() return newSignal() end
+function methods:GetPropertyChangedSignal(name)
+	local signals = rawget(self, "signals")
+	signals[name] = signals[name] or newSignal()
+	return signals[name]
+end
 
 local Instance = { new = function(class) return newInstance(class) end }
 local UDim, UDim2 = STUB, STUB

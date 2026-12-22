@@ -12,24 +12,28 @@ local BOARD_HALF = 18.5 -- половина дошки разом з рамко�
 
 local origin, side
 local mode = 1
+local reserved = 0 -- скільки пікселів праворуч займають вікна гри
 local SHAKE_TIME = 0.35
 local SHAKE_ANGLE = math.rad(0.7)
 local steady -- де була б камера без тремтіння
 local shakeLeft = 0
 local saved -- звичайний кут огляду, щоб повернути його після гри
 
--- Відстань, з якої вся дошка вміщається в екран будь-якої форми.
+-- Відстань, з якої вся дошка вміщається в екран будь-якої форми, ліворуч від вікон гри.
 local function targetCFrame(camera)
 	local pitch = PITCH[MODES[mode]]
 	local viewport = camera.ViewportSize
 	local tanV = math.tan(math.rad(FIELD_OF_VIEW) / 2)
-	local tanH = tanV * viewport.X / math.max(viewport.Y, 1)
+	local height = math.max(viewport.Y, 1)
+	local tanH = tanV * math.max(viewport.X - reserved, height / 2) / height
 	local near = BOARD_HALF * math.cos(pitch) -- ближній край дошки ближче до камери, ніж центр
 	local distance = math.max(BOARD_HALF / tanH + near, BOARD_HALF * math.sin(pitch) / tanV + near) * 1.04
 
 	local base = origin * CFrame.Angles(0, if side == "w" then 0 else math.pi, 0)
 	local eye = base * Vector3.new(0, math.sin(pitch) * distance, math.cos(pitch) * distance)
-	return CFrame.lookAt(eye, base.Position, base.LookVector)
+	-- Зсув камери праворуч ставить ближній край дошки посередині вільного місця.
+	local shift = reserved / height * tanV * (distance - near)
+	return CFrame.lookAt(eye, base.Position, base.LookVector) * CFrame.new(shift, 0, 0)
 end
 
 local function release(camera)
@@ -66,6 +70,10 @@ end
 function CameraRig.clear()
 	origin, side = nil, nil
 	mode = 1
+end
+
+function CameraRig.reserveRight(pixels)
+	reserved = pixels
 end
 
 -- Легке тремтіння. Хто ввімкнув у Roblox «Reduce Motion», його не бачить.
