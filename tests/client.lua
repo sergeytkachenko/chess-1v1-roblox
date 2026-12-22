@@ -165,11 +165,16 @@ FLUSH()
 check("left the board", shown("Вибери зрадника"), nil)
 check("marks are cleared", traitorMarks(), 0)
 
--- Свій звук замінює вбудований, щойно в Config з'являється номер.
+-- Кожна подія має свій завантажений звук, і довгий номер не псується в адресі.
+for name, own in Config.SOUNDS do
+	check(name .. " has a sound", (Sounds.resolve(name)), string.format("rbxassetid://%d", own.id))
+	check(name .. " id is set", own.id > 0, true)
+end
+check("own sound", table.concat({ Sounds.resolve("win") }, " "), "rbxassetid://94652808598770 1 0.8")
+-- Без номера ходи грають вбудований звук, решта мовчить.
+Config.SOUNDS.move.id = 0
+Config.SOUNDS.win.id = 0
 check("built-in move sound", (Sounds.resolve("move")), "rbxasset://sounds/action_jump_land.mp3")
 check("no built-in victory sound", (Sounds.resolve("win")), nil)
-Config.SOUNDS.win.id = 123
-check("own sound", table.concat({ Sounds.resolve("win") }, " "), "rbxassetid://123 1 0.8")
-Config.SOUNDS.win.id = 0
 
 print("passed " .. passed .. ", failed " .. failed)
