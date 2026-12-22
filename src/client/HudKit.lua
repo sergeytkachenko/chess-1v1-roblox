@@ -86,6 +86,10 @@ local function merge(defaults, properties)
 	return defaults
 end
 
+function Kit.face(font)
+	return fonts[font].face
+end
+
 local function stacked(properties, layout, items)
 	local children = { layout }
 	for order, item in ipairs(items) do
@@ -106,6 +110,24 @@ function Kit.column(gap, items, properties)
 		Padding = UDim.new(0, gap),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	}), items)
+end
+
+-- Те саме, але завширшки з найширший елемент.
+function Kit.stack(gap, items)
+	return stacked({ Size = UDim2.new(), AutomaticSize = Enum.AutomaticSize.XY }, make("UIListLayout", {
+		Padding = UDim.new(0, gap),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}), items)
+end
+
+-- Елементи в ряд, вирівняні посередині; розмір підлаштовується під вміст.
+function Kit.row(gap, items, properties)
+	return stacked(merge({ Size = UDim2.new(), AutomaticSize = Enum.AutomaticSize.XY }, properties), make("UIListLayout", {
+		Padding = UDim.new(0, gap),
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
 	}), items)
 end
 

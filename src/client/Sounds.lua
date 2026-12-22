@@ -28,7 +28,8 @@ function Sounds.resolve(name)
 	return nil
 end
 
-function Sounds.play(name)
+-- loudness: частка звичайної гучності, якщо подія далеко.
+function Sounds.play(name, loudness)
 	local id, speed, volume = Sounds.resolve(name)
 	if not id then
 		return
@@ -36,7 +37,7 @@ function Sounds.play(name)
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
 	sound.PlaybackSpeed = speed
-	sound.Volume = volume
+	sound.Volume = volume * (loudness or 1)
 	sound.Parent = SoundService
 	SoundService:PlayLocalSound(sound)
 	task.delay(10, sound.Destroy, sound)

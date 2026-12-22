@@ -1,6 +1,7 @@
 -- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
 -- Кольори, розміри й тривалості взято з макета «Анімації Traitor Chess» у Claude Design.
 
+local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
@@ -162,13 +163,65 @@ function Effects.mate(position, direction)
 end
 
 ---------------------------------------------------------------------------
--- Зрада: замах, спалах, удар
+-- Зрада: темрява, замах, спалах, удар
 ---------------------------------------------------------------------------
 
-function Effects.charge(position, model)
-	tile(position, VIOLET, 0.25, 0.7, 0.6)
-	ring(position, LILAC, 5.5, 0.8, 0.2)
-	glow(model, VIOLET, 1, 0.2, 0.2)
+local NIGHT = {
+	Brightness = 0.2,
+	Ambient = Color3.fromRGB(36, 26, 56),
+	OutdoorAmbient = Color3.fromRGB(42, 30, 66),
+	EnvironmentDiffuseScale = 0.1,
+	EnvironmentSpecularScale = 0.1,
+}
+local daylight -- яким було світло до першої зради
+
+-- Навколо темніє, а фігуру згори освітлює промінь. Через seconds світло повертається.
+function Effects.darken(position, seconds)
+	if not daylight then
+		daylight = {}
+		for name in pairs(NIGHT) do
+			daylight[name] = Lighting[name]
+		end
+	end
+	tween(Lighting, 0.35, NIGHT)
+
+	local lamp = newPart(Enum.PartType.Block, Vector3.one, CFrame.new(position + Vector3.yAxis * 18), LILAC, 1)
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 50
+	light.Range = 34
+	light.Brightness = 0
+	light.Color = Color3.fromRGB(222, 200, 255)
+	light.Parent = lamp
+	tween(light, 0.35, { Brightness = 7 })
+
+	task.delay(seconds, function()
+		tween(Lighting, 0.4, daylight)
+		tween(light, 0.4, { Brightness = 0 })
+		task.delay(0.4, lamp.Destroy, lamp)
+	end)
+end
+
+-- Стовп світла над чужою дошкою, щоб зраду було видно здалеку. origin — центр дошки.
+function Effects.beacon(origin, seconds)
+	local size = Vector3.new(90, 7, 7)
+	local beam = newPart(Enum.PartType.Cylinder, size, origin * CFrame.new(0, 45, 0) * LYING, VIOLET, 0.45)
+	tween(beam, seconds, { Size = Vector3.new(90, 2, 2), Transparency = 1 }, Enum.EasingStyle.Linear)
+	task.delay(seconds, beam.Destroy, beam)
+end
+
+-- Оздоблення фігури (в коня це очі, вуха й грива) спалахує, і вона дедалі дужче світиться до самого спалаху.
+function Effects.charge(position, model, seconds)
+	for _, part in ipairs(model:GetChildren()) do
+		if part.Material == Enum.Material.Metal then
+			part.Material, part.Color = Enum.Material.Neon, LILAC
+		end
+	end
+	tile(position, VIOLET, 0.25, seconds + 0.6, 0.6)
+	for i = 0, 2 do -- кільця збігаються на кожен удар звуку
+		task.delay(0.35 + i * 0.3, ring, position, LILAC, 5.5, 0.8, 0.25)
+	end
+	glow(model, VIOLET, 1, 0.35, seconds)
 end
 
 -- Спалах ховає мить, коли фігура міняє колір.

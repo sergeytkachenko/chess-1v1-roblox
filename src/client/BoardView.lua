@@ -47,6 +47,7 @@ function BoardView.new(model, parent)
 		},
 		pieces = {}, -- [клітинка] = { model, piece }
 		audible = false, -- звук чути лише на своїй дошці
+		onDefect = nil, -- функція(клітинка, фігура): щойно почалася сцена зради
 		traySignature = "",
 	}, BoardView)
 end
@@ -184,13 +185,21 @@ function BoardView:swapModel(record)
 	old:Destroy()
 end
 
-function BoardView:animateDefection(sq, board)
+function BoardView:animateDefection(sq, state)
+	local board = state.board
 	local record = self.pieces[sq]
 	local position = self:squarePosition(sq)
 	Motions.settle(record)
 	record.piece = board[sq]
-	Effects.charge(position, record.model)
-	Motions.play(record, Motions.SLAM, Motions.betray(self:pieceCFrame(sq, record.piece)), {
+	local kingSquare = Chess.kingSquare(state, -math.sign(record.piece)) -- кого зрадили
+	local rest = self:pieceCFrame(sq, record.piece)
+	local accusing = CFrame.lookAt(position, self:squarePosition(kingSquare))
+
+	Effects.charge(position, record.model, Motions.SWAP)
+	if not self.audible then
+		Effects.beacon(self.origin, Motions.SCENE)
+	end
+	Motions.play(record, Motions.SCENE, Motions.betray(rest, accusing), {
 		{ Motions.SWAP, function()
 			self:swapModel(record)
 			Effects.flash(position + Vector3.yAxis * 4, record.model)
@@ -200,10 +209,17 @@ function BoardView:animateDefection(sq, board)
 			if self.audible then
 				CameraRig.shake()
 			end
+			local king = self.pieces[kingSquare]
+			if king then
+				Motions.play(king, Motions.STARTLE, Motions.startle(self:pieceCFrame(kingSquare, king.piece)))
+			end
 		end },
 	})
 	if self.audible then
 		Sounds.play("betrayal")
+	end
+	if self.onDefect then
+		self.onDefect(sq, record.piece)
 	end
 	self:reconcile(board)
 end
@@ -335,7 +351,8 @@ function BoardView:showSelection(sq, moves)
 	end
 end
 
--- Фіолетові клітинки режиму «Зрадник»: кого можна вибрати або де стоїть твій зрадник.
+-- Фіолетові клітинки режиму «Зрадник»: кого можна вибрати, де стоїть твій зрадник,
+-- а після партії — де ховалися обидва.
 -- Їх бачить лише власник цього екрана.
 function BoardView:showTraitors(squares)
 	local folder = self.markFolders.traitor
@@ -360,7 +377,7 @@ function BoardView:apply(position)
 	local animated = gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] ~= nil
 	if animated then
 		if from == to then
-			self:animateDefection(to, board)
+			self:animateDefection(to, state)
 		else
 			self:animateMove(from, to, board, function()
 				-- Якщо позиція вже інша, то шах минув.

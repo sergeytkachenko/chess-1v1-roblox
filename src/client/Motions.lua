@@ -2,7 +2,10 @@
 --
 -- Поза — функція від секунд, що повертає CFrame фігури і, якщо треба, її масштаб.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local Motions = {
 	MOVE = 0.38, -- політ фігури до клітинки
@@ -14,8 +17,11 @@ local Motions = {
 	SHIVER = 0.5, -- скільки король тремтить від шаху
 	MATE_TOUCH = 0.4, -- коли переможений король торкається дошки
 	TOPPLE_END = 0.8,
-	SWAP = 0.2, -- коли зрадник міняє колір
-	SLAM = 0.7, -- коли зрадник падає на дошку
+	-- Сцена зради йде під звук betrayal: «дун» на 0,5 с, «дун» на 0,8 с і «ДУН» на 1,1 с, а тоді хихикання.
+	SWAP = 1.1, -- коли зрадник міняє колір
+	SLAM = 1.65, -- коли зрадник падає на дошку
+	STARTLE = 0.9, -- скільки лякається король, якого зрадили
+	SCENE = Config.TRAITOR.sceneSeconds,
 }
 
 local LEAN = 9 -- нахил уперед під час ходу, градуси
@@ -172,21 +178,34 @@ function Motions.topple(rest, direction)
 	end
 end
 
--- Зрадник тремтить і підіймається, у спалаху міняє колір, робить два оберти й падає на дошку.
-function Motions.betray(rest)
+-- Зрадник тремтить дедалі сильніше й повертається до свого короля, у спалаху міняє колір,
+-- робить два оберти, падає на дошку й завмирає навпроти нього. Наприкінці стає рівно.
+-- accusing — поза на тій самій клітинці, обличчям до зрадженого короля.
+function Motions.betray(rest, accusing)
+	local before = rest * CFrame.Angles(0, math.pi, 0) -- стара фігура дивилася в протилежний бік
+	local function raise(height, pose)
+		return CFrame.new(Vector3.yAxis * height) * pose
+	end
 	return function(t)
-		local height
-		if t < 0.45 then
-			height = 1.5 * out(part(t, 0, Motions.SWAP)) + 3.5 * sine(part(t, Motions.SWAP, 0.45))
-		else
-			height = 5 * (1 - part(t, 0.45, Motions.SLAM) ^ 2)
-		end
-		local raised = CFrame.new(Vector3.yAxis * height) * rest
 		if t < Motions.SWAP then
-			-- Ще стара фігура: вона дивиться в протилежний бік.
-			return raised * CFrame.Angles(0, math.pi, math.rad(math.sin(t * 90) * 5))
+			local fear = part(t, 0, Motions.SWAP)
+			local turned = before:Lerp(accusing, sine(part(t, 0.4, Motions.SWAP - 0.1)))
+			return raise(1.8 * sine(fear), turned * CFrame.Angles(0, 0, math.rad(math.sin(t * 80) * 6 * fear)))
+		elseif t < Motions.SLAM then
+			local p = part(t, Motions.SWAP, Motions.SLAM)
+			local height = if p < 0.5 then 1.8 + 3.7 * out(p * 2) else 5.5 * (1 - (p * 2 - 1) ^ 2)
+			return raise(height, accusing * CFrame.Angles(0, sine(p) * math.pi * 4, 0))
 		end
-		return raised * CFrame.Angles(0, sine(part(t, Motions.SWAP, Motions.SLAM)) * math.pi * 4, 0)
+		return accusing:Lerp(rest, sine(part(t, Motions.SCENE - 0.3, Motions.SCENE)))
+	end
+end
+
+-- Зраджений король підскакує й тремтить.
+function Motions.startle(rest)
+	return function(t)
+		local hop = math.sin(part(t, 0, 0.3) * math.pi) * 1.6
+		local shake = math.sin(t * 60) * 7 * (1 - part(t, 0, Motions.STARTLE))
+		return CFrame.new(Vector3.yAxis * hop) * rest * CFrame.Angles(0, 0, math.rad(shake))
 	end
 end
 

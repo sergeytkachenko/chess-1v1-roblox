@@ -14,6 +14,16 @@ local Stats = {
 	addWin = function(player) WINS[player] = (WINS[player] or 0) + 1 end,
 }
 
+-- Лічильник кроків: справжній Funnel теж рахує крок лише після попереднього, але тут важливі самі виклики.
+local FUNNEL = {} -- [гравець] = { [крок] = скільки разів }
+local Funnel = {
+	step = function(player, name)
+		FUNNEL[player] = FUNNEL[player] or {}
+		FUNNEL[player][name] = (FUNNEL[player][name] or 0) + 1
+	end,
+}
+function Funnel.betrayed(player) Funnel.step(player, "Betrayal") end
+
 -- task.spawn і task.wait виконуються одразу, тож бот відповідає ще до повернення з виклику.
 local task = {
 	spawn = function(callback, ...) callback(...) end,
@@ -36,6 +46,7 @@ local CameraRig = {
 	focus = function() end,
 	clear = function() end,
 	nextMode = function() return "top" end,
+	closeUp = function() end,
 	reserveRight = function(pixels) RESERVED.pixels = pixels end,
 	shake = function() SHAKES.count += 1 end,
 }

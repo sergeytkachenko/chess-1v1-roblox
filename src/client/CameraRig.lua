@@ -17,6 +17,7 @@ local SHAKE_TIME = 0.35
 local SHAKE_ANGLE = math.rad(0.7)
 local steady -- де була б камера без тремтіння
 local shakeLeft = 0
+local closeUp -- { cframe, left }: на що дивимося зблизька і скільки ще секунд
 local saved -- звичайний кут огляду, щоб повернути його після гри
 
 -- Відстань, з якої вся дошка вміщається в екран будь-якої форми, ліворуч від вікон гри.
@@ -55,7 +56,11 @@ RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1,
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	local alpha = 1 - math.exp(-7 * dt)
-	steady = (steady or camera.CFrame):Lerp(targetCFrame(camera), alpha)
+	if closeUp then
+		closeUp.left -= dt
+		closeUp = if closeUp.left > 0 then closeUp else nil
+	end
+	steady = (steady or camera.CFrame):Lerp(if closeUp then closeUp.cframe else targetCFrame(camera), alpha)
 	shakeLeft = math.max(0, shakeLeft - dt)
 	local swing = SHAKE_ANGLE * (shakeLeft / SHAKE_TIME) ^ 2
 	camera.CFrame = steady
@@ -64,11 +69,11 @@ RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1,
 end)
 
 function CameraRig.focus(boardOrigin, playerSide)
-	origin, side = boardOrigin, playerSide
+	origin, side, closeUp = boardOrigin, playerSide, nil
 end
 
 function CameraRig.clear()
-	origin, side = nil, nil
+	origin, side, closeUp = nil, nil, nil
 	mode = 1
 end
 
@@ -81,6 +86,16 @@ function CameraRig.shake()
 	if not GuiService.ReducedMotionEnabled then
 		shakeLeft = SHAKE_TIME
 	end
+end
+
+-- Показує фігуру зблизька з боку гравця. Вільну камеру й «Reduce Motion» не чіпаємо.
+function CameraRig.closeUp(position, seconds)
+	if not origin or MODES[mode] == "free" or GuiService.ReducedMotionEnabled then
+		return
+	end
+	local behind = CFrame.Angles(0, if side == "w" then 0 else math.pi, 0)
+	local eye = position + behind * Vector3.new(0, 12, 15)
+	closeUp = { cframe = CFrame.lookAt(eye, position + Vector3.yAxis * 2), left = seconds }
 end
 
 function CameraRig.nextMode()

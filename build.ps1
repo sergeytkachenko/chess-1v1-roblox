@@ -40,6 +40,7 @@ $server = New-Item3D 'Folder' 'ChessServer' '' (
     (New-ScriptItem 'Script' 'Main' 'src\server\Main.lua') +
     (New-ScriptItem 'ModuleScript' 'Match' 'src\server\Match.lua') +
     (New-ScriptItem 'ModuleScript' 'ChessAI' 'src\server\ChessAI.lua') +
+    (New-ScriptItem 'ModuleScript' 'Funnel' 'src\server\Funnel.lua') +
     (New-ScriptItem 'ModuleScript' 'MapBuilder' 'src\server\MapBuilder.lua') +
     (New-ScriptItem 'ModuleScript' 'Stats' 'src\server\Stats.lua'))
 $serverScripts = New-Item3D 'ServerScriptService' 'ServerScriptService' '' $server

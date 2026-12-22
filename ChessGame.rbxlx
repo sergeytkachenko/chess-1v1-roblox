@@ -2,7 +2,7 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX27"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
+<Item class="Lighting" referent="RBX28"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
 <Item class="ReplicatedStorage" referent="RBX8"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
@@ -659,12 +659,14 @@ local Config = {
 
 	MODE_NAMES = { classic = "Classic", traitor = "Traitor" },
 
-	-- Режим «Зрадник»: скільки секунд вибирати зрадника, з якого ходу він може зрадити
-	-- і на скільки ходів найбільше бот відкладає зраду, щоб вона не була передбачуваною.
+	-- Режим «Зрадник»: скільки секунд вибирати зрадника, з якого ходу він може зрадити,
+	-- на скільки ходів найбільше бот відкладає зраду, щоб вона не була передбачуваною,
+	-- і скільки триває сцена зради (стільки ж стоїть годинник).
 	TRAITOR = {
 		chooseSeconds = 15,
 		fromMove = 5,
 		botDelay = 7,
+		sceneSeconds = 2.8,
 	},
 
 	-- Годинник у партіях між гравцями: секунди на партію та додаток за кожен хід.
@@ -857,7 +859,7 @@ return PieceBuilder
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX15"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX14"><Properties><string name="Name">ChessServer</string></Properties><Item class="Script" referent="RBX9"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу сервера: будує карту, створює партії та приймає команди гравців.
+<Item class="ServerScriptService" referent="RBX16"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX15"><Properties><string name="Name">ChessServer</string></Properties><Item class="Script" referent="RBX9"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу сервера: будує карту, створює партії та приймає команди гравців.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -875,6 +877,7 @@ traitorRemote.Name = "Traitor"
 traitorRemote.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
+local Funnel = require(script.Parent.Funnel)
 local MapBuilder = require(script.Parent.MapBuilder)
 local Match = require(script.Parent.Match)
 local Stats = require(script.Parent.Stats)
@@ -888,9 +891,18 @@ local function tellTraitor(player, gameId, sq)
 	traitorRemote:FireClient(player, gameId, sq)
 end
 
+-- Новина для тих, хто не за дошкою: гравцям вона закривала б власну партію.
+local function announce(text)
+	for _, player in ipairs(Players:GetPlayers()) do
+		if not Match.of(player) then
+			notify(player, text)
+		end
+	end
+end
+
 local matches = {}
 for index, site in ipairs(MapBuilder.build()) do
-	matches[index] = Match.new(site, notify, tellTraitor)
+	matches[index] = Match.new(site, notify, tellTraitor, announce)
 end
 
 local function isInteger(value, low, high)
@@ -923,8 +935,8 @@ local ACTIONS = {
 	draw = function(match, player)
 		match:offerDraw(player)
 	end,
-	rematch = function(match, player)
-		match:askRematch(player)
+	rematch = function(match, player, level)
+		match:askRematch(player, if type(level) == "string" then level else nil)
 	end,
 	leave = function(match, player)
 		match:leave(player)
@@ -932,6 +944,12 @@ local ACTIONS = {
 }
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)
+	if name == "play" then
+		if not Match.quickPlay(matches, player) then
+			notify(player, "All boards are busy. Try again in a minute!")
+		end
+		return
+	end
 	local match = Match.of(player)
 	local action = type(name) == "string" and ACTIONS[name]
 	if match and action then
@@ -940,6 +958,7 @@ actionRemote.OnServerEvent:Connect(function(player, name, ...)
 end)
 
 local function onPlayer(player)
+	Funnel.step(player, "Joined")
 	player.CharacterAdded:Connect(function(character)
 		-- Якщо персонаж відродився посеред партії, повертаємо його на місце.
 		character:WaitForChild("HumanoidRootPart", 10)
@@ -975,13 +994,14 @@ end
 --
 -- Стан партії лежить в атрибутах моделі дошки, тож його бачать усі клієнти, зокрема глядачі
 -- й ті, хто зайшов посеред партії. Тому вибір зрадника туди не потрапляє: його через tellTraitor
--- дізнається лише той, хто вибирав.
+-- дізнається лише той, хто вибирав. Після партії обидва вибори відкриваються.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local ChessAI = require(script.Parent.ChessAI)
+local Funnel = require(script.Parent.Funnel)
 local Stats = require(script.Parent.Stats)
 
 local Match = {}
@@ -1006,12 +1026,14 @@ function Match.of(player)
 	return byPlayer[player]
 end
 
-function Match.new(site, notify, tellTraitor)
+-- notify(player, text) — повідомлення одному гравцеві, announce(text) — усім, хто зараз не грає.
+function Match.new(site, notify, tellTraitor, announce)
 	local self = setmetatable({
 		site = site,
 		model = site.model,
 		notify = notify,
 		tellTraitor = tellTraitor,
+		announce = announce,
 		mode = site.mode or "classic", -- classic, traitor
 		seats = {}, -- w/b = { player, name } або { bot, name }
 		phase = "idle", -- idle, waiting, choosing, playing, over
@@ -1028,12 +1050,41 @@ function Match.new(site, notify, tellTraitor)
 	return self
 end
 
+-- Кнопка «Play»: одразу садить за вільну дошку проти легкого бота, найкраще в режимі «Зрадник».
+-- Повертає false, якщо вільних дощок немає.
+function Match.quickPlay(matches, player)
+	if byPlayer[player] then
+		return true
+	end
+	for _, mode in ipairs({ "traitor", "classic" }) do
+		for _, match in ipairs(matches) do
+			if match.mode == mode and match.phase == "idle" then
+				match:join(player, "w")
+				match:addBot(player, "easy")
+				return true
+			end
+		end
+	end
+	return false
+end
+
 ---------------------------------------------------------------------------
 -- Стан для клієнтів
 ---------------------------------------------------------------------------
 
 function Match:turnSide()
 	return if self.state.turn == Chess.WHITE then "w" else "b"
+end
+
+-- Зрадник цієї сторони для вікна результату: "тип:звідки:доля:подробиця".
+-- Доля: hidden (подробиця — де він стоїть), betrayed або captured (подробиця — на якому ході).
+function Match:revealTraitor(side)
+	local hired = self.hired[side]
+	if self.phase ~= "over" or not hired then
+		return ""
+	end
+	local detail = if hired.fate == "hidden" then Chess.squareName(self.traitors[side]) else hired.move
+	return table.concat({ hired.kind, Chess.squareName(hired.home), hired.fate, detail }, ":")
 end
 
 function Match:publish()
@@ -1046,6 +1097,7 @@ function Match:publish()
 		-- Режим «Зрадник»: чи вже вибрано зрадника і яка фігура зрадила на користь цієї сторони (0 — ще жодна).
 		model:SetAttribute(prefix .. "Chosen", self.chosen[side] == true)
 		model:SetAttribute(prefix .. "Betrayed", self.betrayed[side] or 0)
+		model:SetAttribute(prefix .. "Traitor", self:revealTraitor(side))
 		self.site.seats[side].prompt.Enabled = seat == nil and self.phase ~= "playing"
 	end
 	model:SetAttribute("ClockStamp", self.clockStamp or 0)
@@ -1087,7 +1139,9 @@ function Match:resetBoard()
 	self.clockStamp = 0
 	self.traitors = {} -- [сторона] = де стоїть ворожа фігура, що таємно працює на неї
 	self.chosen, self.betrayed = {}, {}
+	self.hired = {} -- [сторона] = { kind, home, fate, move }: історія її зрадника
 	self.chooseEnds = 0
+	self.sceneEnds = 0 -- доки триває сцена зради: ніхто не ходить, годинник стоїть
 end
 
 ---------------------------------------------------------------------------
@@ -1132,6 +1186,7 @@ function Match:join(player, side)
 	self.seats[side] = { player = player, name = player.DisplayName }
 	byPlayer[player] = self
 	self:seatCharacter(player)
+	Funnel.step(player, "Sat down")
 	if self.seats[OTHER[side]] then
 		self:start()
 	else
@@ -1156,7 +1211,7 @@ function Match:leave(player)
 		return
 	end
 	if self.phase == "playing" then
-		self:finish(OTHER[side], player.DisplayName .. " left the game. " .. WINNERS[OTHER[side]])
+		self:finish(OTHER[side], player.DisplayName .. " left the game. " .. WINNERS[OTHER[side]], player)
 	end
 	self.seats[side] = nil
 	byPlayer[player] = nil
@@ -1210,15 +1265,26 @@ function Match:begin()
 		self.clock = { w = Config.CLOCK_SECONDS, b = Config.CLOCK_SECONDS }
 		self.clockStamp = workspace:GetServerTimeNow()
 	end
+	for _, seat in pairs(self.seats) do
+		if seat.player then
+			Funnel.step(seat.player, "Game started")
+		end
+	end
 	self:publish()
 	self:botTurn()
 end
 
-function Match:finish(winner, text)
+-- Скільки вже думає той, чий хід. Під час сцени зради відлік ще не почався.
+function Match:thinkingTime()
+	return math.max(0, workspace:GetServerTimeNow() - self.clockStamp)
+end
+
+-- quitter: хто вийшов посеред партії; для нього вона не догравана.
+function Match:finish(winner, text, quitter)
 	if self.timed then
 		-- Фіксуємо час того, хто думав, щоб годинник у всіх зупинився однаково.
 		local side = self:turnSide()
-		self.clock[side] = math.max(0, self.clock[side] - (workspace:GetServerTimeNow() - self.clockStamp))
+		self.clock[side] = math.max(0, self.clock[side] - self:thinkingTime())
 	end
 	self.phase = "over"
 	self.result = text
@@ -1228,17 +1294,24 @@ function Match:finish(winner, text)
 	if seat and seat.player and #self.sans >= 2 then
 		Stats.addWin(seat.player)
 	end
+	for _, one in pairs(self.seats) do
+		if one.player and one.player ~= quitter then
+			Funnel.step(one.player, "Finished a game")
+		end
+	end
 	self:publish()
 end
 
 function Match:play(move)
 	local side = self:turnSide()
 	local from, to = Chess.decode(move)
+	local number = self.state.full
 	self.sans[#self.sans + 1] = Chess.san(self.state, move, Config.LETTERS)
 	self.lastFrom, self.lastTo = from, to
 	Chess.make(self.state, move)
 
 	if self.traitors[side] == to then
+		self.hired[side].fate, self.hired[side].move = "captured", number
 		self:setTraitor(side, nil) -- побив власного зрадника
 	end
 	if self.traitors[OTHER[side]] == from then
@@ -1248,11 +1321,22 @@ function Match:play(move)
 end
 
 -- Спільне завершення ходу та зради: годинник, повторення, результат, хід бота.
-function Match:endTurn(side)
+-- scene: скільки секунд триває сцена, яку спершу мають побачити обидва гравці.
+function Match:endTurn(side, scene)
+	self.sceneEnds = workspace:GetServerTimeNow() + (scene or 0)
 	if self.timed then
-		local now = workspace:GetServerTimeNow()
-		self.clock[side] = math.max(0, self.clock[side] - (now - self.clockStamp)) + Config.CLOCK_INCREMENT
-		self.clockStamp = now
+		self.clock[side] = math.max(0, self.clock[side] - self:thinkingTime()) + Config.CLOCK_INCREMENT
+		self.clockStamp = self.sceneEnds
+	end
+
+	local mover = self.seats[side].player
+	if mover then
+		Funnel.step(mover, "First move")
+	end
+	for _, seat in pairs(self.seats) do
+		if seat.player and self.state.full >= 5 then
+			Funnel.step(seat.player, "Reached move 5")
+		end
 	end
 
 	local key = Chess.key(self.state)
@@ -1273,8 +1357,15 @@ function Match:endTurn(side)
 	end
 end
 
+-- Чи може цей гравець зараз ходити або зраджувати.
+function Match:canAct(player)
+	return self.phase == "playing"
+		and self:sideOf(player) == self:turnSide()
+		and workspace:GetServerTimeNow() >= self.sceneEnds
+end
+
 function Match:move(player, from, to, promotion)
-	if self.phase ~= "playing" or self:sideOf(player) ~= self:turnSide() then
+	if not self:canAct(player) then
 		return
 	end
 	local wanted = Chess.encode(from, to, promotion)
@@ -1298,10 +1389,15 @@ function Match:setTraitor(side, sq)
 	end
 end
 
+function Match:hire(side, sq)
+	self.chosen[side] = true
+	self.hired[side] = { kind = math.abs(self.state.board[sq]), home = sq, fate = "hidden" }
+	self:setTraitor(side, sq)
+end
+
 function Match:chooseRandom(side)
 	local options = Chess.traitorSquares(self.state, COLOR[OTHER[side]])
-	self.chosen[side] = true
-	self:setTraitor(side, options[math.random(#options)])
+	self:hire(side, options[math.random(#options)])
 end
 
 function Match:choose(player, sq)
@@ -1312,8 +1408,7 @@ function Match:choose(player, sq)
 	if not table.find(Chess.traitorSquares(self.state, COLOR[OTHER[side]]), sq) then
 		return
 	end
-	self.chosen[side] = true
-	self:setTraitor(side, sq)
+	self:hire(side, sq)
 	if self.chosen[OTHER[side]] then
 		self:begin()
 	else
@@ -1327,9 +1422,9 @@ function Match:canBetray(side)
 end
 
 function Match:betray(player)
-	local side = self:sideOf(player)
-	if self.phase == "playing" and side and side == self:turnSide() and self:canBetray(side) then
+	if self:canAct(player) and self:canBetray(self:turnSide()) then
 		self:defect()
+		Funnel.betrayed(player)
 	end
 end
 
@@ -1342,16 +1437,14 @@ function Match:defect()
 	self.sans[#self.sans + 1] = "Betrayal:" .. Config.LETTERS[kind] .. square
 	self.lastFrom, self.lastTo = sq, sq
 	self.betrayed[side] = kind
+	self.hired[side].fate, self.hired[side].move = "betrayed", self.state.full
 	Chess.defect(self.state, sq)
 	self:setTraitor(side, nil)
 
-	local text = "Betrayal! " .. PIECE_NAMES[kind] .. " on " .. square .. " now fights for " .. (if side == "w" then "White" else "Black")
-	for _, seat in pairs(self.seats) do
-		if seat.player then
-			self.notify(seat.player, text)
-		end
-	end
-	self:endTurn(side)
+	-- Гравці за дошкою бачать цілу сцену, а решті сервера вистачить напису.
+	self.announce("Betrayal! " .. PIECE_NAMES[kind] .. " on board " .. self.site.index
+		.. " now fights for " .. (if side == "w" then "White" else "Black"))
+	self:endTurn(side, Config.TRAITOR.sceneSeconds)
 end
 
 ---------------------------------------------------------------------------
@@ -1371,7 +1464,8 @@ function Match:botTurn()
 
 	task.spawn(function()
 		local started = os.clock()
-		task.wait(0.4) -- даємо дограти анімацію попереднього ходу
+		-- Даємо дограти анімацію попереднього ходу або сцену зради.
+		task.wait(0.4 + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
 		if cancelled() then
 			return
 		end
@@ -1431,7 +1525,8 @@ function Match:offerDraw(player)
 	end
 end
 
-function Match:askRematch(player)
+-- level: новий рівень бота або nil, якщо лишається той самий.
+function Match:askRematch(player, level)
 	local side = self:sideOf(player)
 	if self.phase ~= "over" or not side then
 		return
@@ -1449,12 +1544,16 @@ function Match:askRematch(player)
 		self.notify(opponent.player, player.DisplayName .. " wants a rematch")
 		return
 	end
+	if opponent.bot and Config.BOT_NAMES[level] then
+		opponent.bot, opponent.name = level, Config.BOT_NAMES[level]
+	end
 
 	-- У новій партії міняємося кольорами.
 	self.seats.w, self.seats.b = self.seats.b, self.seats.w
 	for _, seat in pairs(self.seats) do
 		if seat.player then
 			self:seatCharacter(seat.player)
+			Funnel.step(seat.player, "Played again")
 		end
 	end
 	self:start()
@@ -1475,7 +1574,7 @@ function Match:checkClock()
 		return
 	end
 	local side = self:turnSide()
-	if self.clock[side] - (workspace:GetServerTimeNow() - self.clockStamp) > 0 then
+	if self.clock[side] - self:thinkingTime() > 0 then
 		return
 	end
 	local rival = OTHER[side]
@@ -1923,7 +2022,51 @@ end
 
 return ChessAI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує карту: дошки з місцями для гравців, доріжки, дерева, ліхтарі та світло.
+<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Funnel</string><ProtectedString name="Source"><![CDATA[-- Лічильник кроків новачка: видно, де саме люди кидають гру.
+-- Цифри з'являються на сторінці гри в Creator Hub (Analytics → Funnel). У Studio Roblox їх не записує.
+
+local AnalyticsService = game:GetService("AnalyticsService")
+
+local Funnel = {}
+
+local STEPS = {
+	"Joined",
+	"Sat down",
+	"Game started",
+	"First move",
+	"Reached move 5",
+	"Finished a game",
+	"Played again",
+}
+
+local reached = setmetatable({}, { __mode = "k" }) -- [гравець] = номер останнього кроку в цьому сеансі
+
+-- Записує крок, лише якщо попередній уже пройдено. Інакше Roblox сам зарахував би пропущені:
+-- хто здався на другому ході, рахувався б тим, хто дійшов до п'ятого.
+function Funnel.step(player, name)
+	local index = (reached[player] or 0) + 1
+	if STEPS[index] ~= name then
+		return
+	end
+	reached[player] = index
+	local ok, message = pcall(function()
+		AnalyticsService:LogOnboardingFunnelStepEvent(player, index, name)
+	end)
+	if not ok then
+		warn("Could not log the step: " .. tostring(message))
+	end
+end
+
+-- Зрада необов'язкова для кінця партії, тому це окрема подія, а не крок.
+function Funnel.betrayed(player)
+	pcall(function()
+		AnalyticsService:LogCustomEvent(player, "Betrayal")
+	end)
+end
+
+return Funnel
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує карту: дошки з місцями для гравців, доріжки, дерева, ліхтарі та світло.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2181,7 +2324,7 @@ local function buildScenery()
 		gui.PixelsPerStud = 50
 		gui.Parent = board
 		label(gui, "TRAITOR CHESS", UDim2.fromScale(1, 0.5), COLORS.whiteTrim).Position = UDim2.fromScale(0, 0.06)
-		label(gui, "Walk up to a board and pick a color", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
+		label(gui, "Press Play or walk up to a board", UDim2.fromScale(0.9, 0.2), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.56)
 		label(gui, "Play with a friend or a bot", UDim2.fromScale(0.9, 0.16), COLORS.frameText).Position = UDim2.fromScale(0.05, 0.76)
 	end
 
@@ -2234,7 +2377,7 @@ end
 
 return MapBuilder
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Stats</string><ProtectedString name="Source"><![CDATA[-- Перемоги гравців: таблиця лідерів і збереження між сесіями.
+<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Stats</string><ProtectedString name="Source"><![CDATA[-- Перемоги гравців: таблиця лідерів і збереження між сесіями.
 -- Збереження працює лише в опублікованій грі; у звичайному тесті в Studio лічильник починається з нуля.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -2287,7 +2430,7 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX26"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX25"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX24"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX27"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX26"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX25"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX17"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -2300,7 +2443,9 @@ local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Che
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Motions = require(script.Parent:WaitForChild("Motions"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local player = Players.LocalPlayer
@@ -2319,16 +2464,23 @@ local sentAt -- коли відправили хід, на який сервер
 local heardPhase -- для якої фази своєї партії вже програно звук
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає), і яка це фігура
 
+local scene -- сцена зради на моїй дошці, поки вона триває
+local learned = {} -- що гравець уже робив у цьому сеансі, тож підказувати не треба: move, betray
+
 local PREFIX = { w = "White", b = "Black" }
+local OTHER = { w = "b", b = "w" }
+local EASIER = { hard = "medium", medium = "easy" }
+local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
 local hud, betray, choose
 hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
+	play = function() action:FireServer("play") end,
 	bot = function(level) action:FireServer("bot", level) end,
 	leave = function() action:FireServer("leave") end,
 	resign = function() action:FireServer("resign") end,
 	draw = function() action:FireServer("draw") end,
-	rematch = function() action:FireServer("rematch") end,
+	rematch = function(level) action:FireServer("rematch", level) end,
 	camera = function() hud:showToast(CAMERA_NAMES[CameraRig.nextMode()], Chess.ROOK) end,
 	reserve = CameraRig.reserveRight,
 })
@@ -2357,7 +2509,7 @@ local function turnSide(view)
 end
 
 local function canMove()
-	return mine ~= nil and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
+	return mine ~= nil and not scene and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
 end
 
 -- Мій зрадник у цій партії або nil, якщо його ще не вибрано чи вже немає.
@@ -2423,6 +2575,34 @@ local function chooseSeconds()
 	return mine.model:GetAttribute("ChooseEnds") - workspace:GetServerTimeNow()
 end
 
+-- Чи може вибрана фігура побити мого ж зрадника.
+local function threatensSecret()
+	local target = mySecret()
+	for _, move in ipairs(if target then legal else {}) do
+		local from, to = Chess.decode(move)
+		if from == selected and to == target then
+			return true
+		end
+	end
+	return false
+end
+
+-- Одна підказка саме для цієї миті або nil.
+local function hint()
+	if not canMove() then
+		return nil
+	elseif selected and threatensSecret() then
+		return "Careful! The purple one is your own traitor."
+	elseif mine.state.full == 1 and not learned.move then
+		return if selected then "Now tap a green spot." else "Your move! Tap one of your pieces."
+	end
+	local state = betrayal()
+	if state and state.state == "ready" and not learned.betray then
+		return "Your traitor is ready. Press Betray!"
+	end
+	return nil
+end
+
 local function select(sq)
 	selected = sq
 	local moves = {}
@@ -2435,7 +2615,47 @@ local function select(sq)
 	end
 	if mine then
 		mine:showSelection(sq, moves)
+		hud:setHint(hint())
 	end
+end
+
+-- Зрадник сторони owner після партії: { kind, home, fate, detail } або nil.
+local function revealed(owner)
+	local kind, home, fate, detail = string.match(mine.model:GetAttribute(PREFIX[owner] .. "Traitor") or "", "(%d):(%w+):(%a+):(%w+)")
+	return if kind then { kind = tonumber(kind), home = home, fate = fate, detail = detail } else nil
+end
+
+-- Що приємного згадати про партію, навіть якщо її програно.
+local function highlight(moves)
+	local traitor = revealed(side)
+	if traitor and traitor.fate == "betrayed" then
+		return "Best moment: your betrayal on move " .. traitor.detail .. "!"
+	end
+	local played, captures = 0, 0
+	for index, san in ipairs(if moves == "" then {} else string.split(moves, " ")) do
+		if (index % 2 == 1) == (side == "w") then
+			played += 1
+			captures += if string.find(san, "x", 1, true) then 1 else 0
+		end
+	end
+	if captures > 0 then
+		return "You captured " .. captures .. (if captures == 1 then " piece!" else " pieces!")
+	end
+	return "Moves you played: " .. played
+end
+
+-- Рівень слабшого бота, якщо гравець програв боту, а слабший є.
+local function easierBot(outcome)
+	local rival = PREFIX[OTHER[side]]
+	if outcome ~= "lose" or mine.model:GetAttribute(rival .. "Id") ~= 0 then
+		return nil
+	end
+	for level, name in pairs(Config.BOT_NAMES) do
+		if name == mine.model:GetAttribute(rival .. "Name") then
+			return EASIER[level]
+		end
+	end
+	return nil
 end
 
 local function refreshHud()
@@ -2447,6 +2667,8 @@ local function refreshHud()
 	local phase = model:GetAttribute("Phase")
 	local winner = model:GetAttribute("Winner")
 	local offer = model:GetAttribute("DrawOffer")
+	local outcome = if winner == side then "win" elseif winner == "draw" then "draw" else "lose"
+	local over = phase == "over"
 
 	hud:render({
 		phase = phase,
@@ -2461,8 +2683,13 @@ local function refreshHud()
 		candidates = if canChoose() then describeCandidates() else nil,
 		secret = if mySecret() then describeSecret() else nil,
 		betrayal = betrayal(),
-		outcome = if winner == side then "win" elseif winner == "draw" then "draw" else "lose",
+		hint = hint(),
+		outcome = outcome,
 		result = model:GetAttribute("Result"),
+		highlight = if over then highlight(model:GetAttribute("Moves")) else "",
+		easier = if over then easierBot(outcome) else nil,
+		myTraitor = if over then revealed(side) else nil,
+		theirTraitor = if over then revealed(OTHER[side]) else nil,
 	})
 	if phase == "choosing" then
 		hud:setCountdown(chooseSeconds())
@@ -2482,6 +2709,23 @@ local function playPhaseSound()
 		local winner = mine.model:GetAttribute("Winner")
 		Sounds.play(if winner == side then "win" elseif winner == "draw" then "draw" else "lose")
 	end
+end
+
+local function endScene()
+	scene = nil
+	hud:hideScene()
+end
+
+-- Де ховалися зрадники, що так і не зрадили: після партії їх показуємо обом.
+local function hiddenTraitors()
+	local squares = {}
+	for owner in pairs(OTHER) do
+		local traitor = revealed(owner)
+		if traitor and traitor.fate == "hidden" then
+			squares[#squares + 1] = Chess.parseSquare(traitor.detail)
+		end
+	end
+	return squares
 end
 
 local function refresh()
@@ -2504,6 +2748,7 @@ local function refresh()
 			mine:showTraitors({})
 			mine.audible = false
 			mine.model.SignAnchor.Sign.Enabled = true
+			endScene()
 		end
 		mine, side = newMine, newSide
 		selected, sentAt = nil, nil
@@ -2527,7 +2772,10 @@ local function refresh()
 		select(nil)
 	end
 	if mine then
-		mine:showTraitors(if canChoose() then candidates() else { mySecret() })
+		mine:showTraitors(if canChoose()
+			then candidates()
+			elseif mine.model:GetAttribute("Phase") == "over" then hiddenTraitors()
+			else { mySecret() })
 	end
 	playPhaseSound()
 	refreshHud()
@@ -2539,6 +2787,7 @@ end
 
 local function send(from, to, promotion)
 	sentAt = os.clock()
+	learned.move = true
 	select(nil)
 	action:FireServer("move", from, to, promotion)
 end
@@ -2547,6 +2796,7 @@ function betray()
 	local state = betrayal()
 	if state and state.state == "ready" and not (sentAt and os.clock() - sentAt < 2) then
 		sentAt = os.clock()
+		learned.betray = true
 		select(nil)
 		hud:hidePromotion()
 		action:FireServer("betray")
@@ -2628,6 +2878,39 @@ remotes:WaitForChild("Traitor").OnClientEvent:Connect(function(gameId, sq)
 	scheduleRefresh()
 end)
 
+-- Зрада на дошці view: на своїй грає ціла сцена, а хто гуляє поруч, чує її тихіше.
+local function onDefect(view, sq, piece)
+	if view ~= mine then
+		if not mine then
+			Sounds.play("betrayal", 0.3)
+		end
+		return
+	end
+	local name, square = PIECES[math.abs(piece)], Chess.squareName(sq)
+	local ours = (piece > 0) == (side == "w")
+	local rival = mine.model:GetAttribute(PREFIX[OTHER[side]] .. "Name")
+	local current = {
+		setup = "Something is wrong with the " .. name .. " on " .. square .. "…",
+		title = if ours then "Betrayal!" else "Betrayed!",
+		text = if ours
+			then "Their " .. name .. " was working for you all along!"
+			else "Your own " .. name .. " was working for " .. rival .. "!",
+		piece = piece,
+		reveal = Motions.SLAM,
+	}
+	scene = current
+	hud:hidePromotion()
+	hud:showScene(current)
+	CameraRig.closeUp(view:squarePosition(sq), Motions.SCENE - 0.3)
+	Effects.darken(view:squarePosition(sq), Motions.SCENE - 0.3)
+	task.delay(Motions.SCENE, function()
+		if scene == current then
+			endScene()
+			scheduleRefresh()
+		end
+	end)
+end
+
 local container = Instance.new("Folder")
 container.Name = "ChessPieces"
 container.Parent = workspace
@@ -2635,7 +2918,11 @@ container.Parent = workspace
 local function addBoard(model)
 	model:WaitForChild("Squares")
 	model:WaitForChild("SignAnchor"):WaitForChild("Sign")
-	views[#views + 1] = BoardView.new(model, container)
+	local view = BoardView.new(model, container)
+	view.onDefect = function(sq, piece)
+		onDefect(view, sq, piece)
+	end
+	views[#views + 1] = view
 	model.AttributeChanged:Connect(scheduleRefresh)
 	scheduleRefresh()
 end
@@ -2657,7 +2944,8 @@ RunService.Heartbeat:Connect(function()
 	local function remaining(prefix, clockSide)
 		local seconds = model:GetAttribute(prefix)
 		if seconds >= 0 and model:GetAttribute("Phase") == "playing" and turnSide(mine) == clockSide then
-			seconds = math.max(0, seconds - (workspace:GetServerTimeNow() - model:GetAttribute("ClockStamp")))
+			-- Після зради ClockStamp ще попереду: час піде, коли закінчиться сцена.
+			seconds = math.max(0, seconds - math.max(0, workspace:GetServerTimeNow() - model:GetAttribute("ClockStamp")))
 		end
 		return seconds
 	end
@@ -2669,7 +2957,7 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
+<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
 -- Позицію бере з атрибута Position, який публікує сервер.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2718,6 +3006,7 @@ function BoardView.new(model, parent)
 		},
 		pieces = {}, -- [клітинка] = { model, piece }
 		audible = false, -- звук чути лише на своїй дошці
+		onDefect = nil, -- функція(клітинка, фігура): щойно почалася сцена зради
 		traySignature = "",
 	}, BoardView)
 end
@@ -2855,13 +3144,21 @@ function BoardView:swapModel(record)
 	old:Destroy()
 end
 
-function BoardView:animateDefection(sq, board)
+function BoardView:animateDefection(sq, state)
+	local board = state.board
 	local record = self.pieces[sq]
 	local position = self:squarePosition(sq)
 	Motions.settle(record)
 	record.piece = board[sq]
-	Effects.charge(position, record.model)
-	Motions.play(record, Motions.SLAM, Motions.betray(self:pieceCFrame(sq, record.piece)), {
+	local kingSquare = Chess.kingSquare(state, -math.sign(record.piece)) -- кого зрадили
+	local rest = self:pieceCFrame(sq, record.piece)
+	local accusing = CFrame.lookAt(position, self:squarePosition(kingSquare))
+
+	Effects.charge(position, record.model, Motions.SWAP)
+	if not self.audible then
+		Effects.beacon(self.origin, Motions.SCENE)
+	end
+	Motions.play(record, Motions.SCENE, Motions.betray(rest, accusing), {
 		{ Motions.SWAP, function()
 			self:swapModel(record)
 			Effects.flash(position + Vector3.yAxis * 4, record.model)
@@ -2871,10 +3168,17 @@ function BoardView:animateDefection(sq, board)
 			if self.audible then
 				CameraRig.shake()
 			end
+			local king = self.pieces[kingSquare]
+			if king then
+				Motions.play(king, Motions.STARTLE, Motions.startle(self:pieceCFrame(kingSquare, king.piece)))
+			end
 		end },
 	})
 	if self.audible then
 		Sounds.play("betrayal")
+	end
+	if self.onDefect then
+		self.onDefect(sq, record.piece)
 	end
 	self:reconcile(board)
 end
@@ -3006,7 +3310,8 @@ function BoardView:showSelection(sq, moves)
 	end
 end
 
--- Фіолетові клітинки режиму «Зрадник»: кого можна вибрати або де стоїть твій зрадник.
+-- Фіолетові клітинки режиму «Зрадник»: кого можна вибрати, де стоїть твій зрадник,
+-- а після партії — де ховалися обидва.
 -- Їх бачить лише власник цього екрана.
 function BoardView:showTraitors(squares)
 	local folder = self.markFolders.traitor
@@ -3031,7 +3336,7 @@ function BoardView:apply(position)
 	local animated = gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] ~= nil
 	if animated then
 		if from == to then
-			self:animateDefection(to, board)
+			self:animateDefection(to, state)
 		else
 			self:animateMove(from, to, board, function()
 				-- Якщо позиція вже інша, то шах минув.
@@ -3086,7 +3391,7 @@ end
 
 return BoardView
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
+<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
 
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
@@ -3105,6 +3410,7 @@ local SHAKE_TIME = 0.35
 local SHAKE_ANGLE = math.rad(0.7)
 local steady -- де була б камера без тремтіння
 local shakeLeft = 0
+local closeUp -- { cframe, left }: на що дивимося зблизька і скільки ще секунд
 local saved -- звичайний кут огляду, щоб повернути його після гри
 
 -- Відстань, з якої вся дошка вміщається в екран будь-якої форми, ліворуч від вікон гри.
@@ -3143,7 +3449,11 @@ RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1,
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	local alpha = 1 - math.exp(-7 * dt)
-	steady = (steady or camera.CFrame):Lerp(targetCFrame(camera), alpha)
+	if closeUp then
+		closeUp.left -= dt
+		closeUp = if closeUp.left > 0 then closeUp else nil
+	end
+	steady = (steady or camera.CFrame):Lerp(if closeUp then closeUp.cframe else targetCFrame(camera), alpha)
 	shakeLeft = math.max(0, shakeLeft - dt)
 	local swing = SHAKE_ANGLE * (shakeLeft / SHAKE_TIME) ^ 2
 	camera.CFrame = steady
@@ -3152,11 +3462,11 @@ RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1,
 end)
 
 function CameraRig.focus(boardOrigin, playerSide)
-	origin, side = boardOrigin, playerSide
+	origin, side, closeUp = boardOrigin, playerSide, nil
 end
 
 function CameraRig.clear()
-	origin, side = nil, nil
+	origin, side, closeUp = nil, nil, nil
 	mode = 1
 end
 
@@ -3171,6 +3481,16 @@ function CameraRig.shake()
 	end
 end
 
+-- Показує фігуру зблизька з боку гравця. Вільну камеру й «Reduce Motion» не чіпаємо.
+function CameraRig.closeUp(position, seconds)
+	if not origin or MODES[mode] == "free" or GuiService.ReducedMotionEnabled then
+		return
+	end
+	local behind = CFrame.Angles(0, if side == "w" then 0 else math.pi, 0)
+	local eye = position + behind * Vector3.new(0, 12, 15)
+	closeUp = { cframe = CFrame.lookAt(eye, position + Vector3.yAxis * 2), left = seconds }
+end
+
 function CameraRig.nextMode()
 	mode = mode % #MODES + 1
 	return MODES[mode]
@@ -3178,9 +3498,10 @@ end
 
 return CameraRig
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
 -- Кольори, розміри й тривалості взято з макета «Анімації Traitor Chess» у Claude Design.
 
+local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
@@ -3342,13 +3663,65 @@ function Effects.mate(position, direction)
 end
 
 ---------------------------------------------------------------------------
--- Зрада: замах, спалах, удар
+-- Зрада: темрява, замах, спалах, удар
 ---------------------------------------------------------------------------
 
-function Effects.charge(position, model)
-	tile(position, VIOLET, 0.25, 0.7, 0.6)
-	ring(position, LILAC, 5.5, 0.8, 0.2)
-	glow(model, VIOLET, 1, 0.2, 0.2)
+local NIGHT = {
+	Brightness = 0.2,
+	Ambient = Color3.fromRGB(36, 26, 56),
+	OutdoorAmbient = Color3.fromRGB(42, 30, 66),
+	EnvironmentDiffuseScale = 0.1,
+	EnvironmentSpecularScale = 0.1,
+}
+local daylight -- яким було світло до першої зради
+
+-- Навколо темніє, а фігуру згори освітлює промінь. Через seconds світло повертається.
+function Effects.darken(position, seconds)
+	if not daylight then
+		daylight = {}
+		for name in pairs(NIGHT) do
+			daylight[name] = Lighting[name]
+		end
+	end
+	tween(Lighting, 0.35, NIGHT)
+
+	local lamp = newPart(Enum.PartType.Block, Vector3.one, CFrame.new(position + Vector3.yAxis * 18), LILAC, 1)
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 50
+	light.Range = 34
+	light.Brightness = 0
+	light.Color = Color3.fromRGB(222, 200, 255)
+	light.Parent = lamp
+	tween(light, 0.35, { Brightness = 7 })
+
+	task.delay(seconds, function()
+		tween(Lighting, 0.4, daylight)
+		tween(light, 0.4, { Brightness = 0 })
+		task.delay(0.4, lamp.Destroy, lamp)
+	end)
+end
+
+-- Стовп світла над чужою дошкою, щоб зраду було видно здалеку. origin — центр дошки.
+function Effects.beacon(origin, seconds)
+	local size = Vector3.new(90, 7, 7)
+	local beam = newPart(Enum.PartType.Cylinder, size, origin * CFrame.new(0, 45, 0) * LYING, VIOLET, 0.45)
+	tween(beam, seconds, { Size = Vector3.new(90, 2, 2), Transparency = 1 }, Enum.EasingStyle.Linear)
+	task.delay(seconds, beam.Destroy, beam)
+end
+
+-- Оздоблення фігури (в коня це очі, вуха й грива) спалахує, і вона дедалі дужче світиться до самого спалаху.
+function Effects.charge(position, model, seconds)
+	for _, part in ipairs(model:GetChildren()) do
+		if part.Material == Enum.Material.Metal then
+			part.Material, part.Color = Enum.Material.Neon, LILAC
+		end
+	end
+	tile(position, VIOLET, 0.25, seconds + 0.6, 0.6)
+	for i = 0, 2 do -- кільця збігаються на кожен удар звуку
+		task.delay(0.35 + i * 0.3, ring, position, LILAC, 5.5, 0.8, 0.25)
+	end
+	glow(model, VIOLET, 1, 0.35, seconds)
 end
 
 -- Спалах ховає мить, коли фігура міняє колір.
@@ -3380,7 +3753,8 @@ end
 
 return Effects
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: пошук суперника, вибір зрадника, партія, результат, перетворення пішака, повідомлення.
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
+-- перетворення пішака, повідомлення.
 -- Намальовані в Claude Design (сторінка «Вікна»). На телефоні вікна мають власну, компактну розкладку.
 
 local Players = game:GetService("Players")
@@ -3408,7 +3782,7 @@ local function sign(side)
 	return if side == "w" then 1 else -1
 end
 
--- handlers: bot(level), choose(square), leave(), resign(), draw(), rematch(), camera(), betray(),
+-- handlers: play(), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), betray(),
 -- reserve(pixels) — скільки місця праворуч займають вікна, щоб дошка стала лівіше.
 function Hud.new(handlers)
 	local self = setmetatable({ handlers = handlers, clocks = { -1, -1 } }, Hud)
@@ -3453,16 +3827,21 @@ end
 function Hud:build()
 	self.gui:ClearAllChildren()
 	self.scales = {}
+	self:buildHome()
 	self.about, self.shownPicks, self.shownMoves, self.shownKings, self.toastToken = nil, nil, nil, nil, nil
 	self:buildWaiting()
 	self:buildPicking()
 	self:buildMatch()
 	self:buildResult()
 	self:buildPromotion()
+	self:buildScene()
 	self:buildToast()
-	if self.view then
+	if self.rendered then
 		self:render(self.view)
 		self:setClocks(self.clocks[1], self.clocks[2])
+	end
+	if self.scene then
+		self:drawScene()
 	end
 end
 
@@ -3568,6 +3947,25 @@ end
 -- Вікна
 ---------------------------------------------------------------------------
 
+-- Гравець не за дошкою: одна велика кнопка внизу, між джойстиком і стрибком.
+function Hud:buildHome()
+	local small = self.layout.compact
+	self.home = self:window({
+		Kit.button("Play", colors.gold, if small then 56 else 68, self.handlers.play, {
+			font = "title",
+			size = if small then 34 else 42,
+			color = colors.ink,
+		}),
+		Kit.label("strong", if small then 14 else 16, colors.lilac, "One of their pieces works for you!", {
+			TextXAlignment = CENTER,
+		}),
+	}, 12, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, if small then -10 else -24),
+		Size = UDim2.fromOffset(if small then 230 else 300, 0),
+	}, 6)
+end
+
 function Hud:buildWaiting()
 	local L, handlers = self.layout, self.handlers
 	local small = L.compact
@@ -3640,7 +4038,7 @@ function Hud:buildPicking()
 			title,
 			self.pickTimer.frame,
 			self.picks,
-			Kit.paragraph(15, colors.lilac, "It can switch sides from move " .. fromMove .. "."),
+			Kit.paragraph(15, colors.lilac, "Tap one. From move " .. fromMove .. " it can join your side!"),
 		}, L.pad, violet)
 	else
 		self.picking = self:window({
@@ -3730,6 +4128,17 @@ function Hud:buildTraitor()
 	}
 end
 
+-- Коротка підказка саме тоді, коли вона потрібна.
+function Hud:buildHint()
+	self.hintText = Kit.paragraph(if self.layout.compact then 15 else 17, colors.ink, "", {
+		FontFace = Kit.face("bold"),
+		TextXAlignment = CENTER,
+	})
+	self.hint = Kit.column(0, { self.hintText }, { BackgroundColor3 = colors.lilac, BackgroundTransparency = 0, Visible = false })
+	Kit.corner(8).Parent = self.hint
+	Kit.padding(10, 8).Parent = self.hint
+end
+
 function Hud:buildMoves()
 	self.moveRows, self.moveCells = Kit.column(0, {}), {}
 	self.moveScroll = make("ScrollingFrame", {
@@ -3759,6 +4168,7 @@ function Hud:buildMatch()
 	local L, handlers = self.layout, self.handlers
 	self.opponent, self.me = playerCard(L), playerCard(L)
 	self:buildTraitor()
+	self:buildHint()
 
 	local function key(caption, onClick)
 		return Kit.button(caption, colors.card, 48, onClick, { size = if L.compact then 15 else 16 })
@@ -3795,6 +4205,7 @@ function Hud:buildMatch()
 		Kit.padding(12, 12).Parent = self.question
 		self.match = self:window({
 			self.opponent.frame,
+			self.hint,
 			self.traitor.frame,
 			self.me.frame,
 			self.keys,
@@ -3806,6 +4217,7 @@ function Hud:buildMatch()
 		self.match = self:window({
 			self.opponent.frame,
 			self.moves,
+			self.hint,
 			self.traitor.frame,
 			self.me.frame,
 			self.keys,
@@ -3813,6 +4225,30 @@ function Hud:buildMatch()
 			self.question,
 		}, L.pad)
 	end
+end
+
+-- Рядок «хто був зрадником»: фігура, хто вона й що з нею сталося.
+local function revealCard(L)
+	local size = if L.compact then 34 else 42
+	local left = size + 16
+	local tile, showPiece = Kit.tile(KNIGHT, size, { Position = UDim2.fromOffset(6, 6) })
+	local title = Kit.label("bold", if L.compact then 14 else 16, colors.white, "", {
+		Position = UDim2.fromOffset(left, 5),
+		Size = UDim2.new(1, -left - 6, 0, 20),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local note = Kit.label("regular", if L.compact then 13 else 15, colors.lilac, "", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, left, 1, -5),
+		Size = UDim2.new(1, -left - 6, 0, 18),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local frame = make("Frame", {
+		BackgroundColor3 = colors.violetDeep,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, size + 12),
+	}, { Kit.corner(8), tile, title, note })
+	return { frame = frame, showPiece = showPiece, title = title, note = note }
 end
 
 -- Результат стає на місце панелі партії, щоб було видно останню позицію на дошці.
@@ -3841,11 +4277,23 @@ function Hud:buildResult()
 	end
 	self.resultTitle = Kit.label("title", if small then 40 else 56, colors.gold, "", { TextXAlignment = CENTER })
 	self.resultText = Kit.paragraph(if small then 16 else 18, colors.text, "", { TextXAlignment = CENTER })
-	local body = Kit.column(if small then 8 else 12, {
+	self.myTraitor, self.theirTraitor = revealCard(L), revealCard(L)
+	self.highlight = Kit.label("strong", if small then 14 else 16, colors.gold, "", { TextXAlignment = CENTER })
+	self.onlyLeave = Kit.button("Leave the board", colors.card, 48, handlers.leave)
+	-- Після поразки від бота пропонуємо слабшого.
+	self.easierKeys = Kit.grid(2, 48, 8, {
+		Kit.button("Easier bot", colors.card, 48, function() handlers.rematch(self.view.easier) end, { size = 16 }),
+		Kit.button("Leave", colors.card, 48, handlers.leave, { size = 16 }),
+	})
+	local body = Kit.column(if small then 6 else 10, {
 		self.resultTitle,
 		self.resultText,
-		Kit.button("Play again", colors.gold, if small then 48 else 52, handlers.rematch, { size = 19, color = colors.ink }),
-		Kit.button("Leave the board", colors.card, 48, handlers.leave),
+		self.myTraitor.frame,
+		self.theirTraitor.frame,
+		self.highlight,
+		Kit.button("Play again", colors.gold, if small then 48 else 52, function() handlers.rematch() end, { size = 19, color = colors.ink }),
+		self.onlyLeave,
+		self.easierKeys,
 	})
 	Kit.padding(if small then 14 else 20, if small then 10 else 16).Parent = body
 	self.result = self:window({ self.picture, Kit.grid(8, if small then 10 else 14, 0, squares), body }, 0, nil, 0)
@@ -3857,6 +4305,83 @@ function Hud:buildPromotion()
 		Kit.label("title", 38, colors.gold, "Promote your pawn", { TextXAlignment = CENTER }),
 		self.promotionRow,
 	}, 22, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(560, 0), ZIndex = 5 }, 16)
+end
+
+-- Сцена зради: чорні смуги, як у кіно, і напис, зрозумілий без звуку.
+function Hud:buildScene()
+	local small = self.layout.compact
+	local function bar(height, y)
+		return make("Frame", {
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, y),
+			Position = UDim2.fromScale(0.5, y),
+			Size = UDim2.new(1, 400, height, 0), -- ширше за екран, щоб закрити й виріз камери
+			Visible = false,
+			ZIndex = 7,
+			Parent = self.gui,
+		})
+	end
+	self.sceneTop, self.sceneBottom = bar(0.1, 0), bar(0.27, 1)
+	self.sceneSetup = Kit.label("strong", if small then 20 else 28, colors.lilac, "", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		TextXAlignment = CENTER,
+		Parent = self.sceneBottom,
+	})
+	self.sceneArt = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(if small then 46 else 70, if small then 72 else 108) })
+	self.sceneTitle = Kit.label("title", if small then 42 else 64, colors.white, "", { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, if small then 50 else 76) })
+	self.sceneText = Kit.label("bold", if small then 17 else 24, colors.lilac, "", { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, if small then 22 else 30) })
+	self.sceneReveal = Kit.row(if small then 14 else 22, {
+		self.sceneArt,
+		Kit.stack(0, { self.sceneTitle, self.sceneText }),
+	}, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Visible = false,
+		Parent = self.sceneBottom,
+	})
+	self:addScale(self.sceneReveal)
+end
+
+function Hud:drawScene()
+	local scene = self.scene
+	for _, bar in ipairs({ self.sceneTop, self.sceneBottom }) do
+		bar.Visible = scene ~= nil
+	end
+	if not scene then
+		return
+	end
+	self.sceneSetup.Text, self.sceneSetup.Visible = scene.setup, not scene.revealed
+	self.sceneReveal.Visible = scene.revealed
+	self.sceneTitle.Text, self.sceneText.Text = scene.title, scene.text
+	self.sceneArt:ClearAllChildren()
+	local size = self.sceneArt.Size
+	Kit.split(scene.piece, size.X.Offset, size.Y.Offset, { Parent = self.sceneArt })
+end
+
+-- scene: { setup — перший напис, title, text — напис після розкриття, piece — ким став зрадник,
+-- reveal — через скільки секунд розкриття }. Решту вікон сховано до hideScene.
+function Hud:showScene(scene)
+	self.scene = scene
+	scene.revealed = false
+	self:drawScene()
+	self:render(self.view)
+	task.delay(scene.reveal, function()
+		if self.scene == scene then
+			scene.revealed = true
+			self:drawScene()
+		end
+	end)
+end
+
+function Hud:hideScene()
+	if self.scene then
+		self.scene = nil
+		self:drawScene()
+		self:render(self.view)
+	end
 end
 
 function Hud:buildToast()
@@ -3900,7 +4425,9 @@ function Hud:showToast(message, piece)
 	local toast, token = self.toast, {}
 	self.toastToken = token
 	local x = if self.view then UDim.new(0, self.boardMiddle) else UDim.new(0.5, 0)
-	local shown, hidden = UDim2.new(x, UDim.new(1, -20)), UDim2.new(x, UDim.new(1, 120))
+	-- Не на дошці внизу стоїть кнопка Play, тож напис з'являється над нею.
+	local lift = if self.view then 20 else 155 * self.scales[1].Scale
+	local shown, hidden = UDim2.new(x, UDim.new(1, -lift)), UDim2.new(x, UDim.new(1, 120))
 	toast.Position = hidden
 	toast.Visible = true
 	TweenService:Create(toast, TweenInfo.new(0.2), { Position = shown }):Play()
@@ -3920,12 +4447,25 @@ function Hud:showKeys()
 	self.question.Visible = question ~= nil
 	self.keys.Visible = question == nil and not view.drawPending
 	self.pendingKeys.Visible = question == nil and view.drawPending
+	self:setHint(view.hint)
 	if question == "resign" then
 		self.askTitle.Text, self.askNote.Text = "Resign?", "Your opponent will win."
 		self.askYes.Text, self.askYes.BackgroundColor3 = "Resign", colors.red
 	elseif question == "draw" then
 		self.askTitle.Text, self.askNote.Text = "Draw?", view.rival .. " offers a draw."
 		self.askYes.Text, self.askYes.BackgroundColor3 = "Accept", colors.green
+	end
+end
+
+-- text: nil — підказка не потрібна. Під час запитання їй бракує місця, тож вона чекає.
+function Hud:setHint(text)
+	if self.view then
+		self.view.hint = text
+	end
+	self.hint.Visible = text ~= nil and self.asking == nil
+	self.hintText.Text = text or ""
+	if self.moves then
+		self.moves.Size = UDim2.new(1, 0, 0, if self.hint.Visible then 92 else 154)
 	end
 end
 
@@ -4110,7 +4650,30 @@ local OUTCOMES = {
 	draw = { title = "Draw", color = colors.text, background = colors.draw },
 }
 
+local FATES = {
+	mine = { hidden = "Still hiding on %s", betrayed = "Joined you on move %s", captured = "You captured it on move %s" },
+	theirs = { hidden = "Still hiding on %s", betrayed = "Betrayed you on move %s", captured = "They captured it on move %s" },
+}
+
+-- traitor: { kind, home, fate, detail }; color — якого кольору ця фігура була спочатку.
+local function reveal(card, traitor, title, fates, color)
+	card.frame.Visible = traitor ~= nil
+	if traitor then
+		card.showPiece(traitor.kind * color)
+		card.title.Text = title .. ": " .. NAMES[traitor.kind] .. " " .. traitor.home
+		card.note.Text = string.format(fates[traitor.fate], traitor.detail)
+	end
+end
+
 function Hud:renderResult(view)
+	local small = self.layout.compact
+	reveal(self.myTraitor, view.myTraitor, "Your traitor", FATES.mine, -sign(view.side))
+	reveal(self.theirTraitor, view.theirTraitor, "Their traitor", FATES.theirs, sign(view.side))
+	-- Обидва зрадники забирають місце в картинки з королями.
+	self.picture.Visible = not (small and view.myTraitor)
+	self.picture.Size = UDim2.new(1, 0, 0, if small then 104 elseif view.myTraitor then 120 else 168)
+	self.highlight.Text = view.highlight
+	self.onlyLeave.Visible, self.easierKeys.Visible = view.easier == nil, view.easier ~= nil
 	local outcome = OUTCOMES[view.outcome]
 	self.resultTitle.Text, self.resultTitle.TextColor3 = outcome.title, outcome.color
 	self.resultText.Text = view.result
@@ -4127,10 +4690,16 @@ end
 --   candidates = { "2:b8", … } (тип і клітинка) — кого можна вибрати; nil, якщо вибір уже зроблено,
 --   secret = { kind, square } — мій зрадник або nil,
 --   betrayal = { state = locked | ready | wait | check | blocked | gone, kind, square, move } або nil,
---   outcome = win | lose | draw, result }
+--   hint = підказка або nil,
+--   outcome = win | lose | draw, result, highlight = найкраща мить, easier = рівень слабшого бота або nil,
+--   myTraitor, theirTraitor = { kind, home, fate = hidden | betrayed | captured, detail } або nil }
 function Hud:render(view)
-	self.view = view
+	self.view, self.rendered = view, true
 	local phase = view and view.phase
+	if self.scene then
+		phase = "scene" -- поки триває сцена зради, усі вікна сховано
+	end
+	self.home.Visible = phase == nil
 	self.waiting.Visible = phase == "waiting"
 	self.picking.Visible = phase == "choosing" and view.candidates ~= nil
 	self.picked.Visible = phase == "choosing" and view.candidates == nil
@@ -4201,7 +4770,7 @@ end
 
 return Hud
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
+<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
 -- Розміри й кольори взято з макета вікон у Claude Design.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -4289,6 +4858,10 @@ local function merge(defaults, properties)
 	return defaults
 end
 
+function Kit.face(font)
+	return fonts[font].face
+end
+
 local function stacked(properties, layout, items)
 	local children = { layout }
 	for order, item in ipairs(items) do
@@ -4309,6 +4882,24 @@ function Kit.column(gap, items, properties)
 		Padding = UDim.new(0, gap),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	}), items)
+end
+
+-- Те саме, але завширшки з найширший елемент.
+function Kit.stack(gap, items)
+	return stacked({ Size = UDim2.new(), AutomaticSize = Enum.AutomaticSize.XY }, make("UIListLayout", {
+		Padding = UDim.new(0, gap),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}), items)
+end
+
+-- Елементи в ряд, вирівняні посередині; розмір підлаштовується під вміст.
+function Kit.row(gap, items, properties)
+	return stacked(merge({ Size = UDim2.new(), AutomaticSize = Enum.AutomaticSize.XY }, properties), make("UIListLayout", {
+		Padding = UDim.new(0, gap),
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
 	}), items)
 end
 
@@ -4481,11 +5072,14 @@ end
 
 return Kit
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
+<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
 --
 -- Поза — функція від секунд, що повертає CFrame фігури і, якщо треба, її масштаб.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local Motions = {
 	MOVE = 0.38, -- політ фігури до клітинки
@@ -4497,8 +5091,11 @@ local Motions = {
 	SHIVER = 0.5, -- скільки король тремтить від шаху
 	MATE_TOUCH = 0.4, -- коли переможений король торкається дошки
 	TOPPLE_END = 0.8,
-	SWAP = 0.2, -- коли зрадник міняє колір
-	SLAM = 0.7, -- коли зрадник падає на дошку
+	-- Сцена зради йде під звук betrayal: «дун» на 0,5 с, «дун» на 0,8 с і «ДУН» на 1,1 с, а тоді хихикання.
+	SWAP = 1.1, -- коли зрадник міняє колір
+	SLAM = 1.65, -- коли зрадник падає на дошку
+	STARTLE = 0.9, -- скільки лякається король, якого зрадили
+	SCENE = Config.TRAITOR.sceneSeconds,
 }
 
 local LEAN = 9 -- нахил уперед під час ходу, градуси
@@ -4655,27 +5252,40 @@ function Motions.topple(rest, direction)
 	end
 end
 
--- Зрадник тремтить і підіймається, у спалаху міняє колір, робить два оберти й падає на дошку.
-function Motions.betray(rest)
+-- Зрадник тремтить дедалі сильніше й повертається до свого короля, у спалаху міняє колір,
+-- робить два оберти, падає на дошку й завмирає навпроти нього. Наприкінці стає рівно.
+-- accusing — поза на тій самій клітинці, обличчям до зрадженого короля.
+function Motions.betray(rest, accusing)
+	local before = rest * CFrame.Angles(0, math.pi, 0) -- стара фігура дивилася в протилежний бік
+	local function raise(height, pose)
+		return CFrame.new(Vector3.yAxis * height) * pose
+	end
 	return function(t)
-		local height
-		if t < 0.45 then
-			height = 1.5 * out(part(t, 0, Motions.SWAP)) + 3.5 * sine(part(t, Motions.SWAP, 0.45))
-		else
-			height = 5 * (1 - part(t, 0.45, Motions.SLAM) ^ 2)
-		end
-		local raised = CFrame.new(Vector3.yAxis * height) * rest
 		if t < Motions.SWAP then
-			-- Ще стара фігура: вона дивиться в протилежний бік.
-			return raised * CFrame.Angles(0, math.pi, math.rad(math.sin(t * 90) * 5))
+			local fear = part(t, 0, Motions.SWAP)
+			local turned = before:Lerp(accusing, sine(part(t, 0.4, Motions.SWAP - 0.1)))
+			return raise(1.8 * sine(fear), turned * CFrame.Angles(0, 0, math.rad(math.sin(t * 80) * 6 * fear)))
+		elseif t < Motions.SLAM then
+			local p = part(t, Motions.SWAP, Motions.SLAM)
+			local height = if p < 0.5 then 1.8 + 3.7 * out(p * 2) else 5.5 * (1 - (p * 2 - 1) ^ 2)
+			return raise(height, accusing * CFrame.Angles(0, sine(p) * math.pi * 4, 0))
 		end
-		return raised * CFrame.Angles(0, sine(part(t, Motions.SWAP, Motions.SLAM)) * math.pi * 4, 0)
+		return accusing:Lerp(rest, sine(part(t, Motions.SCENE - 0.3, Motions.SCENE)))
+	end
+end
+
+-- Зраджений король підскакує й тремтить.
+function Motions.startle(rest)
+	return function(t)
+		local hop = math.sin(part(t, 0, 0.3) * math.pi) * 1.6
+		local shake = math.sin(t * 60) * 7 * (1 - part(t, 0, Motions.STARTLE))
+		return CFrame.new(Vector3.yAxis * hop) * rest * CFrame.Angles(0, 0, math.rad(shake))
 	end
 end
 
 return Motions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -4705,7 +5315,8 @@ function Sounds.resolve(name)
 	return nil
 end
 
-function Sounds.play(name)
+-- loudness: частка звичайної гучності, якщо подія далеко.
+function Sounds.play(name, loudness)
 	local id, speed, volume = Sounds.resolve(name)
 	if not id then
 		return
@@ -4713,7 +5324,7 @@ function Sounds.play(name)
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
 	sound.PlaybackSpeed = speed
-	sound.Volume = volume
+	sound.Volume = volume * (loudness or 1)
 	sound.Parent = SoundService
 	SoundService:PlayLocalSound(sound)
 	task.delay(10, sound.Destroy, sound)

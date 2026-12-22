@@ -11,7 +11,9 @@ local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Che
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Motions = require(script.Parent:WaitForChild("Motions"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local player = Players.LocalPlayer
@@ -30,16 +32,23 @@ local sentAt -- коли відправили хід, на який сервер
 local heardPhase -- для якої фази своєї партії вже програно звук
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає), і яка це фігура
 
+local scene -- сцена зради на моїй дошці, поки вона триває
+local learned = {} -- що гравець уже робив у цьому сеансі, тож підказувати не треба: move, betray
+
 local PREFIX = { w = "White", b = "Black" }
+local OTHER = { w = "b", b = "w" }
+local EASIER = { hard = "medium", medium = "easy" }
+local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
 local hud, betray, choose
 hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
+	play = function() action:FireServer("play") end,
 	bot = function(level) action:FireServer("bot", level) end,
 	leave = function() action:FireServer("leave") end,
 	resign = function() action:FireServer("resign") end,
 	draw = function() action:FireServer("draw") end,
-	rematch = function() action:FireServer("rematch") end,
+	rematch = function(level) action:FireServer("rematch", level) end,
 	camera = function() hud:showToast(CAMERA_NAMES[CameraRig.nextMode()], Chess.ROOK) end,
 	reserve = CameraRig.reserveRight,
 })
@@ -68,7 +77,7 @@ local function turnSide(view)
 end
 
 local function canMove()
-	return mine ~= nil and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
+	return mine ~= nil and not scene and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
 end
 
 -- Мій зрадник у цій партії або nil, якщо його ще не вибрано чи вже немає.
@@ -134,6 +143,34 @@ local function chooseSeconds()
 	return mine.model:GetAttribute("ChooseEnds") - workspace:GetServerTimeNow()
 end
 
+-- Чи може вибрана фігура побити мого ж зрадника.
+local function threatensSecret()
+	local target = mySecret()
+	for _, move in ipairs(if target then legal else {}) do
+		local from, to = Chess.decode(move)
+		if from == selected and to == target then
+			return true
+		end
+	end
+	return false
+end
+
+-- Одна підказка саме для цієї миті або nil.
+local function hint()
+	if not canMove() then
+		return nil
+	elseif selected and threatensSecret() then
+		return "Careful! The purple one is your own traitor."
+	elseif mine.state.full == 1 and not learned.move then
+		return if selected then "Now tap a green spot." else "Your move! Tap one of your pieces."
+	end
+	local state = betrayal()
+	if state and state.state == "ready" and not learned.betray then
+		return "Your traitor is ready. Press Betray!"
+	end
+	return nil
+end
+
 local function select(sq)
 	selected = sq
 	local moves = {}
@@ -146,7 +183,47 @@ local function select(sq)
 	end
 	if mine then
 		mine:showSelection(sq, moves)
+		hud:setHint(hint())
 	end
+end
+
+-- Зрадник сторони owner після партії: { kind, home, fate, detail } або nil.
+local function revealed(owner)
+	local kind, home, fate, detail = string.match(mine.model:GetAttribute(PREFIX[owner] .. "Traitor") or "", "(%d):(%w+):(%a+):(%w+)")
+	return if kind then { kind = tonumber(kind), home = home, fate = fate, detail = detail } else nil
+end
+
+-- Що приємного згадати про партію, навіть якщо її програно.
+local function highlight(moves)
+	local traitor = revealed(side)
+	if traitor and traitor.fate == "betrayed" then
+		return "Best moment: your betrayal on move " .. traitor.detail .. "!"
+	end
+	local played, captures = 0, 0
+	for index, san in ipairs(if moves == "" then {} else string.split(moves, " ")) do
+		if (index % 2 == 1) == (side == "w") then
+			played += 1
+			captures += if string.find(san, "x", 1, true) then 1 else 0
+		end
+	end
+	if captures > 0 then
+		return "You captured " .. captures .. (if captures == 1 then " piece!" else " pieces!")
+	end
+	return "Moves you played: " .. played
+end
+
+-- Рівень слабшого бота, якщо гравець програв боту, а слабший є.
+local function easierBot(outcome)
+	local rival = PREFIX[OTHER[side]]
+	if outcome ~= "lose" or mine.model:GetAttribute(rival .. "Id") ~= 0 then
+		return nil
+	end
+	for level, name in pairs(Config.BOT_NAMES) do
+		if name == mine.model:GetAttribute(rival .. "Name") then
+			return EASIER[level]
+		end
+	end
+	return nil
 end
 
 local function refreshHud()
@@ -158,6 +235,8 @@ local function refreshHud()
 	local phase = model:GetAttribute("Phase")
 	local winner = model:GetAttribute("Winner")
 	local offer = model:GetAttribute("DrawOffer")
+	local outcome = if winner == side then "win" elseif winner == "draw" then "draw" else "lose"
+	local over = phase == "over"
 
 	hud:render({
 		phase = phase,
@@ -172,8 +251,13 @@ local function refreshHud()
 		candidates = if canChoose() then describeCandidates() else nil,
 		secret = if mySecret() then describeSecret() else nil,
 		betrayal = betrayal(),
-		outcome = if winner == side then "win" elseif winner == "draw" then "draw" else "lose",
+		hint = hint(),
+		outcome = outcome,
 		result = model:GetAttribute("Result"),
+		highlight = if over then highlight(model:GetAttribute("Moves")) else "",
+		easier = if over then easierBot(outcome) else nil,
+		myTraitor = if over then revealed(side) else nil,
+		theirTraitor = if over then revealed(OTHER[side]) else nil,
 	})
 	if phase == "choosing" then
 		hud:setCountdown(chooseSeconds())
@@ -193,6 +277,23 @@ local function playPhaseSound()
 		local winner = mine.model:GetAttribute("Winner")
 		Sounds.play(if winner == side then "win" elseif winner == "draw" then "draw" else "lose")
 	end
+end
+
+local function endScene()
+	scene = nil
+	hud:hideScene()
+end
+
+-- Де ховалися зрадники, що так і не зрадили: після партії їх показуємо обом.
+local function hiddenTraitors()
+	local squares = {}
+	for owner in pairs(OTHER) do
+		local traitor = revealed(owner)
+		if traitor and traitor.fate == "hidden" then
+			squares[#squares + 1] = Chess.parseSquare(traitor.detail)
+		end
+	end
+	return squares
 end
 
 local function refresh()
@@ -215,6 +316,7 @@ local function refresh()
 			mine:showTraitors({})
 			mine.audible = false
 			mine.model.SignAnchor.Sign.Enabled = true
+			endScene()
 		end
 		mine, side = newMine, newSide
 		selected, sentAt = nil, nil
@@ -238,7 +340,10 @@ local function refresh()
 		select(nil)
 	end
 	if mine then
-		mine:showTraitors(if canChoose() then candidates() else { mySecret() })
+		mine:showTraitors(if canChoose()
+			then candidates()
+			elseif mine.model:GetAttribute("Phase") == "over" then hiddenTraitors()
+			else { mySecret() })
 	end
 	playPhaseSound()
 	refreshHud()
@@ -250,6 +355,7 @@ end
 
 local function send(from, to, promotion)
 	sentAt = os.clock()
+	learned.move = true
 	select(nil)
 	action:FireServer("move", from, to, promotion)
 end
@@ -258,6 +364,7 @@ function betray()
 	local state = betrayal()
 	if state and state.state == "ready" and not (sentAt and os.clock() - sentAt < 2) then
 		sentAt = os.clock()
+		learned.betray = true
 		select(nil)
 		hud:hidePromotion()
 		action:FireServer("betray")
@@ -339,6 +446,39 @@ remotes:WaitForChild("Traitor").OnClientEvent:Connect(function(gameId, sq)
 	scheduleRefresh()
 end)
 
+-- Зрада на дошці view: на своїй грає ціла сцена, а хто гуляє поруч, чує її тихіше.
+local function onDefect(view, sq, piece)
+	if view ~= mine then
+		if not mine then
+			Sounds.play("betrayal", 0.3)
+		end
+		return
+	end
+	local name, square = PIECES[math.abs(piece)], Chess.squareName(sq)
+	local ours = (piece > 0) == (side == "w")
+	local rival = mine.model:GetAttribute(PREFIX[OTHER[side]] .. "Name")
+	local current = {
+		setup = "Something is wrong with the " .. name .. " on " .. square .. "…",
+		title = if ours then "Betrayal!" else "Betrayed!",
+		text = if ours
+			then "Their " .. name .. " was working for you all along!"
+			else "Your own " .. name .. " was working for " .. rival .. "!",
+		piece = piece,
+		reveal = Motions.SLAM,
+	}
+	scene = current
+	hud:hidePromotion()
+	hud:showScene(current)
+	CameraRig.closeUp(view:squarePosition(sq), Motions.SCENE - 0.3)
+	Effects.darken(view:squarePosition(sq), Motions.SCENE - 0.3)
+	task.delay(Motions.SCENE, function()
+		if scene == current then
+			endScene()
+			scheduleRefresh()
+		end
+	end)
+end
+
 local container = Instance.new("Folder")
 container.Name = "ChessPieces"
 container.Parent = workspace
@@ -346,7 +486,11 @@ container.Parent = workspace
 local function addBoard(model)
 	model:WaitForChild("Squares")
 	model:WaitForChild("SignAnchor"):WaitForChild("Sign")
-	views[#views + 1] = BoardView.new(model, container)
+	local view = BoardView.new(model, container)
+	view.onDefect = function(sq, piece)
+		onDefect(view, sq, piece)
+	end
+	views[#views + 1] = view
 	model.AttributeChanged:Connect(scheduleRefresh)
 	scheduleRefresh()
 end
@@ -368,7 +512,8 @@ RunService.Heartbeat:Connect(function()
 	local function remaining(prefix, clockSide)
 		local seconds = model:GetAttribute(prefix)
 		if seconds >= 0 and model:GetAttribute("Phase") == "playing" and turnSide(mine) == clockSide then
-			seconds = math.max(0, seconds - (workspace:GetServerTimeNow() - model:GetAttribute("ClockStamp")))
+			-- Після зради ClockStamp ще попереду: час піде, коли закінчиться сцена.
+			seconds = math.max(0, seconds - math.max(0, workspace:GetServerTimeNow() - model:GetAttribute("ClockStamp")))
 		end
 		return seconds
 	end
