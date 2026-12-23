@@ -57,6 +57,7 @@ local function tap(name)
 	tapped = sq(name)
 	CLOCK.now += 3
 	USER_INPUT.InputBegan:Fire({ UserInputType = Enum.UserInputType.Touch, Position = STUB }, false)
+	USER_INPUT.InputEnded:Fire({ UserInputType = Enum.UserInputType.Touch, Position = STUB })
 	FLUSH()
 	STEP()
 end
@@ -84,9 +85,12 @@ local function shown(prefix)
 	end
 	return nil
 end
-local function traitorMarks()
+local function marks(name)
 	local folder = WORKSPACE_CHILDREN.ChessPieces:GetChildren()[1]
-	return #folder:FindFirstChild("TraitorMarks"):GetChildren()
+	return #folder:FindFirstChild(name):GetChildren()
+end
+local function traitorMarks()
+	return marks("TraitorMarks")
 end
 
 CLIENT_MAIN()
@@ -188,6 +192,23 @@ flatBoard.AbsolutePosition, flatBoard.AbsoluteSize = { X = 100, Y = 20 }, { X = 
 check("tap on the flat board finds the square", Chess.squareName(Board2D.pick({ side = "w", board = flatBoard }, { X = 510, Y = 510 })), "f2")
 check("black sees the flat board from the other side", Chess.squareName(Board2D.pick({ side = "b", board = flatBoard }, { X = 510, Y = 510 })), "c7")
 check("tap beside the flat board is nothing", Board2D.pick({ side = "w", board = flatBoard }, { X = 90, Y = 300 }), nil)
+-- Середина клітинки на плоскій дошці, як її бачать білі.
+local function point(name)
+	local square = sq(name)
+	return { X = 100 + (Chess.fileOf(square) - 0.5) * 80, Y = 20 + (8.5 - Chess.rankOf(square)) * 80 }
+end
+-- Перетягування фігури: взяли на from, повели до to й там відпустили. midway дивиться на дошку посеред дороги.
+local function drag(from, to, midway)
+	tapped = sq(from)
+	CLOCK.now += 3
+	USER_INPUT.InputBegan:Fire({ UserInputType = Enum.UserInputType.Touch, Position = point(from) }, false)
+	USER_INPUT.InputChanged:Fire({ UserInputType = Enum.UserInputType.Touch, Position = point(to) })
+	if midway then midway() end
+	tapped = sq(to)
+	USER_INPUT.InputEnded:Fire({ UserInputType = Enum.UserInputType.Touch, Position = point(to) })
+	FLUSH()
+	STEP()
+end
 
 -- Поворот на телефон малює вікна заново, але партія та сама.
 gui.AbsoluteSize = { X = 844, Y = 390 }
@@ -255,14 +276,39 @@ check("move list shows it", shown("Betrayal:Nc6") ~= nil, true)
 CLOCK.now += Config.TRAITOR.sceneSeconds
 rivalMove("d7", "c6")
 check("captured piece waits on the flat board until it is hit", flatCount("Ghosts") .. " " .. flatCount("Pieces"), "1 31")
-tap("b1")
-tap("c3")
+-- На плоскій дошці фігуру можна перетягнути, як у chessground.
+local ghosts = flatCount("Ghosts")
+drag("b1", "b5", function()
+	check("dragged piece follows the pointer", flatCount("Drag") .. " " .. flatCount("Pieces"), "1 30")
+	check("its ghost stays on the square", flatCount("Ghosts") - ghosts, 1)
+end)
+check("piece goes home from a wrong square", flatCount("Drag") .. " " .. flatCount("Pieces") .. " " .. #match.sans, "0 31 10")
+check("and stays selected", flatCount("Marks", "selected"), 1)
+drag("b1", "c3")
 check("game goes on", #match.sans, 11)
+check("dropped piece is on its new square", flatPiece("c3"), Chess.KNIGHT)
 check("capture sound", sounds(), "capture move")
+
+-- Ходи наперед (premove): поки думає суперник, свій хід можна задумати заздалегідь.
+tap("e1")
+check("premove targets ignore other pieces", flatCount("Targets", "plan") + flatCount("Targets", "planCapture"), 7)
+check("premove targets are blue on the 3D board too", marks("SelectionMarks"), 8)
+tap("f2")
+check("premove is marked", flatCount("Marks", "premove") .. " " .. marks("PremoveMarks") .. " " .. #match.sans, "2 2 11")
+tap("h8")
+check("a tap on the board cancels the premove", flatCount("Marks", "premove") .. " " .. marks("PremoveMarks"), "0 0")
+tap("a1")
+tap("a8")
+check("another premove", flatCount("Marks", "premove"), 2)
 rivalMove("c5", "f2")
+check("impossible premove is dropped", flatCount("Marks", "premove") .. " " .. #match.sans, "0 12")
 check("check sound", sounds(), "check capture")
 tap("e1")
 tap("f2")
+drag("c3", "d5")
+check("premove by dragging", flatCount("Marks", "premove") .. " " .. flatCount("Drag") .. " " .. #match.sans, "2 0 13")
+rivalMove("a7", "a6")
+check("premove is played when my turn comes", #match.sans .. " " .. tostring(flatPiece("d5")) .. " " .. flatCount("Marks", "premove"), "15 2 0")
 sounds()
 match:resign(rival)
 FLUSH()

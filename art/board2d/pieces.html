@@ -1,13 +1,24 @@
 <!doctype html>
-<!-- Усі фігури cburnett на одному прозорому аркуші 768 x 1024: по три в ряду, кожна 256 x 256.
-     Порядок той самий, що в Config.FLAT: білі (пішак, кінь, слон, тура, ферзь, король), потім чорні. -->
+<!-- Аркуш 1020 x 816 з прозорим тлом: по п'ять клітинок 204 x 204 у ряду.
+     Усе малюють стилі chessground: фігури cburnett і позначки клітинок дошки «brown».
+     Порядок той самий, що в Config.FLAT: білі (пішак, кінь, слон, тура, ферзь, король), так само чорні,
+     далі позначки: хід на вільну клітинку, взяття, шах, хід наперед (premove), взяття наперед. -->
 <meta charset="utf-8">
+<link rel="stylesheet" href="chessground/chessground.base.css">
+<link rel="stylesheet" href="chessground/chessground.brown.css">
+<link rel="stylesheet" href="chessground/chessground.cburnett.css">
 <style>
   html, body { margin: 0; background: transparent; }
-  body { display: grid; grid-template-columns: repeat(3, 256px); width: 768px; }
-  img { display: block; width: 256px; height: 256px; }
+  body { display: grid; grid-template-columns: repeat(5, 204px); width: 1020px; }
+  .cg-wrap { width: 204px; height: 204px; }
+  cg-board { background: none !important; }
+  .cg-wrap piece, cg-board square { width: 100%; height: 100%; }
 </style>
-<img src="lichess/wP.svg" alt=""><img src="lichess/wN.svg" alt=""><img src="lichess/wB.svg" alt="">
-<img src="lichess/wR.svg" alt=""><img src="lichess/wQ.svg" alt=""><img src="lichess/wK.svg" alt="">
-<img src="lichess/bP.svg" alt=""><img src="lichess/bN.svg" alt=""><img src="lichess/bB.svg" alt="">
-<img src="lichess/bR.svg" alt=""><img src="lichess/bQ.svg" alt=""><img src="lichess/bK.svg" alt="">
+<body>
+<script>
+  const kinds = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
+  const cells = [];
+  for (const color of ['white', 'black']) for (const kind of kinds) cells.push(`<piece class="${kind} ${color}"></piece>`);
+  for (const mark of ['move-dest', 'oc move-dest', 'check', 'premove-dest', 'oc premove-dest']) cells.push(`<square class="${mark}"></square>`);
+  document.body.innerHTML = cells.map(cell => `<div class="cg-wrap"><cg-container><cg-board>${cell}</cg-board></cg-container></div>`).join('');
+</script>

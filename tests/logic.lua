@@ -193,4 +193,22 @@ do
 	check("prefersDefect leaves position intact", Chess.toFen(state), before)
 end
 
+do
+	-- Ходи наперед: лише форма ходу, чужі й свої фігури не заважають.
+	local state = Chess.new()
+	local function premoves(name)
+		return #Chess.premoveTargets(state, Chess.parseSquare(name))
+	end
+	check("premove: knight", premoves("b1"), 3)
+	check("premove: bishop looks through pawns", premoves("c1"), 7)
+	check("premove: rook", premoves("a1"), 14)
+	check("premove: queen", premoves("d1"), 21)
+	check("premove: pawn steps and both captures", premoves("e2"), 4)
+	check("premove: black pawn on the edge", premoves("a7"), 3)
+	check("premove: king with both castlings", premoves("e1"), 7)
+	check("premove: empty square", premoves("e4"), 0)
+	state.castling = 0
+	check("premove: king without castling", premoves("e8"), 5)
+end
+
 print("passed " .. passed .. ", failed " .. failed)

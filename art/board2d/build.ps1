@@ -1,5 +1,5 @@
-# Складає картинки плоскої дошки з файлів lichess у папці lichess:
-# board.png (1024 x 1024) і pieces.png (768 x 1024, прозоре тло). Потрібен Chrome або Edge.
+# Складає картинки плоскої дошки зі стилів chessground у папці chessground:
+# board.png (1024 x 1024) і pieces.png (1020 x 816, прозоре тло). Потрібен Chrome або Edge.
 # Після змін обидві картинки треба заново завантажити в Roblox і вписати їхні номери в Config.FLAT.
 $ErrorActionPreference = 'Stop'
 $browser = @(
@@ -26,4 +26,4 @@ function Render([string]$name, [int]$width, [int]$height) {
 }
 
 Render 'board' 1024 1024
-Render 'pieces' 768 1024
+Render 'pieces' 1020 816

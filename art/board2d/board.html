@@ -1,5 +1,8 @@
 <!doctype html>
-<!-- Дошка lichess «brown» як є, зменшена до 1024 x 1024: більших картинок Roblox не зберігає. -->
+<!-- Дошка «brown» із chessground як є: її малюють власні стилі chessground.
+     1024 x 1024 — найбільша картинка, яку зберігає Roblox. -->
 <meta charset="utf-8">
-<style>html, body { margin: 0; } img { display: block; width: 1024px; height: 1024px; image-rendering: pixelated; }</style>
-<img src="lichess/brown.png" alt="">
+<link rel="stylesheet" href="chessground/chessground.base.css">
+<link rel="stylesheet" href="chessground/chessground.brown.css">
+<style>html, body { margin: 0; } .cg-wrap { width: 1024px; height: 1024px; }</style>
+<div class="cg-wrap"><cg-container><cg-board></cg-board></cg-container></div>

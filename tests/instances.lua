@@ -131,7 +131,7 @@ end
 local Instance = { new = function(class) return newInstance(class) end }
 local UDim, UDim2 = STUB, STUB
 local Enum = setmetatable({
-	UserInputType = { MouseButton1 = "mouse", Touch = "touch" },
+	UserInputType = { MouseButton1 = "mouse", MouseMovement = "movement", Touch = "touch" },
 }, { __index = function() return STUB end })
 
 local LOCAL_PLAYER = newInstance("Player", "Я")
@@ -147,7 +147,7 @@ local Shared = newInstance("Folder", "Shared")
 local ReplicatedStorage = newInstance("ReplicatedStorage")
 REMOTES.Parent, Shared.Parent = ReplicatedStorage, ReplicatedStorage
 
-local USER_INPUT = { InputBegan = newSignal() }
+local USER_INPUT = { InputBegan = newSignal(), InputChanged = newSignal(), InputEnded = newSignal() }
 local HEARTBEAT = newSignal()
 local GUI_SERVICE = { ReducedMotionEnabled = false }
 RunService.Heartbeat = HEARTBEAT

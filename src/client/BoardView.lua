@@ -25,6 +25,10 @@ local MARKS = {
 	move = { color = Color3.fromRGB(50, 160, 90), transparency = 0.15, height = 0.09, radius = 0.6 },
 	capture = { color = Color3.fromRGB(230, 70, 50), transparency = 0.3, height = 0.09, radius = 1.8 },
 	traitor = { color = Color3.fromRGB(170, 80, 230), transparency = 0.2, height = 0.06 },
+	-- Ходи наперед сині, як у chessground.
+	premove = { color = Color3.fromRGB(70, 110, 220), transparency = 0.3, height = 0.04 },
+	plan = { color = Color3.fromRGB(70, 110, 220), transparency = 0.15, height = 0.09, radius = 0.6 },
+	planCapture = { color = Color3.fromRGB(70, 110, 220), transparency = 0.4, height = 0.09, radius = 1.8 },
 }
 
 local function newFolder(name, parent)
@@ -45,6 +49,7 @@ function BoardView.new(model, parent)
 			position = newFolder("PositionMarks", folder),
 			selection = newFolder("SelectionMarks", folder),
 			traitor = newFolder("TraitorMarks", folder),
+			premove = newFolder("PremoveMarks", folder),
 		},
 		flat = nil, -- плоска дошка (Board2D), якщо за цією дошкою сидить гравець
 		pieces = {}, -- [клітинка] = { model, piece }
@@ -354,8 +359,8 @@ function BoardView:hover(sq)
 	end
 end
 
--- moves: список легальних ходів вибраної фігури.
-function BoardView:showSelection(sq, moves)
+-- moves: список ходів вибраної фігури. planned: це ходи наперед, а не легальні ходи цієї миті.
+function BoardView:showSelection(sq, moves, planned)
 	local folder = self.markFolders.selection
 	folder:ClearAllChildren()
 	self:hover(sq)
@@ -366,17 +371,33 @@ function BoardView:showSelection(sq, moves)
 			seen[to] = true
 			local takes = self.state.board[to] ~= 0
 				or (to == self.state.ep and math.abs(self.state.board[sq]) == Chess.PAWN)
-			targets[#targets + 1] = { to = to, takes = takes }
+			targets[#targets + 1] = { to = to, takes = takes, planned = planned }
 		end
 	end
 	if sq then
 		self:mark(folder, sq, "selected")
 		for _, target in ipairs(targets) do
-			Effects.grow(self:mark(folder, target.to, if target.takes then "capture" else "move"))
+			local style = if planned
+				then (if target.takes then "planCapture" else "plan")
+				else (if target.takes then "capture" else "move")
+			Effects.grow(self:mark(folder, target.to, style))
 		end
 	end
 	if self.flat then
 		self.flat:showSelection(sq, targets)
+	end
+end
+
+-- Хід наперед, що чекає своєї черги: { from, to } або nil.
+function BoardView:showPremove(planned)
+	local folder = self.markFolders.premove
+	folder:ClearAllChildren()
+	if planned then
+		self:mark(folder, planned.from, "premove")
+		self:mark(folder, planned.to, "premove")
+	end
+	if self.flat then
+		self.flat:showPremove(planned)
 	end
 end
 

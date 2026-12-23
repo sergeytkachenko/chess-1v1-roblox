@@ -489,6 +489,46 @@ function Chess.legalMoves(s)
 	return legal
 end
 
+-- Куди фігура з клітинки sq могла б піти на порожній дошці. Це для ходів наперед (premove):
+-- поки ходить суперник, позиція ще зміниться, тому, як і chessground, дивимося лише на форму ходу.
+function Chess.premoveTargets(s, sq)
+	local piece = s.board[sq]
+	local kind, color = math.abs(piece), if piece > 0 then WHITE else BLACK
+	local list = {}
+	if kind == PAWN then
+		for _, to in ipairs(if color == WHITE then WHITE_HITS[sq] else BLACK_HITS[sq]) do
+			list[#list + 1] = to
+		end
+		local ahead = sq + 8 * color
+		if ahead >= 1 and ahead <= 64 then
+			list[#list + 1] = ahead
+			if rankOf(sq) == (if color == WHITE then 2 else 7) then
+				list[#list + 1] = ahead + 8 * color
+			end
+		end
+	elseif kind == KNIGHT or kind == KING then
+		for _, to in ipairs(if kind == KNIGHT then KNIGHT_STEPS[sq] else KING_STEPS[sq]) do
+			list[#list + 1] = to
+		end
+		if kind == KING and sq == (if color == WHITE then 5 else 61) then
+			if band(s.castling, if color == WHITE then CASTLE_WK else CASTLE_BK) ~= 0 then
+				list[#list + 1] = sq + 2
+			end
+			if band(s.castling, if color == WHITE then CASTLE_WQ else CASTLE_BQ) ~= 0 then
+				list[#list + 1] = sq - 2
+			end
+		end
+	elseif kind ~= 0 then
+		-- Перші чотири промені прямі, решта діагональні.
+		for d = if kind == BISHOP then 5 else 1, if kind == ROOK then 4 else 8 do
+			for _, to in ipairs(RAYS[sq][d]) do
+				list[#list + 1] = to
+			end
+		end
+	end
+	return list
+end
+
 ---------------------------------------------------------------------------
 -- Режим «Зрадник»: одна ворожа фігура може перейти на бік того, чий хід
 ---------------------------------------------------------------------------
