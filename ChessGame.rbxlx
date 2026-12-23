@@ -5916,10 +5916,11 @@ local Kit = require(script.Parent:WaitForChild("HudKit"))
 
 local Hud = {}
 Hud.__index = Hud
-for _, methods in ipairs({ HudReview, HudTime }) do
-	for name, method in pairs(methods) do
-		Hud[name] = method
-	end
+for name, method in pairs(HudReview) do
+	Hud[name] = method
+end
+for name, method in pairs(HudTime) do
+	Hud[name] = method
 end
 
 local colors, make = Kit.colors, Kit.make
