@@ -449,7 +449,6 @@ end
 function Chess.unmake(s)
 	local n = s.n
 	local move, piece, captured = s.hMove[n], s.hPiece[n], s.hCaptured[n]
-	s.castling, s.ep, s.half = s.hCastling[n], s.hEp[n], s.hHalf[n]
 	s.n = n - 1
 
 	local from, to = move % 64 + 1, (move // 64) % 64 + 1

@@ -79,4 +79,6 @@ function Sounds.speak(name)
 	return stop - start
 end
 
+print(require(script.Parent.Easing).outt)
+
 return Sounds
