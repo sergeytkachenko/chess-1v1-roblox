@@ -1,4 +1,5 @@
 # Makes simple versions of the nine game sounds in code, without ElevenLabs: py sounds/synth.py
+# Careful: it overwrites the ElevenLabs versions, which have the same file names.
 # Writes mono 44.1 kHz wav files next to this script. Only the standard library is needed.
 import array
 import math
