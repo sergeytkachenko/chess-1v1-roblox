@@ -47,5 +47,12 @@ Test-Describe 'refuses a long description' ('x' * 1001) 0 '^failure The game des
 Test-Describe 'refuses an empty description' ' ' 0 '^failure The game description is empty' $false
 Test-Describe 'the real description fits' '' 0 '^success$' $true
 
+$lines = [IO.File]::ReadAllLines((Join-Path $PSScriptRoot '../tools/description.txt'))
+$decorated = @($lines | Where-Object { $_ -match '[\uD800-\uDFFF\u2190-\u2BFF\uFE0F]' })
+if ($decorated.Count -ne 1 -or $decorated[0] -cne $lines[-1]) {
+    Write-Host "FAIL emoji only in the last line: $($decorated.Count) lines have them"
+    $failed++
+}
+
 if ($failed) { throw "$failed description tests failed" }
 exit 0
