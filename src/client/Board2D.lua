@@ -509,6 +509,7 @@ function Board2D:dragTo(position)
 		if math.abs(position.X - drag.start.X) + math.abs(position.Y - drag.start.Y) < DRAG_DISTANCE then
 			return
 		end
+		self:settle()
 		drag.moved = true
 		drag.ghost = self:addPiece(drag.sq, drag.label:GetAttribute("Piece"), self.ghostLayer)
 		drag.ghost.ImageTransparency = GHOST

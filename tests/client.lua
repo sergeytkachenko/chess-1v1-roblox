@@ -277,15 +277,21 @@ local function point(name)
 	return { X = 100 + (Chess.fileOf(square) - 0.5) * 80, Y = 20 + (8.5 - Chess.rankOf(square)) * 80 }
 end
 -- Перетягування фігури: взяли на from, повели до to й там відпустили. midway дивиться на дошку посеред дороги.
-local function drag(from, to, midway)
+local function grab(from, to)
 	tapped = sq(from)
 	CLOCK.now += 3
 	USER_INPUT.InputBegan:Fire({ UserInputType = Enum.UserInputType.Touch, Position = point(from) }, false)
 	USER_INPUT.InputChanged:Fire({ UserInputType = Enum.UserInputType.Touch, Position = point(to) })
-	if midway then midway() end
+end
+local function release(to)
 	tapped = sq(to)
 	USER_INPUT.InputEnded:Fire({ UserInputType = Enum.UserInputType.Touch, Position = point(to) })
 	FLUSH()
+end
+local function drag(from, to, midway)
+	grab(from, to)
+	if midway then midway() end
+	release(to)
 	STEP()
 end
 
@@ -378,10 +384,18 @@ end)
 check("wrong square sends the piece back home", flatAt("b1") .. " " .. scaleOf(flatBoard:FindFirstChild("Pieces"):FindFirstChild("b1")), "3 15 100")
 check("piece goes home from a wrong square", flatCount("Drag") .. " " .. flatCount("Pieces") .. " " .. #match.sans, "0 31 10")
 check("and stays selected", flatCount("Marks", "selected"), 1)
+grab("b1", "b5")
+release("b5")
+grab("b1", "b4")
+STEP(Board2D.TIMES.lift)
+local held = flatOnly("Drag").Position
+check("piece caught on its way home stays under the finger", math.round(held.X.Scale * 16) .. " " .. math.round(held.Y.Scale * 16) .. " " .. scaleOf(flatOnly("Drag")), "3 9 115")
+release("b1")
+STEP()
 drag("b1", "c3")
 check("game goes on", #match.sans, 11)
 check("dropped piece is on its new square", flatPiece("c3"), Chess.KNIGHT)
-check("capture and wrong square sounds", sounds(), "illegal move")
+check("capture and wrong square sounds", sounds(), "illegal illegal move")
 
 -- Ходи наперед (premove): поки думає суперник, свій хід можна задумати заздалегідь.
 tap("e1")
