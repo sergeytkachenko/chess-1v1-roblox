@@ -55,10 +55,13 @@ end, function(player, gameId, square)
 	if player == me then REMOTES.Traitor.OnClientEvent:Fire(gameId, square) end
 end, function() end)
 -- Ті самі назви команд, що й у server/Main.lua.
-local ACTIONS = { rematch = "askRematch", draw = "offerDraw", bot = "addBot" }
+local ACTIONS = { rematch = "askRematch", draw = "offerDraw", bot = "addBot", puzzleHint = "hintPuzzle" }
 function REMOTES.Action:FireServer(name, ...)
 	if name == "play" then
 		Match.quickPlay({ match }, me, ...)
+		return
+	elseif name == "puzzles" then
+		Match.quickPuzzles({ match }, me)
 		return
 	end
 	match[ACTIONS[name] or name](match, me, ...)
@@ -698,6 +701,125 @@ LATER(2)
 check("earlier game stays silent after a rematch", sounds(), "")
 shown("Leave the board").Activated:Fire()
 FLUSH()
+
+do
+	local wait, spawn, waiting = task.wait, task.spawn, {}
+	task.wait = function()
+		waiting[#waiting + 1] = coroutine.running()
+		coroutine.yield()
+	end
+	task.spawn = function(callback, ...) coroutine.wrap(callback)(...) end
+	local function settle()
+		FLUSH()
+		STEP()
+	end
+	local function elapse()
+		local ready = waiting
+		waiting = {}
+		for _, thread in ipairs(ready) do
+			assert(coroutine.resume(thread))
+		end
+		settle()
+	end
+	local function touch(name)
+		tapped = sq(name)
+		USER_INPUT.InputBegan:Fire({ UserInputType = Enum.UserInputType.Touch, Position = STUB }, false)
+		USER_INPUT.InputEnded:Fire({ UserInputType = Enum.UserInputType.Touch, Position = STUB })
+		settle()
+	end
+	local function dragNow(from, to)
+		CLOCK.now -= 3
+		drag(from, to)
+	end
+	local function show(fen, line)
+		match:showPuzzle(me, { rating = 900, fen = fen, line = line })
+		waiting = { waiting[#waiting] }
+		settle()
+		elapse()
+		sounds()
+	end
+	local function queen()
+		local item = shown("Queen")
+		while item and item.class ~= "TextButton" do
+			item = item.Parent
+		end
+		return item
+	end
+	local back = "r5k1/5ppp/8/8/8/8/1R3PPP/1R4K1 b - -"
+	match:leave(rival)
+	settle()
+	press("Puzzles")
+	check("puzzle window opens", shown("Your level") ~= nil and shown("Watch your opponent's move.") ~= nil and shown("Skip") ~= nil, true)
+	check("home and match windows are closed", shown("Play") == nil and shown("Resign") == nil, true)
+	elapse()
+	check("then the solver moves", shown("Find the best move for") ~= nil, true)
+	if flatGui.Enabled then
+		press("3D")
+	end
+	for _, flatBoard in ipairs({ false, true }) do
+		local name = if flatBoard then " (2D)" else " (3D)"
+		if flatBoard then
+			press("2D")
+		end
+		check("board kind" .. name, flatGui.Enabled, flatBoard)
+		show(back, "g8h8 b2b8 a8b8 b1b8")
+		check("task names the colour" .. name, shown("Find the best move for White!") ~= nil, true)
+		if flatBoard then
+			dragNow("g1", "f1")
+		else
+			touch("g1")
+			touch("f1")
+		end
+		check("wrong move is shown" .. name, shown("Not the best move.") ~= nil and match.state.board[sq("f1")], Chess.KING)
+		check("wrong move sounds illegal" .. name, string.find(sounds(), "illegal") ~= nil, true)
+		touch("f1")
+		touch("e1")
+		check("no moves while it is taken back" .. name, match.state.board[sq("e1")], 0)
+		elapse()
+		check("wrong move is undone" .. name, Chess.toFen(match.state), "r6k/5ppp/8/8/8/8/1R3PPP/1R4K1 w - - 1 2")
+		if flatBoard then
+			dragNow("b2", "b8")
+		else
+			touch("b2")
+			touch("b8")
+		end
+		check("retry works at once" .. name, shown("Good move!") ~= nil and match.state.board[sq("b8")], Chess.ROOK)
+		elapse()
+		check("reply arrives" .. name, shown("Find the best move") ~= nil and match.state.board[sq("b8")], -Chess.ROOK)
+		sounds()
+		touch("b1")
+		touch("b8")
+		check("solved window" .. name, shown("Solved!") ~= nil and shown("Next puzzle") ~= nil and shown("Hint") == nil, true)
+		LATER(5)
+		check("solving sounds like a win" .. name, string.find(sounds(), "win") ~= nil, true)
+	end
+	press("3D")
+	press("Next puzzle")
+	elapse()
+	check("next puzzle starts", shown("Skip") ~= nil and shown("Solved!") == nil, true)
+	show(back, "g8h8 b2b8 a8b8 b1b8")
+	check("no hint marks at first", marks("PremoveMarks"), 0)
+	press("Hint")
+	check("hint marks the piece", marks("PremoveMarks") > 0 and shown("Show move") ~= nil, true)
+	press("Show move")
+	check("second hint marks the move", marks("PremoveMarks") == 2 and shown("Hint used") ~= nil, true)
+	touch("b2")
+	touch("b8")
+	check("hint marks disappear", marks("PremoveMarks"), 0)
+	show("7k/P7/6K1/8/8/8/8/8 b - -", "h8g8 a7a8q")
+	touch("a7")
+	touch("a8")
+	check("promotion is asked in puzzles", queen() ~= nil, true)
+	model:SetAttribute("ClockStamp", 1)
+	settle()
+	check("promotion stays open on a refresh", queen() ~= nil, true)
+	queen().Activated:Fire()
+	settle()
+	check("promotion solves the puzzle", shown("Solved!") ~= nil, true)
+	press("Leave")
+	check("home window returns", shown("Puzzles") ~= nil and shown("Play") ~= nil and shown("Your level") == nil, true)
+	task.wait, task.spawn = wait, spawn
+end
 
 -- Кожна подія має свій завантажений звук, і довгий номер не псується в адресі.
 for name, own in Config.SOUNDS do

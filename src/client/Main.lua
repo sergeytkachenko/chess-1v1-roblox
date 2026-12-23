@@ -33,6 +33,7 @@ local legal = {} -- легальні ходи поточної позиції, �
 local sentAt -- коли відправили хід, на який сервер ще не відповів
 local premove -- { from, to }: хід наперед; зіграється сам, щойно настане наша черга
 local pressed -- { sq, wasSelected }: своя фігура, на якій зараз тримають палець чи кнопку миші
+local heardPuzzle
 local heardPhase -- для якої фази своєї партії вже програно звук
 local rushed = false
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає), і яка це фігура
@@ -60,6 +61,9 @@ hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
 	play = function(mode, limit, increment) action:FireServer("play", mode, limit, increment) end,
+	puzzles = function() action:FireServer("puzzles") end,
+	puzzleHint = function() action:FireServer("puzzleHint") end,
+	nextPuzzle = function() action:FireServer("nextPuzzle") end,
 	bot = function(level) action:FireServer("bot", level) end,
 	leave = function() action:FireServer("leave") end,
 	resign = function() action:FireServer("resign") end,
@@ -106,8 +110,31 @@ local function turnSide(view)
 	return if view.state.turn == Chess.WHITE then "w" else "b"
 end
 
+local function readPuzzle()
+	local status = if mine then mine.model:GetAttribute("Puzzle") else nil
+	if not status or status == "" then
+		return nil
+	end
+	local fields = string.split(status, ";")
+	local from, to = tonumber(fields[6]) :: number, tonumber(fields[7]) :: number
+	return {
+		state = fields[1],
+		rating = tonumber(fields[2]),
+		level = tonumber(fields[3]),
+		solved = tonumber(fields[4]),
+		clean = fields[5] == "1",
+		hint = if to > 0 then 2 elseif from > 0 then 1 else 0,
+		marks = if from > 0 then { from = from, to = if to > 0 then to else from } else nil,
+		started = mine.ply > 0,
+	}
+end
+
 local function canMove()
-	return mine ~= nil and not scene and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
+	if not mine or scene or turnSide(mine) ~= side then
+		return false
+	end
+	local puzzle = readPuzzle()
+	return mine.model:GetAttribute("Phase") == "playing" or (puzzle ~= nil and puzzle.state == "solve")
 end
 
 -- Суперник думає, тож можна задумати хід наперед.
@@ -192,7 +219,7 @@ end
 
 -- Одна підказка саме для цієї миті або nil.
 local function hint()
-	if not canMove() then
+	if not canMove() or readPuzzle() then
 		return nil
 	elseif selected and threatensSecret() then
 		return "Careful! The purple one is your own traitor."
@@ -379,6 +406,11 @@ local function refreshHud()
 		hud:render(nil)
 		return
 	end
+	local puzzle = readPuzzle()
+	if puzzle then
+		hud:render({ phase = "puzzle", side = side, puzzle = puzzle })
+		return
+	end
 	local model = mine.model
 	local phase = model:GetAttribute("Phase")
 	local winner = model:GetAttribute("Winner")
@@ -419,6 +451,19 @@ local function refreshHud()
 	end
 end
 
+local function playEnding(ending)
+	if not (mine.inCheck and #Chess.legalMoves(Chess.clone(mine.state)) == 0) then
+		Sounds.play(ending)
+		return
+	end
+	local board, gameId, phase = mine, mine.gameId, heardPhase
+	task.delay(MATE_PAUSE, function()
+		if mine == board and board.gameId == gameId and heardPhase == phase then
+			Sounds.play(ending)
+		end
+	end)
+end
+
 -- Початок і кінець партії мають свої звуки.
 local function playPhaseSound()
 	local phase = mine and mine.model:GetAttribute("Phase")
@@ -432,16 +477,21 @@ local function playPhaseSound()
 	elseif phase == "over" then
 		local winner = mine.model:GetAttribute("Winner")
 		local ending = if winner == side then "win" elseif winner == "draw" then "draw" else "lose"
-		if mine.inCheck and #Chess.legalMoves(Chess.clone(mine.state)) == 0 then
-			local board, gameId = mine, mine.gameId
-			task.delay(MATE_PAUSE, function()
-				if mine == board and board.gameId == gameId and heardPhase == "over" then
-					Sounds.play(ending)
-				end
-			end)
-		else
-			Sounds.play(ending)
-		end
+		playEnding(ending)
+	end
+end
+
+local function playPuzzleSound()
+	local puzzle = readPuzzle()
+	local state = if puzzle then puzzle.state else nil
+	if state == heardPuzzle then
+		return
+	end
+	heardPuzzle = state
+	if state == "wrong" then
+		Sounds.play("illegal")
+	elseif state == "solved" then
+		playEnding("win")
 	end
 end
 
@@ -477,7 +527,8 @@ local function refresh()
 			selected, sentAt = nil, nil
 			hud:hidePromotion()
 			-- Мат озвучує кінець партії, тому тут лише шах посеред гри.
-			if view.inCheck and view.model:GetAttribute("Phase") == "playing" then
+			local puzzle = readPuzzle()
+			if view.inCheck and (view.model:GetAttribute("Phase") == "playing" or (puzzle and puzzle.state ~= "solved")) then
 				Sounds.play("check")
 			end
 		end
@@ -536,7 +587,12 @@ local function refresh()
 			elseif replaying then {}
 			else hiddenTraitors())
 	end
+	local puzzle = readPuzzle()
+	if puzzle then
+		mine:showPremove(puzzle.marks)
+	end
 	playPhaseSound()
+	playPuzzleSound()
 	refreshHud()
 end
 

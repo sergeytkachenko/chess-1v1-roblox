@@ -10,12 +10,16 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Animals = require(script.Parent:WaitForChild("Animals"))
 local Easing = require(script.Parent:WaitForChild("Easing"))
 local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
+local HudPuzzle = require(script.Parent:WaitForChild("HudPuzzle"))
 local HudReview = require(script.Parent:WaitForChild("HudReview"))
 local HudTime = require(script.Parent:WaitForChild("HudTime"))
 local Kit = require(script.Parent:WaitForChild("HudKit"))
 
 local Hud = {}
 Hud.__index = Hud
+for name, method in pairs(HudPuzzle) do
+	Hud[name] = method
+end
 for name, method in pairs(HudReview) do
 	Hud[name] = method
 end
@@ -120,6 +124,7 @@ function Hud:build()
 	self:buildMatch()
 	self:buildResult()
 	self:buildReview()
+	self:buildPuzzle()
 	self:buildFlatKey()
 	self:buildCall()
 	self:buildPromotion()
@@ -331,6 +336,7 @@ function Hud:buildHome()
 			TextXAlignment = CENTER,
 		}),
 		sideBySide(keyHeight, classic, self:timeKey(keyHeight, if small then 14 else 15), if small then 104 else 118),
+		Kit.button("Puzzles", colors.card, keyHeight, self.handlers.puzzles, { size = if small then 17 else 19 }),
 	}, 12, {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, if small then -10 else -24),
@@ -1456,6 +1462,7 @@ function Hud:render(view)
 		choosing = if view and view.candidates then self.picking else self.picked,
 		playing = self.match,
 		over = if view and view.review then self.review else self.result,
+		puzzle = self.puzzle,
 	}
 	self:open(self:timeWindow(phase) or (if phase then windows[phase] else self.home))
 	self.flatKey.Visible = (phase and windows[phase]) ~= nil
@@ -1488,6 +1495,10 @@ function Hud:fill(phase, view)
 		HudMotions.stop("hint")
 		self.shownHint = nil
 		self:poseHint(0, 1)
+	end
+	if phase == "puzzle" then
+		self:renderPuzzle(view.puzzle, view.side)
+		return
 	end
 	self.promotion.Visible = false
 	if phase == nil or phase == "waiting" then

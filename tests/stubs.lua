@@ -10,7 +10,10 @@ STUB = setmetatable({}, {
 
 local CLOCK = { now = 1000 }
 local WINS = {}
+local LEVELS = {}
 local Stats = {
+	puzzleLevel = function(player) return LEVELS[player] or 800 end,
+	setPuzzleLevel = function(player, level) LEVELS[player] = level end,
 	addWin = function(player) WINS[player] = (WINS[player] or 0) + 1 end,
 }
 
@@ -23,6 +26,7 @@ local Funnel = {
 	end,
 }
 function Funnel.betrayed(player) Funnel.step(player, "Betrayal") end
+function Funnel.puzzleSolved(player) Funnel.step(player, "Puzzle solved") end
 
 -- task.spawn і task.wait виконуються одразу, тож бот відповідає ще до повернення з виклику.
 local task = {
@@ -85,8 +89,28 @@ local function STEP(seconds)
 	end
 end
 
+local STORES = { offline = false, writes = 0 }
+local DataStoreService = {}
+function DataStoreService:GetDataStore(name)
+	local saved = {}
+	STORES[name] = saved
+	return {
+		GetAsync = function(_, key)
+			if STORES.offline then
+				error("offline")
+			end
+			return saved[key]
+		end,
+		SetAsync = function(_, key, value)
+			STORES.writes += 1
+			saved[key] = value
+		end,
+	}
+end
+
+local SERVICES = { RunService = RunService, DataStoreService = DataStoreService }
 local game = {
 	GetService = function(_, name)
-		return if name == "RunService" then RunService else STUB
+		return SERVICES[name] or STUB
 	end,
 }

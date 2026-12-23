@@ -40,4 +40,10 @@ function Funnel.betrayed(player)
 	end)
 end
 
+function Funnel.puzzleSolved(player)
+	pcall(function()
+		AnalyticsService:LogCustomEvent(player, "Puzzle solved")
+	end)
+end
+
 return Funnel

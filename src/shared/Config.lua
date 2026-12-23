@@ -106,6 +106,18 @@ local Config = {
 	-- Що бот каже у хмаринці над своєю карткою: коли думає, коли йому добре, коли погано й після партії.
 	BOT_LINES = { thinking = "Hmm…", happy = "Got it!", sad = "Ouch!", over = "Good game!" },
 
+	PUZZLES = {
+		startLevel = 800,
+		easiest = 600,
+		hardest = 2400,
+		up = 30,
+		down = 45,
+		spread = 50,
+		introSeconds = 1,
+		replySeconds = 0.8,
+		mistakeSeconds = 1,
+	},
+
 	-- Голос тренера в розборі партії. Усі репліки стоять підряд в одному аудіофайлі (sounds/coach.wav,
 	-- його робить sounds/voice.ps1), і гра програє з нього потрібний шматок.
 	-- id — номер цього файлу в Roblox; з 0 тренер показує текст і мовчить. Після нового запису файл

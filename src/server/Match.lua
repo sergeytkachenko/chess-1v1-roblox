@@ -11,10 +11,14 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local ChessAI = require(script.Parent.ChessAI)
 local Coach = require(script.Parent.Coach)
 local Funnel = require(script.Parent.Funnel)
+local Puzzles = require(script.Parent.Puzzles)
 local Stats = require(script.Parent.Stats)
 
 local Match = {}
 Match.__index = Match
+for name, method in pairs(Puzzles) do
+	Match[name] = method
+end
 
 local OTHER = { w = "b", b = "w" }
 local COLOR = { w = Chess.WHITE, b = Chess.BLACK }
@@ -89,6 +93,21 @@ function Match.quickPlay(matches, player, mode, limit, increment)
 	return true
 end
 
+function Match.quickPuzzles(matches, player)
+	if byPlayer[player] then
+		return true
+	end
+	for index = #matches, 1, -1 do
+		local match = matches[index]
+		if match.phase == "idle" then
+			match:join(player, "w")
+			match:startPuzzles(player)
+			return true
+		end
+	end
+	return false
+end
+
 ---------------------------------------------------------------------------
 -- Стан для клієнтів
 ---------------------------------------------------------------------------
@@ -132,10 +151,12 @@ function Match:publish()
 	model:SetAttribute("TimeLimit", self.limit)
 	model:SetAttribute("TimeIncrement", self.increment)
 	model:SetAttribute("Phase", self.phase)
+	model:SetAttribute("Puzzle", self:puzzleStatus())
+	local ply = if self.puzzle then self.puzzle.ply else #self.sans
 	-- Номер партії; номер ходу; звідки; куди; позиція.
 	model:SetAttribute(
 		"Position",
-		table.concat({ self.gameId, #self.sans, self.lastFrom, self.lastTo, Chess.toFen(self.state) }, ";")
+		table.concat({ self.gameId, ply, self.lastFrom, self.lastTo, Chess.toFen(self.state) }, ";")
 	)
 	self:publishReview()
 
@@ -159,6 +180,7 @@ function Match:resetBoard()
 	self.counts = { [Chess.key(self.state)] = 1 }
 	self.sans = {}
 	self.plies = {} -- запис партії для розбору: "m<хід>" або "d<клітинка зради>" (див. shared/Review)
+	self.puzzle = nil
 	self.review = nil -- розбір живе, доки на дошці стоїть зіграна партія
 	self.lastFrom, self.lastTo = 0, 0
 	self.result, self.winner, self.drawOffer = nil, nil, nil
@@ -237,8 +259,8 @@ end
 function Match:showTitle()
 	local title = table.concat({
 		"Board " .. self.site.index,
-		Config.MODE_NAMES[self.mode],
-		Config.timeName(self.limit, self.increment),
+		if self.mode == "puzzle" then "Puzzles"
+			else Config.MODE_NAMES[self.mode] .. " · " .. Config.timeName(self.limit, self.increment),
 	}, " · ")
 	if self.site.title then
 		self.site.title.Text = title
@@ -439,6 +461,10 @@ function Match:canAct(player)
 end
 
 function Match:move(player, from, to, promotion)
+	if self.phase == "puzzle" then
+		self:solve(player, Chess.encode(from, to, promotion))
+		return
+	end
 	if not self:canAct(player) then
 		return
 	end
