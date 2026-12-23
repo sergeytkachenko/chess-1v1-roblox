@@ -1,5 +1,6 @@
 # Assembles the test programs from src and tests, then runs them with the Luau command line tool.
-param([string]$Luau = 'luau', [string]$OutputDirectory = (Join-Path ([System.IO.Path]::GetTempPath()) 'chess-tests'), [switch]$AssembleOnly)
+param([string]$Luau = 'luau', [string]$OutputDirectory = (Join-Path ([System.IO.Path]::GetTempPath()) 'chess-tests'), [switch]$AssembleOnly,
+    [ValidateSet('logic', 'flow', 'client', 'deep')][string[]]$Suites = @('logic', 'flow', 'client'), [string[]]$SuiteArguments = @())
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -35,15 +36,18 @@ $programs = [ordered]@{
     flow = (Read-Source 'tests/stubs.lua') + $shared + $match.Replace('script.Parent', 'STUB') + $views + (Read-Source 'tests/flow.lua')
     client = (Read-Source 'tests/stubs.lua') + (Read-Source 'tests/instances.lua') + $shared + $match + $views + $windows +
         "local CLIENT_MAIN = function()`n$main`nend`n" + (Read-Source 'tests/client.lua')
+    deep = (Get-Module 'Chess' 'src/shared/Chess.lua') + "local game = { GetService = function() return {} end }`n" +
+        (Get-Module 'ChessAI' 'src/server/ChessAI.lua') + (Read-Source 'tests/deep.lua')
 }
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 $failed = $false
-foreach ($name in $programs.Keys) {
+$arguments = if ($SuiteArguments) { @('-a') + $SuiteArguments } else { @() }
+foreach ($name in $Suites) {
     $file = Join-Path $OutputDirectory "$name.luau"
     [System.IO.File]::WriteAllText($file, $programs[$name], $utf8)
     if ($AssembleOnly) { continue }
-    $output = @(& $Luau $file)
+    $output = @(& $Luau $file @arguments)
     $code = $LASTEXITCODE
     "== $name"
     $output | Where-Object { $_ -match 'FAIL|passed' }
