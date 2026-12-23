@@ -58,4 +58,7 @@ while (-not $operation.done) {
 
 if ($operation.error) { throw "Roblox rejected the game: $($operation.error.message) (code $($operation.error.code))" }
 if (-not $operation.response.isPublished) { throw "Roblox processed the upload but did not publish it: $answer" }
-Save-Result "Roblox published version $($operation.response.revisionId)"
+$version = $operation.response.revisionId
+if ($version -notmatch '^\d+$') { throw "Roblox published the game but did not return its version: $answer" }
+if ($env:GITHUB_OUTPUT) { "version=$version" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8 }
+Save-Result "Roblox published version $version"
