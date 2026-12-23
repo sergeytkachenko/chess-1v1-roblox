@@ -129,7 +129,14 @@ function methods:GetPropertyChangedSignal(name)
 end
 
 local Instance = { new = function(class) return newInstance(class) end }
-local UDim, UDim2 = STUB, STUB
+local UDim = STUB
+local UDim2 = {
+	new = STUB,
+	fromOffset = STUB,
+	fromScale = function(x, y)
+		return { X = { Scale = x, Offset = 0 }, Y = { Scale = y, Offset = 0 } }
+	end,
+}
 local Enum = setmetatable({
 	UserInputType = { MouseButton1 = "mouse", MouseMovement = "movement", Touch = "touch" },
 }, { __index = function() return STUB end })
