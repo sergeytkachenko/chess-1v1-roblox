@@ -1,0 +1,10 @@
+.env
+.env.*
+*.key
+*.pem
+.review/
+art/drafts/
+__pycache__/
+*.rbxlx.lock
+.DS_Store
+Thumbs.db
