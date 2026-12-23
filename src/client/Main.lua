@@ -59,13 +59,14 @@ end
 hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
-	play = function(mode) action:FireServer("play", mode) end,
+	play = function(mode, limit, increment) action:FireServer("play", mode, limit, increment) end,
 	bot = function(level) action:FireServer("bot", level) end,
 	leave = function() action:FireServer("leave") end,
 	resign = function() action:FireServer("resign") end,
 	draw = function() action:FireServer("draw") end,
 	rematch = function(level) action:FireServer("rematch", level) end,
 	mode = function(mode) action:FireServer("setMode", mode) end,
+	time = function(limit, increment) action:FireServer("setTime", limit, increment) end,
 	review = function() action:FireServer("openReview") end,
 	reviewJoin = function() action:FireServer("joinReview") end,
 	reviewDecline = function() action:FireServer("declineReview") end,
@@ -390,6 +391,8 @@ local function refreshHud()
 		phase = phase,
 		side = side,
 		mode = model:GetAttribute("Mode"),
+		limit = model:GetAttribute("TimeLimit"),
+		increment = model:GetAttribute("TimeIncrement"),
 		rival = rivalName,
 		face = rivalFace(model, phase, winner, model:GetAttribute("Moves")),
 		canReview = over and model:GetAttribute("Moves") ~= "",
@@ -784,13 +787,14 @@ RunService.Heartbeat:Connect(function()
 	end
 	local white, black = remaining("WhiteClock", "w"), remaining("BlackClock", "b")
 	local left = if side == "w" then white else black
-	if not rushed and model:GetAttribute("Phase") == "playing" and left >= 0 and left < Config.LOW_CLOCK_SECONDS then
+	local low = Config.lowClock(model:GetAttribute("TimeLimit"))
+	if not rushed and model:GetAttribute("Phase") == "playing" and left >= 0 and left < low then
 		rushed = true
 		Sounds.play("lowtime")
 	end
 	if side == "w" then
-		hud:setClocks(white, black)
+		hud:setClocks(white, black, low)
 	else
-		hud:setClocks(black, white)
+		hud:setClocks(black, white, low)
 	end
 end)

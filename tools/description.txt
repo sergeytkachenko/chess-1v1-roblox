@@ -11,7 +11,7 @@ Just want regular chess? Press "Classic chess" and play right away. No traitors.
 - Switch between the 3D and 2D board with one button
 - Go through every move with a talking coach after the game, alone or with your opponent
 - Drag pieces and plan your next move while your opponent thinks
-- 10 minutes each plus 5 seconds per move against real players
+- Pick your time: from 1 minute to 30, your own custom time, or no clock at all
 
 New to chess? Start with the easy bot!
 

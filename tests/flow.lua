@@ -155,7 +155,7 @@ do
 	check("unknown level ignored", attributes.Phase, "waiting")
 	match:addBot(player, "medium")
 	check("bot name", attributes.WhiteName, "Bot · Medium")
-	check("no clock with bot", attributes.WhiteClock, -1)
+	check("bot plays with the clock of the board", attributes.WhiteClock > 0, true)
 	check("bot opens the game", match:turnSide(), "b")
 	match:move(player, sq("e7"), sq("e5"), 0)
 	check("bot answers", #match.sans, 3)
@@ -172,6 +172,78 @@ do
 	check("rematch with an easier bot", attributes.Phase .. attributes.BlackName, "playingBot · Easy")
 	match:leave(player)
 	check("table is free", attributes.Phase .. attributes.WhiteName .. attributes.BlackName, "idle")
+end
+
+do
+	local match, attributes, site = newMatch()
+	local anna, oleh = newPlayer("Анна"), newPlayer("Олег")
+	local function time() return attributes.TimeLimit .. "+" .. attributes.TimeIncrement end
+	check("board starts with the usual time", time() .. " " .. site.seats.b.prompt.ObjectText, "600+5 Board 1 · Classic · 10 + 5")
+	match:setTime(anna, 60, 0)
+	check("stranger cannot change the time", time(), "600+5")
+	site.seats.w.prompt.fire(anna)
+	match:setTime(oleh, 60, 0)
+	check("only the waiting player sets the time", time(), "600+5")
+	for _, bad in ipairs({ { 0, 5 }, { 30, 0 }, { 90, 0 }, { 3660, 0 }, { 180, -1 }, { 180, 61 }, { 180, 1.5 }, { 0 / 0, 0 }, { math.huge, 0 }, { "180", 2 }, { 180, "2" }, { 180 }, {} }) do
+		match:setTime(anna, bad[1], bad[2])
+	end
+	check("bad times are ignored", time(), "600+5")
+	match:setTime(anna, 180, 2)
+	check("the time is on the sign", time() .. " " .. site.seats.b.prompt.ObjectText, "180+2 Board 1 · Classic · 3 + 2")
+	site.seats.b.prompt.fire(oleh)
+	check("both get the chosen time", attributes.WhiteClock .. " " .. attributes.BlackClock, "180 180")
+	match:setTime(anna, 600, 0)
+	check("no change during the game", time(), "180+2")
+	CLOCK.now += 10
+	play(match, { w = anna, b = oleh }, "e2e4")
+	check("chosen increment", attributes.WhiteClock, 180 - 10 + 2)
+	CLOCK.now += 181
+	match:checkClock()
+	check("chosen time runs out", attributes.Result, "Time is up. White wins")
+	match:askRematch(anna)
+	match:askRematch(oleh)
+	check("rematch keeps the time", attributes.Phase .. attributes.WhiteClock .. " " .. time(), "playing180 180+2")
+	match:leave(anna)
+	match:leave(oleh)
+	check("a free board forgets the time", time() .. " " .. site.seats.b.prompt.ObjectText, "600+5 Board 1 · Classic · 10 + 5")
+
+	site.seats.w.prompt.fire(anna)
+	match:setTime(anna, 0, 0)
+	check("no clock on the sign", site.seats.b.prompt.ObjectText, "Board 1 · Classic · No clock")
+	site.seats.b.prompt.fire(oleh)
+	CLOCK.now += 5000
+	match:checkClock()
+	check("no clock between players", attributes.Phase .. attributes.WhiteClock, "playing-1")
+	match:leave(anna)
+	match:leave(oleh)
+end
+
+do
+	for _, time in ipairs(Config.TIMES) do
+		check("popular time is allowed", Config.isTime(time.limit, time.increment), true)
+	end
+	check("time names", Config.timeName(60, 0) .. ", " .. Config.timeName(900, 10) .. ", " .. Config.timeName(0, 0), "1 min, 15 + 10, No clock")
+	check("low time depends on the game", Config.lowClock(60) .. " " .. Config.lowClock(180) .. " " .. Config.lowClock(1800), "10 22.5 30")
+
+	local match, attributes = newMatch()
+	local player = newPlayer("Швидка")
+	check("quick play takes the time", Match.quickPlay({ match }, player, "classic", 60, 0), true)
+	check("bot game has a clock", attributes.Phase .. attributes.WhiteClock .. " " .. attributes.BlackClock, "playing60 60")
+	check("bot hurries in a short game", match:moveTime("b") < 2, true)
+	match.clock.b = 4
+	check("bot hurries more when time is short", match:moveTime("b"), 0.1)
+	match.state.turn = Chess.BLACK
+	CLOCK.now += 5
+	match:checkClock()
+	check("bot can lose on time", attributes.Result, "Time is up. White wins")
+	match:leave(player)
+	Match.quickPlay({ match }, player, "classic")
+	check("quick play without a time has no clock", attributes.WhiteClock .. " " .. attributes.TimeLimit, "-1 0")
+	check("bot does not hurry without a clock", match:moveTime("b"), math.huge)
+	match:leave(player)
+	Match.quickPlay({ match }, player, "classic", 61, 0)
+	check("quick play ignores a bad time", attributes.WhiteClock .. " " .. attributes.TimeLimit, "-1 0")
+	match:leave(player)
 end
 
 -- 4. Режим «Зрадник».
@@ -584,7 +656,7 @@ do
 	check("unknown mode is ignored", attributes.Mode, "traitor")
 	match:setMode(anna, "classic")
 	check("first player picks classic", attributes.Mode, "classic")
-	check("seat prompt names the mode", site.seats.b.prompt.ObjectText, "Board 1 · Classic")
+	check("seat prompt names the mode", site.seats.b.prompt.ObjectText, "Board 1 · Classic · 10 + 5")
 	site.seats.b.prompt.fire(oleh)
 	check("classic starts at once", attributes.Phase, "playing")
 	match:setMode(anna, "traitor")

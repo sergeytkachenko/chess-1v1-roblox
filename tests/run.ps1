@@ -27,7 +27,8 @@ $views = (Get-Module 'Easing' 'src/client/Easing.lua') +
     (Get-Module 'Motions' 'src/client/Motions.lua') + (Get-Module 'BoardView' 'src/client/BoardView.lua')
 $windows = (Get-Module 'Kit' 'src/client/HudKit.lua') + (Get-Module 'Board2D' 'src/client/Board2D.lua') +
     (Get-Module 'HudMotions' 'src/client/HudMotions.lua') + (Get-Module 'Animals' 'src/client/Animals.lua') +
-    (Get-Module 'HudReview' 'src/client/HudReview.lua') + (Get-Module 'Hud' 'src/client/Hud.lua')
+    (Get-Module 'HudReview' 'src/client/HudReview.lua') + (Get-Module 'HudTime' 'src/client/HudTime.lua') +
+    (Get-Module 'Hud' 'src/client/Hud.lua')
 $main = [regex]::Replace((Read-Source 'src/client/Main.lua'), $require, '')
 
 $programs = [ordered]@{

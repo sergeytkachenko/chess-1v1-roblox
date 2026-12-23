@@ -59,6 +59,7 @@ $client = New-Item3D 'Folder' 'ChessClient' '' (
     (New-ScriptItem 'ModuleScript' 'HudKit' 'src\client\HudKit.lua') +
     (New-ScriptItem 'ModuleScript' 'HudMotions' 'src\client\HudMotions.lua') +
     (New-ScriptItem 'ModuleScript' 'HudReview' 'src\client\HudReview.lua') +
+    (New-ScriptItem 'ModuleScript' 'HudTime' 'src\client\HudTime.lua') +
     (New-ScriptItem 'ModuleScript' 'Motions' 'src\client\Motions.lua') +
     (New-ScriptItem 'ModuleScript' 'Sounds' 'src\client\Sounds.lua'))
 $playerScripts = New-Item3D 'StarterPlayerScripts' 'StarterPlayerScripts' '' $client

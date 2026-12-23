@@ -184,6 +184,7 @@ function ChessAI.choose(s, levelName, options)
 		winner = -s.turn
 	end
 
+	local budget = level.budget and math.min(level.budget, options.budget or level.budget)
 	local nodes, spent = 0, 0
 	local sliceStart = os.clock()
 	local stopped = false
@@ -203,7 +204,7 @@ function ChessAI.choose(s, levelName, options)
 				stopped = true
 			end
 		end
-		if level.budget and spent + elapsed > level.budget then
+		if budget and spent + elapsed > budget then
 			stopped = true
 		end
 	end

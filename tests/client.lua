@@ -145,6 +145,70 @@ match:leave(me)
 FLUSH()
 check("the board returns to its own mode", model:GetAttribute("Mode"), "traitor")
 check("classic start sound", sounds(), "start")
+
+local function named(name)
+	for _, item in ipairs(gui:GetDescendants()) do
+		if item.Name == name and visible(item) then return item end
+	end
+	return nil
+end
+local function step(name, times)
+	for _ = 1, times do
+		named(name).Activated:Fire()
+	end
+end
+local function boardTime()
+	return model:GetAttribute("TimeLimit") .. "+" .. model:GetAttribute("TimeIncrement")
+end
+check("home plays without a clock at first", shown("No clock") ~= nil, true)
+press("No clock")
+check("time window replaces the play button", shown("Choose the time") ~= nil and shown("Play"), nil)
+for _, time in ipairs({ "1 min", "2 + 1", "3 min", "3 + 2", "5 min", "5 + 3", "10 min", "10 + 5", "15 + 10", "30 min", "No clock", "Custom" }) do
+	check(time .. " is offered", shown(time) ~= nil, true)
+end
+press("Back")
+check("back to the play button", shown("Play") ~= nil and shown("Choose the time"), nil)
+press("No clock")
+press("3 + 2")
+check("home remembers the time", shown("Time: 3 + 2") ~= nil and shown("Play") ~= nil, true)
+press("Classic chess")
+check("classic chess starts with the time", model:GetAttribute("Phase") .. " " .. boardTime() .. " " .. model:GetAttribute("WhiteClock"), "playing 180+2 180")
+HEARTBEAT:Fire()
+check("clock is shown against the bot", shown("3:00") ~= nil, true)
+match:leave(me)
+FLUSH()
+STEP()
+press("Time: 3 + 2")
+press("Custom")
+check("custom starts from the chosen time", shown("Custom time") ~= nil and shown("Set 3 + 2") ~= nil, true)
+step("minutes5", 2)
+step("minutes1", 2)
+step("increment-5", 1)
+check("custom time is stepped", shown("Set 12 min") ~= nil, true)
+gui.AbsoluteSize = { X = 844, Y = 390 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+check("phone keeps the custom time", shown("Set 12 min") ~= nil and shown("Play"), nil)
+gui.AbsoluteSize = { X = 1280, Y = 720 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+step("minutes5", 20)
+step("increment5", 20)
+check("custom time has a top", shown("Set 60 + 60") ~= nil, true)
+step("minutes-5", 20)
+step("increment-1", 70)
+check("custom time has a bottom", shown("Set 1 min") ~= nil, true)
+press("Back")
+check("custom goes back to the list", shown("Choose the time") ~= nil, true)
+press("No clock")
+check("home forgets the clock again", shown("No clock") ~= nil and shown("Play") ~= nil, true)
+press("No clock")
+press("Custom")
+step("minutes5", 3)
+press("Back")
+press("Custom")
+check("abandoned custom time is forgotten", shown("Set 10 + 5") ~= nil, true)
+press("Back")
+press("Back")
+sounds()
 seats.w.prompt.Triggered:Fire(me)
 FLUSH()
 STEP()
@@ -158,9 +222,26 @@ check("classic is explained", shown("<b>Classic mode") ~= nil and shown("<b>Trai
 press("Traitor")
 check("traitor mode is back", model:GetAttribute("Mode") == "traitor" and shown("<b>Traitor mode") ~= nil and shown("<b>Classic mode"), nil)
 check("board makes room for the windows", RESERVED.pixels > 300, true)
+press("Time: 10 + 5")
+check("time window at the board", shown("Choose the time") ~= nil and shown("Easy bot"), nil)
+press("Custom")
+step("minutes-1", 3)
+step("increment1", 2)
+press("Set 7 + 7")
+check("custom time reaches the board", boardTime() .. tostring(shown("Time: 7 + 7") ~= nil and shown("Easy bot") ~= nil), "420+7true")
+gui.AbsoluteSize = { X = 844, Y = 390 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+check("phone offers the time too", shown("Time: 7 + 7") ~= nil and shown("Leave") ~= nil, true)
+gui.AbsoluteSize = { X = 1280, Y = 720 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+press("Time: 7 + 7")
+press("10 + 5")
+check("the usual time is back", boardTime(), "600+5")
+press("Time: 10 + 5")
 
 seats.b.prompt.Triggered:Fire(rival)
 FLUSH()
+check("a rival closes the time window", shown("Choose the time"), nil)
 check("countdown", shown("Pick your traitor") ~= nil and shown("15 s") ~= nil, true)
 CLOCK.now += 4
 HEARTBEAT:Fire()
