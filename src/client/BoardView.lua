@@ -25,6 +25,10 @@ local MARKS = {
 	move = { color = Color3.fromRGB(50, 160, 90), transparency = 0.15, height = 0.09, radius = 0.6 },
 	capture = { color = Color3.fromRGB(230, 70, 50), transparency = 0.3, height = 0.09, radius = 1.8 },
 	traitor = { color = Color3.fromRGB(170, 80, 230), transparency = 0.2, height = 0.06 },
+	-- Ходи наперед сині, як у chessground.
+	premove = { color = Color3.fromRGB(70, 110, 220), transparency = 0.3, height = 0.04 },
+	plan = { color = Color3.fromRGB(70, 110, 220), transparency = 0.15, height = 0.09, radius = 0.6 },
+	planCapture = { color = Color3.fromRGB(70, 110, 220), transparency = 0.4, height = 0.09, radius = 1.8 },
 }
 
 local function newFolder(name, parent)
@@ -45,7 +49,9 @@ function BoardView.new(model, parent)
 			position = newFolder("PositionMarks", folder),
 			selection = newFolder("SelectionMarks", folder),
 			traitor = newFolder("TraitorMarks", folder),
+			premove = newFolder("PremoveMarks", folder),
 		},
+		flat = nil, -- плоска дошка (Board2D), якщо за цією дошкою сидить гравець
 		pieces = {}, -- [клітинка] = { model, piece }
 		audible = false, -- звук чути лише на своїй дошці
 		onDefect = nil, -- функція(клітинка, фігура): щойно почалася сцена зради
@@ -354,24 +360,45 @@ function BoardView:hover(sq)
 	end
 end
 
--- moves: список легальних ходів вибраної фігури.
-function BoardView:showSelection(sq, moves)
+-- moves: список ходів вибраної фігури. planned: це ходи наперед, а не легальні ходи цієї миті.
+function BoardView:showSelection(sq, moves, planned)
 	local folder = self.markFolders.selection
 	folder:ClearAllChildren()
 	self:hover(sq)
-	if not sq then
-		return
-	end
-	self:mark(folder, sq, "selected")
-	local seen = {}
-	for _, move in ipairs(moves) do
+	local targets, seen = {}, {}
+	for _, move in ipairs(if sq then moves else {}) do
 		local _, to = Chess.decode(move)
 		if not seen[to] then -- перетворення дає чотири ходи на одну клітинку
 			seen[to] = true
 			local takes = self.state.board[to] ~= 0
 				or (to == self.state.ep and math.abs(self.state.board[sq]) == Chess.PAWN)
-			Effects.grow(self:mark(folder, to, if takes then "capture" else "move"))
+			targets[#targets + 1] = { to = to, takes = takes, planned = planned }
 		end
+	end
+	if sq then
+		self:mark(folder, sq, "selected")
+		for _, target in ipairs(targets) do
+			local style = if planned
+				then (if target.takes then "planCapture" else "plan")
+				else (if target.takes then "capture" else "move")
+			Effects.grow(self:mark(folder, target.to, style))
+		end
+	end
+	if self.flat then
+		self.flat:showSelection(sq, targets)
+	end
+end
+
+-- Хід наперед, що чекає своєї черги: { from, to } або nil.
+function BoardView:showPremove(planned)
+	local folder = self.markFolders.premove
+	folder:ClearAllChildren()
+	if planned then
+		self:mark(folder, planned.from, "premove")
+		self:mark(folder, planned.to, "premove")
+	end
+	if self.flat then
+		self.flat:showPremove(planned)
 	end
 end
 
@@ -391,6 +418,9 @@ function BoardView:showTraitors(squares)
 		if #squares > 1 then -- кілька клітинок спалахують по черзі, разом із картками у вікні
 			Effects.appear(part, 0.23 + order * 0.12)
 		end
+	end
+	if self.flat then
+		self.flat:showTraitors(squares)
 	end
 end
 
@@ -427,6 +457,7 @@ function BoardView:apply(position, joined)
 		self:rebuild(board)
 	end
 	self.gameId, self.ply, self.state = gameId, ply, state
+	self.from, self.to = from, to
 	self:showTray(board, joined)
 
 	local folder = self.markFolders.position
@@ -441,12 +472,18 @@ function BoardView:apply(position, joined)
 	if self.inCheck and not (animated and from ~= to) then -- після ходу підсвітку вмикає alarmKing
 		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
 	end
+	if self.flat then
+		self.flat:apply(self, animated)
+	end
 	self:showSelection(nil)
 	return true
 end
 
 -- Яка клітинка під точкою екрана: можна тицяти і в клітинку, і в саму фігуру.
 function BoardView:pick(screenPosition)
+	if self.flat and self.flat.visible then
+		return self.flat:pick(screenPosition)
+	end
 	local camera = workspace.CurrentCamera
 	local ray = camera:ScreenPointToRay(screenPosition.X, screenPosition.Y)
 	local params = RaycastParams.new()

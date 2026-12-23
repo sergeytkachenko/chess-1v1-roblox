@@ -2,7 +2,7 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX34"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
+<Item class="Lighting" referent="RBX35"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
 <Item class="ReplicatedStorage" referent="RBX9"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX8"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
@@ -494,6 +494,46 @@ function Chess.legalMoves(s)
 	return legal
 end
 
+-- Куди фігура з клітинки sq могла б піти на порожній дошці. Це для ходів наперед (premove):
+-- поки ходить суперник, позиція ще зміниться, тому, як і chessground, дивимося лише на форму ходу.
+function Chess.premoveTargets(s, sq)
+	local piece = s.board[sq]
+	local kind, color = math.abs(piece), if piece > 0 then WHITE else BLACK
+	local list = {}
+	if kind == PAWN then
+		for _, to in ipairs(if color == WHITE then WHITE_HITS[sq] else BLACK_HITS[sq]) do
+			list[#list + 1] = to
+		end
+		local ahead = sq + 8 * color
+		if ahead >= 1 and ahead <= 64 then
+			list[#list + 1] = ahead
+			if rankOf(sq) == (if color == WHITE then 2 else 7) then
+				list[#list + 1] = ahead + 8 * color
+			end
+		end
+	elseif kind == KNIGHT or kind == KING then
+		for _, to in ipairs(if kind == KNIGHT then KNIGHT_STEPS[sq] else KING_STEPS[sq]) do
+			list[#list + 1] = to
+		end
+		if kind == KING and sq == (if color == WHITE then 5 else 61) then
+			if band(s.castling, if color == WHITE then CASTLE_WK else CASTLE_BK) ~= 0 then
+				list[#list + 1] = sq + 2
+			end
+			if band(s.castling, if color == WHITE then CASTLE_WQ else CASTLE_BQ) ~= 0 then
+				list[#list + 1] = sq - 2
+			end
+		end
+	elseif kind ~= 0 then
+		-- Перші чотири промені прямі, решта діагональні.
+		for d = if kind == BISHOP then 5 else 1, if kind == ROOK then 4 else 8 do
+			for _, to in ipairs(RAYS[sq][d]) do
+				list[#list + 1] = to
+			end
+		end
+	end
+	return list
+end
+
 ---------------------------------------------------------------------------
 -- Режим «Зрадник»: одна ворожа фігура може перейти на бік того, чий хід
 ---------------------------------------------------------------------------
@@ -689,6 +729,20 @@ local Config = {
 		win = { id = 112346727554774, volume = 0.8 },
 		lose = { id = 74537474569109, volume = 0.7 },
 		draw = { id = 83132733010619, volume = 0.7 },
+	},
+
+	-- Плоска дошка (2D) за компонентом ChessBoard дизайн-системи Traitor Chess: її фігури й кольори клітинок.
+	-- Картинки складає art/board2d/build.ps1 (див. art/board2d/README.md). board і pieces — номери
+	-- завантажених у Roblox картинок. На аркуші pieces комірки лежать по columns у ряду,
+	-- кожна cell x cell пікселів: білі (пішак, кінь, слон, тура, ферзь, король), так само чорні,
+	-- потім позначки: хід, взяття, шах, хід наперед, взяття наперед.
+	-- ПОКИ ЩО тут номери попередніх картинок (фігури Cburnett з Wikimedia Commons, темна клітинка #b58863):
+	-- нові board.png і pieces.png уже зібрано й завантажено в Roblox, лишилося вписати сюди їхні номери.
+	FLAT = {
+		board = 78117996632885,
+		pieces = 126497826537557,
+		cell = 204,
+		columns = 5,
 	},
 
 	COLORS = {
@@ -3029,7 +3083,7 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX33"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX32"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX31"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX34"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX33"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX32"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -3040,6 +3094,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local Board2D = require(script.Parent:WaitForChild("Board2D"))
 local Review = require(ReplicatedStorage.Shared:WaitForChild("Review"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
@@ -3054,13 +3109,15 @@ local action = remotes:WaitForChild("Action")
 
 player.PlayerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
-local CAMERA_NAMES = { angle = "Angled camera", top = "Top camera", free = "Free camera" }
+local CAMERA_NAMES = { angle = "Angled camera", flat = "2D board", top = "Top camera", free = "Free camera" }
 
 local views = {} -- усі дошки
 local mine, side -- дошка, за якою сидить гравець, і його колір
 local selected -- вибрана клітинка
 local legal = {} -- легальні ходи поточної позиції, якщо хід наш
 local sentAt -- коли відправили хід, на який сервер ще не відповів
+local premove -- { from, to }: хід наперед; зіграється сам, щойно настане наша черга
+local pressed -- { sq, wasSelected }: своя фігура, на якій зараз тримають палець чи кнопку миші
 local heardPhase -- для якої фази своєї партії вже програно звук
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає), і яка це фігура
 
@@ -3073,7 +3130,8 @@ local PREFIX = { w = "White", b = "Black" }
 local OTHER = { w = "b", b = "w" }
 local EASIER = { hard = "medium", medium = "easy" }
 local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
-local hud, betray, choose
+local flat = Board2D.new() -- плоска дошка: показує ту саму партію картинками
+local hud, betray, choose, send, findMove
 hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
@@ -3092,8 +3150,15 @@ hud = Hud.new({
 	reviewSolo = function() action:FireServer("soloReview") end,
 	reviewCall = function() action:FireServer("callReview") end,
 	voice = function(line) return Sounds.speak(line) end,
-	camera = function() hud:showToast(CAMERA_NAMES[CameraRig.nextMode()], Chess.ROOK) end,
-	reserve = CameraRig.reserveRight,
+	camera = function()
+		local mode = CameraRig.nextMode()
+		flat:setEnabled(mode == "flat")
+		hud:showToast(CAMERA_NAMES[mode], Chess.ROOK)
+	end,
+	reserve = function(pixels)
+		CameraRig.reserveRight(pixels)
+		flat:reserve(pixels)
+	end,
 })
 
 remotes:WaitForChild("Toast").OnClientEvent:Connect(function(message)
@@ -3121,6 +3186,11 @@ end
 
 local function canMove()
 	return mine ~= nil and not scene and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
+end
+
+-- Суперник думає, тож можна задумати хід наперед.
+local function canPremove()
+	return mine ~= nil and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) ~= side
 end
 
 -- Мій зрадник у цій партії або nil, якщо його ще не вибрано чи вже немає.
@@ -3216,8 +3286,13 @@ end
 
 local function select(sq)
 	selected = sq
-	local moves = {}
-	if sq then
+	local moves, planned = {}, false
+	if sq and canPremove() then
+		planned = true
+		for _, to in ipairs(Chess.premoveTargets(mine.state, sq)) do
+			moves[#moves + 1] = Chess.encode(sq, to, 0)
+		end
+	elseif sq then
 		for _, move in ipairs(legal) do
 			if Chess.decode(move) == sq then
 				moves[#moves + 1] = move
@@ -3225,8 +3300,15 @@ local function select(sq)
 		end
 	end
 	if mine then
-		mine:showSelection(sq, moves)
+		mine:showSelection(sq, moves, planned)
 		hud:setHint(hint())
+	end
+end
+
+local function setPremove(planned)
+	premove = planned
+	if mine then
+		mine:showPremove(planned)
 	end
 end
 
@@ -3470,16 +3552,20 @@ local function refresh()
 	if newMine ~= mine or newSide ~= side then
 		if mine then
 			mine:showSelection(nil)
+			setPremove(nil)
 			mine:showTraitors({})
 			mine.audible = false
+			mine.flat = nil
 			mine.model.SignAnchor.Sign.Enabled = true
 			endScene()
 		end
 		mine, side = newMine, newSide
+		flat:attach(mine, side)
 		selected, sentAt = nil, nil
 		hud:hidePromotion()
 		if mine then
 			mine.audible = true
+			mine.flat = flat
 			mine.model.SignAnchor.Sign.Enabled = false -- табличка заступала б дошку
 			CameraRig.focus(mine.origin, side)
 		else
@@ -3493,8 +3579,19 @@ local function refresh()
 	end
 
 	legal = if canMove() then Chess.legalMoves(Chess.clone(mine.state)) else {}
-	if not canMove() then
+	if not canMove() and not canPremove() then
 		select(nil)
+	end
+	if premove and canMove() then
+		-- Настала наша черга: задуманий хід грається сам, якщо він іще можливий. Пішак стає ферзем.
+		local planned = premove
+		setPremove(nil)
+		local promotion = findMove(planned.from, planned.to)
+		if promotion then
+			send(planned.from, planned.to, if promotion == 0 then 0 else Chess.QUEEN)
+		end
+	elseif premove and mine.model:GetAttribute("Phase") ~= "playing" then
+		setPremove(nil)
 	end
 	if mine then
 		-- У розборі зрадників показуємо лише в кінцевій позиції: раніше вони стояли деінде.
@@ -3509,14 +3606,51 @@ local function refresh()
 end
 
 ---------------------------------------------------------------------------
--- Хід мишею або пальцем: спершу фігура, потім клітинка
+-- Хід мишею або пальцем: спершу фігура, потім клітинка. На плоскій дошці фігуру можна й перетягнути.
 ---------------------------------------------------------------------------
 
-local function send(from, to, promotion)
+function send(from, to, promotion)
 	sentAt = os.clock()
 	learned.move = true
 	select(nil)
 	action:FireServer("move", from, to, promotion)
+end
+
+-- Чи є легальний хід із from на to: nil — немає, інакше 0 або фігура перетворення (тоді їх чотири).
+function findMove(from, to)
+	for _, move in ipairs(legal) do
+		local moveFrom, moveTo, promotion = Chess.decode(move)
+		if moveFrom == from and moveTo == to then
+			return promotion
+		end
+	end
+	return nil
+end
+
+-- Іде фігурою з from на to. Каже, що вийшло: "sent" — хід пішов на сервер, "asked" — питаємо,
+-- ким стане пішак, "planned" — хід задумано наперед, nil — так піти не можна.
+local function go(from, to)
+	if canPremove() then
+		if not table.find(Chess.premoveTargets(mine.state, from), to) then
+			return nil
+		end
+		select(nil)
+		setPremove({ from = from, to = to })
+		return "planned"
+	end
+	local promotion = findMove(from, to)
+	if promotion == nil then
+		return nil
+	elseif promotion == 0 then
+		send(from, to, 0)
+		return "sent"
+	end
+	hud:askPromotion(mine.state.turn, function(kind)
+		if canMove() then
+			send(from, to, kind)
+		end
+	end)
+	return "asked"
 end
 
 function betray()
@@ -3538,13 +3672,15 @@ function choose(sq)
 	end
 end
 
-local function onTap(position)
+local function onPress(position)
+	pressed = nil
 	if canChoose() then
 		choose(mine:pick(position))
 		return
 	end
+	local moving = canMove()
 	-- Якщо сервер мовчить понад дві секунди, дозволяємо спробувати ще раз.
-	if not canMove() or hud.promotion.Visible or (sentAt and os.clock() - sentAt < 2) then
+	if not (moving or canPremove()) or hud.promotion.Visible or (moving and sentAt and os.clock() - sentAt < 2) then
 		return
 	end
 	local sq = mine:pick(position)
@@ -3552,35 +3688,64 @@ local function onTap(position)
 		select(nil)
 		return
 	end
-
-	if selected then
-		for _, move in ipairs(legal) do
-			local from, to, promotion = Chess.decode(move)
-			if from == selected and to == sq then
-				if promotion == 0 then
-					send(from, to, 0)
-				else
-					hud:askPromotion(mine.state.turn, function(kind)
-						if canMove() then
-							send(from, to, kind)
-						end
-					end)
-				end
-				return
-			end
-		end
+	if premove then
+		setPremove(nil) -- дотик до дошки скасовує задуманий хід
+	end
+	if selected and selected ~= sq and go(selected, sq) then
+		return
 	end
 
-	local own = mine.state.board[sq] * mine.state.turn > 0
-	select(if own and sq ~= selected then sq else nil)
+	local own = mine.state.board[sq] * (if side == "w" then Chess.WHITE else Chess.BLACK) > 0
+	if not own then
+		select(nil)
+	elseif flat.visible then
+		-- На плоскій дошці фігуру беруть: вона поїде за вказівником, а що з нею робити, вирішить відпускання.
+		pressed = { sq = sq, wasSelected = selected == sq }
+		if selected ~= sq then
+			select(sq)
+		end
+		flat:startDrag(sq, position)
+	else
+		select(if sq ~= selected then sq else nil)
+	end
+end
+
+local function onRelease(position)
+	local press = pressed
+	pressed = nil
+	if not press then
+		return
+	end
+	local from = flat:carrying()
+	local to = if from and mine then mine:pick(position) else nil
+	local result = if to and to ~= from and selected == from then go(from, to) else nil
+	-- Після відправленого ходу фігура лишається там, куди її поставили; інакше вертається.
+	flat:endDrag(if result == "sent" then to else nil)
+	-- Удруге клацнули ту саму фігуру або винесли її за дошку: вибір знято.
+	if not result and press.wasSelected and selected == press.sq and (to == nil or to == press.sq) then
+		select(nil)
+	end
+end
+
+local function isPointer(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if processed then
-		return
+	if not processed and isPointer(input) then
+		onPress(input.Position)
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		onTap(input.Position)
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if pressed and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		flat:dragTo(input.Position)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if isPointer(input) then
+		onRelease(input.Position)
 	end
 end)
 
@@ -3685,7 +3850,483 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Animals</string><ProtectedString name="Source"><![CDATA[-- Звірятка: боти (їжак, лис, вовк) і тренер (сова), а ще портрет суперника-людини.
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Board2D</string><ProtectedString name="Source"><![CDATA[-- Плоска дошка (2D): та сама партія картинками на екрані, як у шахових застосунках.
+-- Виглядає за компонентом ChessBoard дизайн-системи Traitor Chess: її фігури й кольори клітинок
+-- (картинки в art/board2d). Поводиться як дошка lichess: фігури можна перетягувати, ходи — задумувати наперед.
+-- Позицію, вибір і позначки їй передає BoardView своєї дошки.
+
+local ContentProvider = game:GetService("ContentProvider")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Chess = require(ReplicatedStorage.Shared.Chess)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Kit = require(script.Parent:WaitForChild("HudKit"))
+local Motions = require(script.Parent:WaitForChild("Motions"))
+
+local Board2D = {}
+Board2D.__index = Board2D
+
+local make, colors = Kit.make, Kit.colors
+local MARGIN = 12 -- поля між дошкою й краями вільного місця
+local CELL = UDim2.fromScale(1 / 8, 1 / 8)
+local DRAG_DISTANCE = 3 -- на скільки пікселів треба зрушити фігуру, щоб вона поїхала за вказівником
+local GHOST = 0.7 -- прозорість тіні, що лишається на клітинці, поки фігуру тягнуть
+-- Суцільні позначки клітинок, звичні кольори шахових сайтів.
+local MARKS = {
+	last = { color = Color3.fromRGB(155, 199, 0), transparency = 0.59 },
+	selected = { color = Color3.fromRGB(20, 85, 30), transparency = 0.5 },
+	premove = { color = Color3.fromRGB(20, 30, 85), transparency = 0.5 },
+	traitor = { color = colors.violet, transparency = 0.3 },
+}
+-- Позначки з градієнтом лежать на аркуші після дванадцяти фігур.
+local SHEET = { move = 12, capture = 13, check = 14, plan = 15, planCapture = 16 }
+-- Написи на клітинках: частки клітинки за макетом, де клітинка 56 пікселів, а напис 12.
+local COORD_SIZE, COORD_X, COORD_Y = 12 / 56, 4 / 56, 3 / 56
+
+local function layer(name, order, parent)
+	return make("Frame", {
+		Name = name,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = order,
+		Parent = parent,
+	})
+end
+
+local function asset(id)
+	return "rbxassetid://" .. string.format("%d", id)
+end
+
+-- Де на аркуші лежить комірка index. Без крайнього пікселя, щоб не підмішувалася сусідня.
+local function sheetOffset(index)
+	local flat = Config.FLAT
+	return Vector2.new(index % flat.columns * flat.cell + 1, index // flat.columns * flat.cell + 1)
+end
+
+-- Картинка завбільшки з клітинку, що показує одну комірку аркуша.
+local function sprite(name, index, position, parent)
+	return make("ImageLabel", {
+		Name = name,
+		BackgroundTransparency = 1,
+		Position = position,
+		Size = CELL,
+		Image = asset(Config.FLAT.pieces),
+		ImageRectOffset = sheetOffset(index),
+		ImageRectSize = Vector2.new(Config.FLAT.cell - 2, Config.FLAT.cell - 2),
+		Parent = parent,
+	})
+end
+
+local function pieceIndex(piece)
+	return math.abs(piece) - 1 + (if piece < 0 then 6 else 0)
+end
+
+-- Міняє фігуру на вже поставленій картинці.
+local function setPiece(label, piece)
+	label.ImageRectOffset = sheetOffset(pieceIndex(piece))
+	label:SetAttribute("Piece", piece)
+end
+
+function Board2D.new()
+	local self = setmetatable({
+		enabled = false, -- гравець увімкнув плоску дошку
+		visible = false, -- і зараз сидить за дошкою
+		reserved = 0, -- скільки пікселів праворуч займають вікна гри
+		side = "w",
+		pieces = {}, -- [клітинка] = картинка фігури
+		targets = {},
+		traitors = {},
+		dragging = nil, -- { sq, label, start, moved, ghost }: фігура, яку взяв гравець
+		dropped = nil, -- { from, to }: хід, зроблений перетягуванням, на який сервер ще не відповів
+	}, Board2D)
+	self.gui = make("ScreenGui", {
+		Name = "ChessBoard2D",
+		ResetOnSpawn = false,
+		DisplayOrder = -1, -- під вікнами гри
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+		ClipToDeviceSafeArea = false,
+		Enabled = false,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	-- Тло закриває об'ємну дошку, і за виріз камери теж.
+	make("Frame", {
+		Name = "Backdrop",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(3, 3),
+		BackgroundColor3 = colors.ink,
+		BorderSizePixel = 0,
+		Parent = self.gui,
+	})
+	self.board = make("ImageLabel", {
+		Name = "Board",
+		BackgroundColor3 = colors.lightSquare, -- поки картинка вантажиться
+		BorderSizePixel = 0,
+		Image = asset(Config.FLAT.board),
+		Parent = self.gui,
+	}, {
+		Kit.corner(6),
+	})
+	self.markLayer = layer("Marks", 1, self.board)
+	self.coordLayer = layer("Coordinates", 2, self.board)
+	self.ghostLayer = layer("Ghosts", 3, self.board)
+	self.pieceLayer = layer("Pieces", 4, self.board)
+	self.targetLayer = layer("Targets", 5, self.board)
+	self.dragLayer = layer("Drag", 6, self.board)
+
+	self.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		self:fit()
+	end)
+	self:fit()
+	self:drawCoordinates()
+	-- Картинки вантажимо заздалегідь, щоб дошка не з'являлася порожньою.
+	task.spawn(pcall, function()
+		ContentProvider:PreloadAsync({ asset(Config.FLAT.board), asset(Config.FLAT.pieces) })
+	end)
+	return self
+end
+
+---------------------------------------------------------------------------
+-- Місце на екрані
+---------------------------------------------------------------------------
+
+-- Дошка стає посередині вільного місця ліворуч від вікон гри.
+function Board2D:fit()
+	local screen = self.gui.AbsoluteSize
+	local free = workspace.CurrentCamera.ViewportSize.X - self.reserved - self.gui.AbsolutePosition.X
+	free = math.max(math.min(free, screen.X), screen.Y / 2)
+	local size = math.max(8, math.floor(math.min(free, screen.Y)) - MARGIN * 2)
+	size -= size % 8 -- клітинки на цілих пікселях, без щілин
+	self.board.Size = UDim2.fromOffset(size, size)
+	self.board.Position = UDim2.fromOffset(math.floor((free - size) / 2), math.floor((screen.Y - size) / 2))
+end
+
+function Board2D:reserve(pixels)
+	self.reserved = pixels
+	self:fit()
+end
+
+-- Стовпець і ряд клітинки, рахуючи від лівого верхнього кута так, як бачить гравець.
+function Board2D:cell(sq)
+	local file, rank = Chess.fileOf(sq), Chess.rankOf(sq)
+	if self.side == "b" then
+		return 8 - file, rank - 1
+	end
+	return file - 1, 8 - rank
+end
+
+function Board2D:place(sq)
+	local column, row = self:cell(sq)
+	return UDim2.fromScale(column / 8, row / 8)
+end
+
+-- Яка клітинка під точкою екрана.
+function Board2D:pick(screenPosition)
+	local corner, size = self.board.AbsolutePosition, self.board.AbsoluteSize
+	local column = math.floor((screenPosition.X - corner.X) / size.X * 8)
+	local row = math.floor((screenPosition.Y - corner.Y) / size.Y * 8)
+	if column < 0 or column > 7 or row < 0 or row > 7 then
+		return nil
+	end
+	if self.side == "b" then
+		return row * 8 + 8 - column
+	end
+	return (7 - row) * 8 + column + 1
+end
+
+---------------------------------------------------------------------------
+-- Що намальовано
+---------------------------------------------------------------------------
+
+-- Літери в нижньому ряду справа внизу клітинки, цифри в лівому стовпці зліва вгорі, усі кольору ink.
+function Board2D:drawCoordinates()
+	self.coordLayer:ClearAllChildren()
+	-- corner: у якому куті клітинки стоїть напис (0 — лівий верхній, 1 — правий нижній).
+	local function note(caption, column, row, corner)
+		make("TextLabel", {
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(corner, corner),
+			Position = UDim2.fromScale(
+				(column + corner + (1 - 2 * corner) * COORD_X) / 8,
+				(row + corner + (1 - 2 * corner) * COORD_Y) / 8
+			),
+			Size = UDim2.fromScale(COORD_SIZE / 8, COORD_SIZE / 8),
+			FontFace = Kit.face("strong"),
+			Text = caption,
+			TextScaled = true,
+			TextColor3 = colors.ink,
+			TextXAlignment = if corner == 0 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right,
+			Parent = self.coordLayer,
+		})
+	end
+	local white = self.side ~= "b"
+	for i = 0, 7 do
+		note(string.char(if white then 97 + i else 104 - i), i, 7, 1)
+		note(tostring(if white then 8 - i else i + 1), 0, i, 0)
+	end
+end
+
+function Board2D:addPiece(sq, piece, parent)
+	local label = sprite(Chess.squareName(sq), pieceIndex(piece), self:place(sq), parent)
+	label:SetAttribute("Piece", piece)
+	return label
+end
+
+function Board2D:drawPieces()
+	self.pieceLayer:ClearAllChildren()
+	self.ghostLayer:ClearAllChildren()
+	self.dragLayer:ClearAllChildren()
+	self.pieces, self.dragging, self.dropped = {}, nil, nil
+	for sq = 1, 64 do
+		local piece = if self.squares then self.squares[sq] else 0
+		if piece ~= 0 then
+			self.pieces[sq] = self:addPiece(sq, piece, self.pieceLayer)
+		end
+	end
+end
+
+function Board2D:drawMarks()
+	self.markLayer:ClearAllChildren()
+	local function mark(sq, style)
+		return make("Frame", {
+			Name = style,
+			BackgroundColor3 = MARKS[style].color,
+			BackgroundTransparency = MARKS[style].transparency,
+			BorderSizePixel = 0,
+			Position = self:place(sq),
+			Size = CELL,
+			Parent = self.markLayer,
+		})
+	end
+	if self.from and self.from > 0 then
+		mark(self.from, "last")
+		if self.to ~= self.from then
+			mark(self.to, "last")
+		end
+	end
+	if self.check then
+		sprite("check", SHEET.check, self:place(self.check), self.markLayer)
+	end
+	for _, sq in ipairs(self.traitors) do
+		mark(sq, "traitor")
+	end
+	if self.planned then
+		mark(self.planned.from, "premove")
+		mark(self.planned.to, "premove")
+	end
+	if self.selected then
+		mark(self.selected, "selected")
+	end
+end
+
+-- Куди може піти вибрана фігура: крапка на вільній клітинці, кутики довкола чужої фігури.
+-- Ходи наперед сині.
+function Board2D:drawTargets()
+	self.targetLayer:ClearAllChildren()
+	for _, target in ipairs(self.targets) do
+		local style = if target.planned
+			then (if target.takes then "planCapture" else "plan")
+			else (if target.takes then "capture" else "move")
+		sprite(style, SHEET[style], self:place(target.to), self.targetLayer)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Рух
+---------------------------------------------------------------------------
+
+function Board2D:slide(label, from, to, delay)
+	label.Position = self:place(from)
+	label.ZIndex = 2 -- понад фігурами, що стоять
+	local info = TweenInfo.new(Motions.MOVE, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay)
+	TweenService:Create(label, info, { Position = self:place(to) }):Play()
+end
+
+-- Після затримки робить action, якщо картинка label досі стоїть на клітинці sq.
+function Board2D:later(seconds, sq, action)
+	local label = self.pieces[sq]
+	task.delay(seconds, function()
+		if self.pieces[sq] == label then
+			action(label)
+		end
+	end)
+end
+
+-- Нова позиція вже намальована; before — позиція до ходу.
+-- carried: фігуру гравець сам переніс на місце, тож їхати їй уже не треба.
+function Board2D:animate(before, from, to, carried)
+	local final = self.squares[to]
+	if from == to then -- зрада: фігура міняє колір посеред сцени, як і об'ємна
+		setPiece(self.pieces[to], before[to])
+		self:later(Motions.SWAP, to, function(label)
+			setPiece(label, final)
+		end)
+		return
+	end
+
+	local mover = before[from]
+	local kind = math.abs(mover)
+	if not carried then
+		local victimSquare = to
+		if kind == Chess.PAWN and before[to] == 0 and Chess.fileOf(from) ~= Chess.fileOf(to) then
+			victimSquare = to - 8 * math.sign(mover) -- взяття на проході
+		end
+		if before[victimSquare] ~= 0 then
+			-- Збита фігура стоїть, доки до неї не долетять.
+			local ghost = self:addPiece(victimSquare, before[victimSquare], self.ghostLayer)
+			task.delay(Motions.MOVE, function()
+				ghost:Destroy()
+			end)
+		end
+		self:slide(self.pieces[to], from, to, 0)
+		if final ~= mover then -- пішак перетворюється, коли дійде
+			setPiece(self.pieces[to], mover)
+			self:later(Motions.MOVE, to, function(label)
+				setPiece(label, final)
+			end)
+		end
+	end
+	if kind == Chess.KING and math.abs(to - from) == 2 then
+		local rookFrom = if to > from then from + 3 else from - 4
+		local rook = self.pieces[(from + to) // 2]
+		if rook then
+			self:slide(rook, rookFrom, (from + to) // 2, if carried then 0 else Motions.ROOK_DELAY)
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Перетягування
+---------------------------------------------------------------------------
+
+-- Гравець натиснув на свою фігуру. Поїде вона, коли вказівник зрушить.
+function Board2D:startDrag(sq, position)
+	self:endDrag()
+	local label = self.pieces[sq]
+	if label then
+		self.dragging = { sq = sq, label = label, start = position, moved = false }
+	end
+end
+
+-- Фігура їде за вказівником, а на клітинці лишається її тінь.
+function Board2D:dragTo(position)
+	local drag = self.dragging
+	if not drag then
+		return
+	end
+	if not drag.moved then
+		if math.abs(position.X - drag.start.X) + math.abs(position.Y - drag.start.Y) < DRAG_DISTANCE then
+			return
+		end
+		drag.moved = true
+		drag.ghost = self:addPiece(drag.sq, drag.label:GetAttribute("Piece"), self.ghostLayer)
+		drag.ghost.ImageTransparency = GHOST
+		drag.label.AnchorPoint = Vector2.new(0.5, 0.5)
+		drag.label.Parent = self.dragLayer
+	end
+	local corner = self.board.AbsolutePosition
+	drag.label.Position = UDim2.fromOffset(position.X - corner.X, position.Y - corner.Y)
+end
+
+-- З якої клітинки зараз тягнуть фігуру; nil — не тягнуть (або лише натиснули).
+function Board2D:carrying()
+	local drag = self.dragging
+	return if drag and drag.moved then drag.sq else nil
+end
+
+-- Гравець відпустив фігуру. target: клітинка, на яку нею пішли; nil — вона вертається додому.
+function Board2D:endDrag(target)
+	local drag = self.dragging
+	self.dragging = nil
+	if not drag or not drag.moved then
+		return
+	end
+	drag.ghost:Destroy()
+	local label = drag.label
+	label.AnchorPoint = Vector2.new(0, 0)
+	label.Position = self:place(target or drag.sq)
+	label.ZIndex = 2 -- понад фігурою, яку вона б'є
+	label.Parent = self.pieceLayer
+	if target then
+		-- Фігура чекає на новому місці відповіді сервера. Якщо він не прийняв хід, малюємо все як було.
+		local dropped = { from = drag.sq, to = target }
+		self.dropped = dropped
+		task.delay(2, function()
+			if self.dropped == dropped then
+				self:drawPieces()
+			end
+		end)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Що каже BoardView
+---------------------------------------------------------------------------
+
+-- Позиція дошки view змінилася. animated: це один хід, який варто показати рухом.
+function Board2D:apply(view, animated)
+	local before, dropped = self.squares, self.dropped
+	self.squares = table.clone(view.state.board)
+	self.from, self.to = view.from, view.to
+	self.check = if view.inCheck then Chess.kingSquare(view.state, view.state.turn) else nil
+	self:drawPieces()
+	self:drawMarks()
+	if animated and before and self.visible then
+		local carried = dropped ~= nil and dropped.from == self.from and dropped.to == self.to
+		self:animate(before, self.from, self.to, carried)
+	end
+end
+
+-- targets: список { to = клітинка, takes = чи це взяття, planned = чи це хід наперед }.
+function Board2D:showSelection(sq, targets)
+	self.selected, self.targets = sq, targets
+	self:drawMarks()
+	self:drawTargets()
+end
+
+function Board2D:showTraitors(squares)
+	self.traitors = squares
+	self:drawMarks()
+end
+
+-- Хід наперед, що чекає своєї черги: { from, to } або nil.
+function Board2D:showPremove(planned)
+	self.planned = planned
+	self:drawMarks()
+end
+
+function Board2D:refreshVisibility()
+	self.visible = self.enabled and self.view ~= nil
+	self.gui.Enabled = self.visible
+end
+
+-- За якою дошкою сидить гравець і яким кольором; nil — він устав.
+function Board2D:attach(view, side)
+	self.view, self.side = view, side or "w"
+	self.squares, self.from, self.to, self.check = nil, nil, nil, nil
+	self.selected, self.targets, self.traitors, self.planned = nil, {}, {}, nil
+	self:drawCoordinates()
+	if view and view.state then
+		self:apply(view, false)
+	else
+		self:drawPieces()
+		self:drawMarks()
+	end
+	self:drawTargets()
+	self:refreshVisibility()
+end
+
+function Board2D:setEnabled(enabled)
+	self.enabled = enabled
+	self:refreshVisibility()
+end
+
+return Board2D
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Animals</string><ProtectedString name="Source"><![CDATA[-- Звірятка: боти (їжак, лис, вовк) і тренер (сова), а ще портрет суперника-людини.
 -- Звірятко складене з округлих прямокутників у сітці 120 x 120, тож підлаштовується
 -- під будь-який розмір і рухається без жодної картинки.
 
@@ -4020,7 +4661,7 @@ end
 
 return Animals
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
+<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
 -- Позицію бере з атрибута Position, який публікує сервер.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -4047,6 +4688,10 @@ local MARKS = {
 	move = { color = Color3.fromRGB(50, 160, 90), transparency = 0.15, height = 0.09, radius = 0.6 },
 	capture = { color = Color3.fromRGB(230, 70, 50), transparency = 0.3, height = 0.09, radius = 1.8 },
 	traitor = { color = Color3.fromRGB(170, 80, 230), transparency = 0.2, height = 0.06 },
+	-- Ходи наперед сині, як у chessground.
+	premove = { color = Color3.fromRGB(70, 110, 220), transparency = 0.3, height = 0.04 },
+	plan = { color = Color3.fromRGB(70, 110, 220), transparency = 0.15, height = 0.09, radius = 0.6 },
+	planCapture = { color = Color3.fromRGB(70, 110, 220), transparency = 0.4, height = 0.09, radius = 1.8 },
 }
 
 local function newFolder(name, parent)
@@ -4067,7 +4712,9 @@ function BoardView.new(model, parent)
 			position = newFolder("PositionMarks", folder),
 			selection = newFolder("SelectionMarks", folder),
 			traitor = newFolder("TraitorMarks", folder),
+			premove = newFolder("PremoveMarks", folder),
 		},
+		flat = nil, -- плоска дошка (Board2D), якщо за цією дошкою сидить гравець
 		pieces = {}, -- [клітинка] = { model, piece }
 		audible = false, -- звук чути лише на своїй дошці
 		onDefect = nil, -- функція(клітинка, фігура): щойно почалася сцена зради
@@ -4376,24 +5023,45 @@ function BoardView:hover(sq)
 	end
 end
 
--- moves: список легальних ходів вибраної фігури.
-function BoardView:showSelection(sq, moves)
+-- moves: список ходів вибраної фігури. planned: це ходи наперед, а не легальні ходи цієї миті.
+function BoardView:showSelection(sq, moves, planned)
 	local folder = self.markFolders.selection
 	folder:ClearAllChildren()
 	self:hover(sq)
-	if not sq then
-		return
-	end
-	self:mark(folder, sq, "selected")
-	local seen = {}
-	for _, move in ipairs(moves) do
+	local targets, seen = {}, {}
+	for _, move in ipairs(if sq then moves else {}) do
 		local _, to = Chess.decode(move)
 		if not seen[to] then -- перетворення дає чотири ходи на одну клітинку
 			seen[to] = true
 			local takes = self.state.board[to] ~= 0
 				or (to == self.state.ep and math.abs(self.state.board[sq]) == Chess.PAWN)
-			Effects.grow(self:mark(folder, to, if takes then "capture" else "move"))
+			targets[#targets + 1] = { to = to, takes = takes, planned = planned }
 		end
+	end
+	if sq then
+		self:mark(folder, sq, "selected")
+		for _, target in ipairs(targets) do
+			local style = if planned
+				then (if target.takes then "planCapture" else "plan")
+				else (if target.takes then "capture" else "move")
+			Effects.grow(self:mark(folder, target.to, style))
+		end
+	end
+	if self.flat then
+		self.flat:showSelection(sq, targets)
+	end
+end
+
+-- Хід наперед, що чекає своєї черги: { from, to } або nil.
+function BoardView:showPremove(planned)
+	local folder = self.markFolders.premove
+	folder:ClearAllChildren()
+	if planned then
+		self:mark(folder, planned.from, "premove")
+		self:mark(folder, planned.to, "premove")
+	end
+	if self.flat then
+		self.flat:showPremove(planned)
 	end
 end
 
@@ -4413,6 +5081,9 @@ function BoardView:showTraitors(squares)
 		if #squares > 1 then -- кілька клітинок спалахують по черзі, разом із картками у вікні
 			Effects.appear(part, 0.23 + order * 0.12)
 		end
+	end
+	if self.flat then
+		self.flat:showTraitors(squares)
 	end
 end
 
@@ -4449,6 +5120,7 @@ function BoardView:apply(position, joined)
 		self:rebuild(board)
 	end
 	self.gameId, self.ply, self.state = gameId, ply, state
+	self.from, self.to = from, to
 	self:showTray(board, joined)
 
 	local folder = self.markFolders.position
@@ -4463,12 +5135,18 @@ function BoardView:apply(position, joined)
 	if self.inCheck and not (animated and from ~= to) then -- після ходу підсвітку вмикає alarmKing
 		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
 	end
+	if self.flat then
+		self.flat:apply(self, animated)
+	end
 	self:showSelection(nil)
 	return true
 end
 
 -- Яка клітинка під точкою екрана: можна тицяти і в клітинку, і в саму фігуру.
 function BoardView:pick(screenPosition)
+	if self.flat and self.flat.visible then
+		return self.flat:pick(screenPosition)
+	end
 	local camera = workspace.CurrentCamera
 	local ray = camera:ScreenPointToRay(screenPosition.X, screenPosition.Y)
 	local params = RaycastParams.new()
@@ -4491,15 +5169,16 @@ end
 
 return BoardView
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
+<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
+-- У режимі "flat" дошку показує Board2D, а камера стоїть згори за нею.
 
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 
 local CameraRig = {}
 
-local MODES = { "angle", "top", "free" }
-local PITCH = { angle = math.rad(57), top = math.rad(89.9) }
+local MODES = { "angle", "flat", "top", "free" }
+local PITCH = { angle = math.rad(57), flat = math.rad(89.9), top = math.rad(89.9) }
 local FIELD_OF_VIEW = 50
 local BOARD_HALF = 18.5 -- половина дошки разом з рамкою
 
@@ -4567,7 +5246,9 @@ end
 
 function CameraRig.clear()
 	origin, side, closeUp = nil, nil, nil
-	mode = 1
+	if MODES[mode] ~= "flat" then -- плоску дошку гравець вибрав надовго, а камеру — на одну партію
+		mode = 1
+	end
 end
 
 function CameraRig.reserveRight(pixels)
@@ -4596,9 +5277,13 @@ function CameraRig.nextMode()
 	return MODES[mode]
 end
 
+function CameraRig.mode()
+	return MODES[mode]
+end
+
 return CameraRig
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Easing</string><ProtectedString name="Source"><![CDATA[-- Плавність рухів: частка шляху 0..1. Ті самі криві, що й у макеті «Анімації Traitor Chess».
+<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Easing</string><ProtectedString name="Source"><![CDATA[-- Плавність рухів: частка шляху 0..1. Ті самі криві, що й у макеті «Анімації Traitor Chess».
 
 local Easing = {}
 
@@ -4638,7 +5323,7 @@ end
 
 return Easing
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
+<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
 -- Кольори, розміри й тривалості взято з макета «Анімації Traitor Chess» у Claude Design.
 
 local Lighting = game:GetService("Lighting")
@@ -4907,7 +5592,7 @@ end
 
 return Effects
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
+<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
 -- перетворення пішака, повідомлення. Вікно розбору партії лежить окремо, у HudReview.
 -- Намальовані в Claude Design (сторінка «Вікна»). На телефоні вікна мають власну, компактну розкладку.
 
@@ -5295,7 +5980,7 @@ function Hud:buildWaiting()
 		items[#items + 1] = self.aboutClassic
 		items[#items + 1] = Kit.paragraph(17, colors.muted, "A friend can sit down across from you. Or play a bot now:")
 
-		local camera = Kit.button("Camera", colors.card, 48, handlers.camera)
+		local camera = Kit.button("View", colors.card, 48, handlers.camera)
 		leave.Size = UDim2.new(1, -104, 1, 0)
 		camera.AnchorPoint, camera.Position = Vector2.new(1, 0), UDim2.fromScale(1, 0)
 		camera.Size = UDim2.new(0, 96, 1, 0)
@@ -5530,7 +6215,7 @@ function Hud:buildMatch()
 	self.keys = Kit.grid(4, 48, 8, {
 		key("Draw", handlers.draw),
 		key("Resign", resign),
-		key("Camera", handlers.camera),
+		key("View", handlers.camera),
 		facesKey(),
 	})
 
@@ -5544,7 +6229,7 @@ function Hud:buildMatch()
 	Kit.corner(8).Parent = pending
 	self.pendingKeys = Kit.column(8, {
 		pending,
-		Kit.grid(3, 48, 8, { key("Resign", resign), key("Camera", handlers.camera), facesKey() }),
+		Kit.grid(3, 48, 8, { key("Resign", resign), key("View", handlers.camera), facesKey() }),
 	})
 
 	self.askTitle = Kit.label("bold", 20, colors.text, "")
@@ -6409,7 +7094,7 @@ end
 
 return Hud
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
+<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
 -- Розміри й кольори взято з макета вікон у Claude Design.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -6777,7 +7462,7 @@ end
 
 return Kit
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">HudMotions</string><ProtectedString name="Source"><![CDATA[-- Програє рухи вікон. Поза — функція від секунд, що розставляє елементи.
+<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">HudMotions</string><ProtectedString name="Source"><![CDATA[-- Програє рухи вікон. Поза — функція від секунд, що розставляє елементи.
 -- Рухи з однаковою назвою замінюють один одного.
 
 local GuiService = game:GetService("GuiService")
@@ -6845,7 +7530,7 @@ end
 
 return HudMotions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">HudReview</string><ProtectedString name="Source"><![CDATA[-- Вікно розбору партії: тренер-сова пояснює ходи, поруч позначки, оцінка позиції та список ходів.
+<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">HudReview</string><ProtectedString name="Source"><![CDATA[-- Вікно розбору партії: тренер-сова пояснює ходи, поруч позначки, оцінка позиції та список ходів.
 -- Дивитися можна самому або разом із суперником: один веде, другий дивиться, або кожен окремо.
 -- Методи з цього файлу стають методами Hud (див. початок Hud.lua).
 
@@ -7419,7 +8104,7 @@ end
 
 return HudReview
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
+<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
 --
 -- Поза — функція від секунд, що повертає CFrame фігури і, якщо треба, її масштаб.
 
@@ -7610,7 +8295,7 @@ end
 
 return Motions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")

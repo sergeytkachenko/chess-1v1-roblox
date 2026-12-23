@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local Board2D = require(script.Parent:WaitForChild("Board2D"))
 local Review = require(ReplicatedStorage.Shared:WaitForChild("Review"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
@@ -23,13 +24,15 @@ local action = remotes:WaitForChild("Action")
 
 player.PlayerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
-local CAMERA_NAMES = { angle = "Angled camera", top = "Top camera", free = "Free camera" }
+local CAMERA_NAMES = { angle = "Angled camera", flat = "2D board", top = "Top camera", free = "Free camera" }
 
 local views = {} -- усі дошки
 local mine, side -- дошка, за якою сидить гравець, і його колір
 local selected -- вибрана клітинка
 local legal = {} -- легальні ходи поточної позиції, якщо хід наш
 local sentAt -- коли відправили хід, на який сервер ще не відповів
+local premove -- { from, to }: хід наперед; зіграється сам, щойно настане наша черга
+local pressed -- { sq, wasSelected }: своя фігура, на якій зараз тримають палець чи кнопку миші
 local heardPhase -- для якої фази своєї партії вже програно звук
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає), і яка це фігура
 
@@ -42,7 +45,8 @@ local PREFIX = { w = "White", b = "Black" }
 local OTHER = { w = "b", b = "w" }
 local EASIER = { hard = "medium", medium = "easy" }
 local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
-local hud, betray, choose
+local flat = Board2D.new() -- плоска дошка: показує ту саму партію картинками
+local hud, betray, choose, send, findMove
 hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
@@ -61,8 +65,15 @@ hud = Hud.new({
 	reviewSolo = function() action:FireServer("soloReview") end,
 	reviewCall = function() action:FireServer("callReview") end,
 	voice = function(line) return Sounds.speak(line) end,
-	camera = function() hud:showToast(CAMERA_NAMES[CameraRig.nextMode()], Chess.ROOK) end,
-	reserve = CameraRig.reserveRight,
+	camera = function()
+		local mode = CameraRig.nextMode()
+		flat:setEnabled(mode == "flat")
+		hud:showToast(CAMERA_NAMES[mode], Chess.ROOK)
+	end,
+	reserve = function(pixels)
+		CameraRig.reserveRight(pixels)
+		flat:reserve(pixels)
+	end,
 })
 
 remotes:WaitForChild("Toast").OnClientEvent:Connect(function(message)
@@ -90,6 +101,11 @@ end
 
 local function canMove()
 	return mine ~= nil and not scene and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) == side
+end
+
+-- Суперник думає, тож можна задумати хід наперед.
+local function canPremove()
+	return mine ~= nil and mine.model:GetAttribute("Phase") == "playing" and turnSide(mine) ~= side
 end
 
 -- Мій зрадник у цій партії або nil, якщо його ще не вибрано чи вже немає.
@@ -185,8 +201,13 @@ end
 
 local function select(sq)
 	selected = sq
-	local moves = {}
-	if sq then
+	local moves, planned = {}, false
+	if sq and canPremove() then
+		planned = true
+		for _, to in ipairs(Chess.premoveTargets(mine.state, sq)) do
+			moves[#moves + 1] = Chess.encode(sq, to, 0)
+		end
+	elseif sq then
 		for _, move in ipairs(legal) do
 			if Chess.decode(move) == sq then
 				moves[#moves + 1] = move
@@ -194,8 +215,15 @@ local function select(sq)
 		end
 	end
 	if mine then
-		mine:showSelection(sq, moves)
+		mine:showSelection(sq, moves, planned)
 		hud:setHint(hint())
+	end
+end
+
+local function setPremove(planned)
+	premove = planned
+	if mine then
+		mine:showPremove(planned)
 	end
 end
 
@@ -439,16 +467,20 @@ local function refresh()
 	if newMine ~= mine or newSide ~= side then
 		if mine then
 			mine:showSelection(nil)
+			setPremove(nil)
 			mine:showTraitors({})
 			mine.audible = false
+			mine.flat = nil
 			mine.model.SignAnchor.Sign.Enabled = true
 			endScene()
 		end
 		mine, side = newMine, newSide
+		flat:attach(mine, side)
 		selected, sentAt = nil, nil
 		hud:hidePromotion()
 		if mine then
 			mine.audible = true
+			mine.flat = flat
 			mine.model.SignAnchor.Sign.Enabled = false -- табличка заступала б дошку
 			CameraRig.focus(mine.origin, side)
 		else
@@ -462,8 +494,19 @@ local function refresh()
 	end
 
 	legal = if canMove() then Chess.legalMoves(Chess.clone(mine.state)) else {}
-	if not canMove() then
+	if not canMove() and not canPremove() then
 		select(nil)
+	end
+	if premove and canMove() then
+		-- Настала наша черга: задуманий хід грається сам, якщо він іще можливий. Пішак стає ферзем.
+		local planned = premove
+		setPremove(nil)
+		local promotion = findMove(planned.from, planned.to)
+		if promotion then
+			send(planned.from, planned.to, if promotion == 0 then 0 else Chess.QUEEN)
+		end
+	elseif premove and mine.model:GetAttribute("Phase") ~= "playing" then
+		setPremove(nil)
 	end
 	if mine then
 		-- У розборі зрадників показуємо лише в кінцевій позиції: раніше вони стояли деінде.
@@ -478,14 +521,51 @@ local function refresh()
 end
 
 ---------------------------------------------------------------------------
--- Хід мишею або пальцем: спершу фігура, потім клітинка
+-- Хід мишею або пальцем: спершу фігура, потім клітинка. На плоскій дошці фігуру можна й перетягнути.
 ---------------------------------------------------------------------------
 
-local function send(from, to, promotion)
+function send(from, to, promotion)
 	sentAt = os.clock()
 	learned.move = true
 	select(nil)
 	action:FireServer("move", from, to, promotion)
+end
+
+-- Чи є легальний хід із from на to: nil — немає, інакше 0 або фігура перетворення (тоді їх чотири).
+function findMove(from, to)
+	for _, move in ipairs(legal) do
+		local moveFrom, moveTo, promotion = Chess.decode(move)
+		if moveFrom == from and moveTo == to then
+			return promotion
+		end
+	end
+	return nil
+end
+
+-- Іде фігурою з from на to. Каже, що вийшло: "sent" — хід пішов на сервер, "asked" — питаємо,
+-- ким стане пішак, "planned" — хід задумано наперед, nil — так піти не можна.
+local function go(from, to)
+	if canPremove() then
+		if not table.find(Chess.premoveTargets(mine.state, from), to) then
+			return nil
+		end
+		select(nil)
+		setPremove({ from = from, to = to })
+		return "planned"
+	end
+	local promotion = findMove(from, to)
+	if promotion == nil then
+		return nil
+	elseif promotion == 0 then
+		send(from, to, 0)
+		return "sent"
+	end
+	hud:askPromotion(mine.state.turn, function(kind)
+		if canMove() then
+			send(from, to, kind)
+		end
+	end)
+	return "asked"
 end
 
 function betray()
@@ -507,13 +587,15 @@ function choose(sq)
 	end
 end
 
-local function onTap(position)
+local function onPress(position)
+	pressed = nil
 	if canChoose() then
 		choose(mine:pick(position))
 		return
 	end
+	local moving = canMove()
 	-- Якщо сервер мовчить понад дві секунди, дозволяємо спробувати ще раз.
-	if not canMove() or hud.promotion.Visible or (sentAt and os.clock() - sentAt < 2) then
+	if not (moving or canPremove()) or hud.promotion.Visible or (moving and sentAt and os.clock() - sentAt < 2) then
 		return
 	end
 	local sq = mine:pick(position)
@@ -521,35 +603,64 @@ local function onTap(position)
 		select(nil)
 		return
 	end
-
-	if selected then
-		for _, move in ipairs(legal) do
-			local from, to, promotion = Chess.decode(move)
-			if from == selected and to == sq then
-				if promotion == 0 then
-					send(from, to, 0)
-				else
-					hud:askPromotion(mine.state.turn, function(kind)
-						if canMove() then
-							send(from, to, kind)
-						end
-					end)
-				end
-				return
-			end
-		end
+	if premove then
+		setPremove(nil) -- дотик до дошки скасовує задуманий хід
+	end
+	if selected and selected ~= sq and go(selected, sq) then
+		return
 	end
 
-	local own = mine.state.board[sq] * mine.state.turn > 0
-	select(if own and sq ~= selected then sq else nil)
+	local own = mine.state.board[sq] * (if side == "w" then Chess.WHITE else Chess.BLACK) > 0
+	if not own then
+		select(nil)
+	elseif flat.visible then
+		-- На плоскій дошці фігуру беруть: вона поїде за вказівником, а що з нею робити, вирішить відпускання.
+		pressed = { sq = sq, wasSelected = selected == sq }
+		if selected ~= sq then
+			select(sq)
+		end
+		flat:startDrag(sq, position)
+	else
+		select(if sq ~= selected then sq else nil)
+	end
+end
+
+local function onRelease(position)
+	local press = pressed
+	pressed = nil
+	if not press then
+		return
+	end
+	local from = flat:carrying()
+	local to = if from and mine then mine:pick(position) else nil
+	local result = if to and to ~= from and selected == from then go(from, to) else nil
+	-- Після відправленого ходу фігура лишається там, куди її поставили; інакше вертається.
+	flat:endDrag(if result == "sent" then to else nil)
+	-- Удруге клацнули ту саму фігуру або винесли її за дошку: вибір знято.
+	if not result and press.wasSelected and selected == press.sq and (to == nil or to == press.sq) then
+		select(nil)
+	end
+end
+
+local function isPointer(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if processed then
-		return
+	if not processed and isPointer(input) then
+		onPress(input.Position)
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		onTap(input.Position)
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if pressed and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		flat:dragTo(input.Position)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if isPointer(input) then
+		onRelease(input.Position)
 	end
 end)
 

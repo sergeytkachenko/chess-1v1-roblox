@@ -1,12 +1,13 @@
 -- Камера гравця за дошкою: під кутом, згори або вільна.
+-- У режимі "flat" дошку показує Board2D, а камера стоїть згори за нею.
 
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 
 local CameraRig = {}
 
-local MODES = { "angle", "top", "free" }
-local PITCH = { angle = math.rad(57), top = math.rad(89.9) }
+local MODES = { "angle", "flat", "top", "free" }
+local PITCH = { angle = math.rad(57), flat = math.rad(89.9), top = math.rad(89.9) }
 local FIELD_OF_VIEW = 50
 local BOARD_HALF = 18.5 -- половина дошки разом з рамкою
 
@@ -74,7 +75,9 @@ end
 
 function CameraRig.clear()
 	origin, side, closeUp = nil, nil, nil
-	mode = 1
+	if MODES[mode] ~= "flat" then -- плоску дошку гравець вибрав надовго, а камеру — на одну партію
+		mode = 1
+	end
 end
 
 function CameraRig.reserveRight(pixels)
@@ -100,6 +103,10 @@ end
 
 function CameraRig.nextMode()
 	mode = mode % #MODES + 1
+	return MODES[mode]
+end
+
+function CameraRig.mode()
 	return MODES[mode]
 end
 

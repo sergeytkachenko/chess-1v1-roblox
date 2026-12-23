@@ -49,6 +49,7 @@ $serverScripts = New-Item3D 'ServerScriptService' 'ServerScriptService' '' $serv
 
 $client = New-Item3D 'Folder' 'ChessClient' '' (
     (New-ScriptItem 'LocalScript' 'Main' 'src\client\Main.lua') +
+    (New-ScriptItem 'ModuleScript' 'Board2D' 'src\client\Board2D.lua') +
     (New-ScriptItem 'ModuleScript' 'Animals' 'src\client\Animals.lua') +
     (New-ScriptItem 'ModuleScript' 'BoardView' 'src\client\BoardView.lua') +
     (New-ScriptItem 'ModuleScript' 'CameraRig' 'src\client\CameraRig.lua') +

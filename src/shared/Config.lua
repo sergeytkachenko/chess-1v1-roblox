@@ -49,6 +49,20 @@ local Config = {
 		draw = { id = 83132733010619, volume = 0.7 },
 	},
 
+	-- Плоска дошка (2D) за компонентом ChessBoard дизайн-системи Traitor Chess: її фігури й кольори клітинок.
+	-- Картинки складає art/board2d/build.ps1 (див. art/board2d/README.md). board і pieces — номери
+	-- завантажених у Roblox картинок. На аркуші pieces комірки лежать по columns у ряду,
+	-- кожна cell x cell пікселів: білі (пішак, кінь, слон, тура, ферзь, король), так само чорні,
+	-- потім позначки: хід, взяття, шах, хід наперед, взяття наперед.
+	-- ПОКИ ЩО тут номери попередніх картинок (фігури Cburnett з Wikimedia Commons, темна клітинка #b58863):
+	-- нові board.png і pieces.png уже зібрано й завантажено в Roblox, лишилося вписати сюди їхні номери.
+	FLAT = {
+		board = 78117996632885,
+		pieces = 126497826537557,
+		cell = 204,
+		columns = 5,
+	},
+
 	COLORS = {
 		lightSquare = Color3.fromRGB(240, 217, 181),
 		darkSquare = Color3.fromRGB(168, 120, 82),

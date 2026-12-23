@@ -386,7 +386,7 @@ function Hud:buildWaiting()
 		items[#items + 1] = self.aboutClassic
 		items[#items + 1] = Kit.paragraph(17, colors.muted, "A friend can sit down across from you. Or play a bot now:")
 
-		local camera = Kit.button("Camera", colors.card, 48, handlers.camera)
+		local camera = Kit.button("View", colors.card, 48, handlers.camera)
 		leave.Size = UDim2.new(1, -104, 1, 0)
 		camera.AnchorPoint, camera.Position = Vector2.new(1, 0), UDim2.fromScale(1, 0)
 		camera.Size = UDim2.new(0, 96, 1, 0)
@@ -621,7 +621,7 @@ function Hud:buildMatch()
 	self.keys = Kit.grid(4, 48, 8, {
 		key("Draw", handlers.draw),
 		key("Resign", resign),
-		key("Camera", handlers.camera),
+		key("View", handlers.camera),
 		facesKey(),
 	})
 
@@ -635,7 +635,7 @@ function Hud:buildMatch()
 	Kit.corner(8).Parent = pending
 	self.pendingKeys = Kit.column(8, {
 		pending,
-		Kit.grid(3, 48, 8, { key("Resign", resign), key("Camera", handlers.camera), facesKey() }),
+		Kit.grid(3, 48, 8, { key("Resign", resign), key("View", handlers.camera), facesKey() }),
 	})
 
 	self.askTitle = Kit.label("bold", 20, colors.text, "")
