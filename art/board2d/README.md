@@ -1,6 +1,7 @@
 # Картинки плоскої дошки (2D)
 
-Плоска дошка зібрана за компонентом ChessBoard дизайн-системи Traitor Chess (Claude Design):
+Плоска дошка зібрана за компонентом ChessBoard дизайн-системи Traitor Chess
+(посилання на неї — у [docs/design-system.md](../../docs/design-system.md)):
 
 - фігури — дванадцять файлів групи Pieces тієї ж дизайн-системи, лежать без змін у папці `pieces`
   (`white-king.svg`, `black-knight.svg` тощо, кожна у квадраті 182 x 182 з прозорим тлом);

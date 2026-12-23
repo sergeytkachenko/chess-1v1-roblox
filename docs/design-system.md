@@ -1,0 +1,27 @@
+# Дизайн-система Traitor Chess
+
+Дизайн-система гри лежить не в цьому репозиторії, а в Claude, як артефакт типу Design System:
+
+https://claude.ai/artifact/HDgih8EvvGSjSbpALuC2VN
+
+Посилання відкривається лише у власника артефакту, доки він не поділиться ним з іншими.
+
+Спершу зміну малюють там, потім переносять у код гри.
+
+## Що там є
+
+- Токени оформлення (`tokens.json`), зокрема кольори.
+- Фігури: дванадцять картинок групи Pieces.
+- Дошка: ChessBoard.
+- Вікна гри: LobbyWindow, PickWindow, MatchWindow, PromotionWindow, ResultWindow, HiredWindow.
+- Частини вікон: Button, ToggleKey, MatchKeys, ModeSwitch, Timer, Toast, MoveList, PlayerCard, PieceCard,
+  PieceTile, TraitorPanel, TraitorSplit.
+- Обличчя суперника: Face, FaceCard, Animal, BotCard.
+- Розбір партії: ReviewWindow, ReviewKeys, ReviewTogether, ReviewPartner, CoachBubble, EvalBar, MoveMark.
+
+## Де це в коді
+
+- Фігури й дошка: `art/board2d` (картинки) і `src/client/Board2D.lua`.
+- Вікна та їхні частини: `src/client/Hud.lua`, `src/client/HudKit.lua` (кольори — `Kit.colors`).
+- Звірята ботів: `src/client/Animals.lua`.
+- Розбір партії: `src/client/HudReview.lua`.
