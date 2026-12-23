@@ -426,8 +426,9 @@ local function playPhaseSound()
 		local winner = mine.model:GetAttribute("Winner")
 		local ending = if winner == side then "win" elseif winner == "draw" then "draw" else "lose"
 		if mine.inCheck and #Chess.legalMoves(Chess.clone(mine.state)) == 0 then
+			local board, gameId = mine, mine.gameId
 			task.delay(MATE_PAUSE, function()
-				if heardPhase == "over" then
+				if mine == board and board.gameId == gameId and heardPhase == "over" then
 					Sounds.play(ending)
 				end
 			end)
