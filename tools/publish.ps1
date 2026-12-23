@@ -6,6 +6,18 @@ param(
 $ErrorActionPreference = 'Stop'
 $api = 'https://apis.roblox.com/assets/v1'
 
+function Save-Result([string]$Message) {
+    $text = ($Message -replace '\s+', ' ').Trim()
+    if ($text.Length -gt 300) { $text = $text.Substring(0, 300) + '...' }
+    Write-Host $text
+    if ($env:GITHUB_OUTPUT) { "result=$text" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8 }
+}
+
+trap {
+    Save-Result "$_"
+    break
+}
+
 if (-not $env:ROBLOX_API_KEY) { throw 'ROBLOX_API_KEY is not set' }
 
 $request = Join-Path ([IO.Path]::GetTempPath()) 'publish-request.json'
@@ -46,4 +58,4 @@ while (-not $operation.done) {
 
 if ($operation.error) { throw "Roblox rejected the game: $($operation.error.message) (code $($operation.error.code))" }
 if (-not $operation.response.isPublished) { throw "Roblox processed the upload but did not publish it: $answer" }
-Write-Host "Roblox published version $($operation.response.revisionId)"
+Save-Result "Roblox published version $($operation.response.revisionId)"
