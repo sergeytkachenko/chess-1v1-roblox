@@ -57,6 +57,8 @@ jobs:
     concurrency: publish
     runs-on: windows-latest
     timeout-minutes: 10
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,3 +73,20 @@ jobs:
       - name: ${{ steps.publish.outputs.result || 'Result' }}
         if: always() && steps.publish.outputs.result
         run: if ('${{ steps.publish.outcome }}' -ne 'success') { exit 1 }
+
+  tag:
+    needs: publish
+    if: needs.publish.outputs.version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the published version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --silent ||
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --field ref="refs/tags/v$VERSION" --field sha="$GITHUB_SHA" --silent
