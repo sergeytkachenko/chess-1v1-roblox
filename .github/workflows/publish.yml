@@ -1,5 +1,4 @@
 # Тестує гру на кожен push, а публікує її в Roblox лише після ручного запуску.
-# Усе працює у віртуальній машині Win11-Test, яку налаштовує tools/vm/setup.ps1.
 # Потрібен секрет ROBLOX_API_KEY: ключ Open Cloud з дозволом universe:publish для цієї гри.
 name: Publish to Roblox
 
@@ -10,11 +9,10 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-
 env:
   PLACE_ID: 94036357263849
+  LUAU_URL: https://github.com/luau-lang/luau/releases/download/0.751/luau-windows.zip
+  LUAU_SHA256: 07381c4c45006cbf4e26082729163ad89a7dea41430430c5dbb1322ab99e1752
 
 defaults:
   run:
@@ -22,19 +20,27 @@ defaults:
 
 jobs:
   test:
-    runs-on: [self-hosted, chess-vm]
+    runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Install Luau
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $archive = "$env:RUNNER_TEMP\luau.zip"
+          Invoke-WebRequest $env:LUAU_URL -OutFile $archive -UseBasicParsing
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $env:LUAU_SHA256) { throw 'Luau checksum mismatch' }
+          Expand-Archive $archive "$env:RUNNER_TEMP\luau"
       - name: Test
-        run: ./tests/run.ps1 -Luau C:\luau\luau.exe -OutputDirectory "$env:RUNNER_TEMP\chess-tests"
+        run: ./tests/run.ps1 -Luau "$env:RUNNER_TEMP\luau\luau.exe" -OutputDirectory "$env:RUNNER_TEMP\chess-tests"
       - name: Build
         run: ./build.ps1
 
   publish:
     needs: test
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, chess-vm]
+    concurrency: publish
+    runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
