@@ -49,6 +49,10 @@ jobs:
       - name: Build
         run: ./build.ps1
       - name: Publish
+        id: publish
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
         run: ./tools/publish.ps1
+      - name: ${{ steps.publish.outputs.result || 'Result' }}
+        if: always() && steps.publish.outputs.result
+        run: if ('${{ steps.publish.outcome }}' -ne 'success') { exit 1 }
