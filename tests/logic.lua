@@ -328,4 +328,150 @@ do
 	check("the pack fits into one script", #PuzzleData < 199000, true)
 end
 
+do
+	local covered = { welcome = true }
+	local function parse(text)
+		local promotion = tonumber(string.sub(text, 5, 5)) or 0
+		return Chess.encode(Chess.parseSquare(string.sub(text, 1, 2)), Chess.parseSquare(string.sub(text, 3, 4)), promotion)
+	end
+	local function patient()
+		return { spokeAt = -100, times = {} }
+	end
+	local function comment(fen, text, facts)
+		facts = facts or {}
+		local before = Chess.fromFen(fen)
+		local after, move = Chess.clone(before), parse(text)
+		Chess.make(after, move)
+		local score, wanted = facts.score, facts.wanted and parse(facts.wanted)
+		if not score then
+			score, wanted = Coach.judge(before, {})
+		end
+		local topic, better = LiveCoach.onMove(patient(), {
+			before = before,
+			after = after,
+			move = move,
+			score = score,
+			wanted = wanted,
+			reply = facts.reply or Coach.judge(after, {}),
+			lastCapture = facts.lastCapture and Chess.parseSquare(facts.lastCapture),
+			letters = LETTERS,
+		})
+		covered[topic or "silence"] = true
+		return topic, better
+	end
+	local function advice(fen, memory)
+		local state = Chess.fromFen(fen)
+		local _, best = Coach.judge(state, {})
+		local topic = LiveCoach.onTurn(memory or patient(), state, best)
+		covered[topic or "silence"] = true
+		return topic
+	end
+
+	local START = Chess.toFen(Chess.new())
+	local BACK_RANK = "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 20"
+	local KNIGHT_HANGS = "4k3/8/8/3n4/8/8/8/3QK3 w - - 0 20"
+	local EVEN = { score = 0, reply = 0, wanted = "b1c3" }
+
+	local topic, better = comment(BACK_RANK, "h2h3")
+	check("coach sees a missed mate", topic, "missed_mate")
+	check("coach shows the mate", better, "Ra8#")
+	topic, better = comment("4r1k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 20", "a1a7")
+	check("coach sees an open back rank", topic, "mate_danger")
+	check("coach shows how to avoid it", better ~= nil and better ~= "Ra7", true)
+	check("coach sees a hanging queen", (comment("4k3/8/8/3p4/8/8/4Q3/4K3 w - - 0 20", "e2e4")), "hang")
+	check("coach sees a blunder", (comment(START, "a2a3", { score = 0, reply = 400, wanted = "e2e4" })), "blunder")
+	check("coach sees a mistake", (comment(START, "a2a3", { score = 100, reply = 100, wanted = "e2e4" })), "mistake")
+	topic, better = comment(START, "a2a3", { score = 60, reply = 0, wanted = "e2e4" })
+	check("coach sees an inaccuracy", topic .. " " .. better, "inaccuracy e4")
+	check("coach praises a won knight", (comment(KNIGHT_HANGS, "d1d5")), "win_piece")
+	check("taking back is a recapture", (comment(KNIGHT_HANGS, "d1d5", { lastCapture = "d5" })), "recapture")
+	check("coach sees a promotion", (comment("8/P6k/8/8/8/8/8/K7 w - - 0 20", "a7a85")), "promoted")
+	check("coach praises the best move", (comment(START, "a2a3", { score = 500, reply = -500, wanted = "a2a3" })), "best")
+	local quiet = { score = 0, reply = 0, wanted = "d2d3" }
+	check("coach sees castling", (comment("4k3/pppp1ppp/8/8/8/8/PPPP1PPP/4K2R w K - 0 6", "e1g1", quiet)), "castled")
+	check("coach sees a check", (comment("4k3/8/8/8/8/8/3P4/R3K3 w - - 0 20", "a1a8", quiet)), "gave_check")
+	check("coach sees a saved knight", (comment("4k3/8/8/2p5/3N4/8/3P4/4K3 w - - 0 20", "d4f3", quiet)), "saved")
+	check("coach sees development", (comment(START, "g1f3", EVEN)), "developed")
+	check("coach sees the center", (comment(START, "e2e4", EVEN)), "center")
+	check("coach sees an early queen", (comment("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", "d1h5", EVEN)), "queen_early")
+	check("coach sees the same knight again", (comment("rnbqkbnr/1ppppppp/p7/8/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 2", "f3d4", EVEN)), "again")
+	check("coach approves a calm move", (comment(START, "a2a3", EVEN)), "steady")
+
+	check("coach warns about a check", advice("4k3/8/8/8/8/8/4r3/4K3 w - - 0 20"), "in_check")
+	check("coach hints at a mate", advice(BACK_RANK), "chance_mate")
+	check("coach warns about a mate", advice("4r1k1/5ppp/8/8/8/8/R4PPP/6K1 w - - 0 20"), "mate_threat")
+	check("coach hints at a free knight", advice(KNIGHT_HANGS), "chance_win")
+	check("coach warns about an attacked knight", advice("4k3/8/8/2p5/3N4/8/8/4K3 w - - 0 20"), "threat")
+	check("coach suggests castling", advice("4k2r/pppp1ppp/8/8/8/8/PPPP1PPP/4K2R w Kk - 0 5"), "castle_tip")
+	check("coach suggests development", advice("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 5"), "develop_tip")
+	check("coach wakes the king up", advice("4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 20"), "king_tip")
+	check("coach sees a passed pawn", advice("4k3/8/8/8/3P4/3K4/8/8 w - - 0 20"), "pawn_tip")
+	check("coach knows who is ahead", advice("4k3/8/8/8/8/3QK3/8/8 w - - 0 20"), "ahead")
+	check("coach knows who is behind", advice("4k3/3q4/8/8/8/4K3/8/8 w - - 0 20"), "behind")
+	local memory = patient()
+	check("coach teaches a habit", advice(START, memory), "habit")
+	check("coach does not chatter", advice(START, memory), nil)
+
+	for _, case in ipairs({ { "w", "win" }, { "b", "loss" }, { nil, "draw" } }) do
+		local ending = LiveCoach.onEnd(case[1], "w")
+		covered[ending] = true
+	end
+	check("white wins", LiveCoach.onEnd("w", "w") .. LiveCoach.onEnd("b", "w") .. LiveCoach.onEnd(nil, "w"), "winlossdraw")
+
+	covered.silence = nil
+	for topic in covered do
+		check(topic .. " has a face", Phrases.FACES[topic] ~= nil, true)
+	end
+	local seen, spoken = {}, {}
+	for _, language in ipairs(Phrases.LANGUAGES) do
+		check(language .. " has its labels", Phrases.LABELS[language] ~= nil and Phrases.BETTER[language] ~= nil, true)
+		for topic, lines in Phrases.LINES[language] do
+			local name = language .. " " .. topic
+			check(name .. " is a tested situation", covered[topic], true)
+			check(name .. " has eight variants", #lines, 8)
+			check(name .. " is voiced", #CoachVoice[language][topic], 8)
+			for variant, line in ipairs(lines) do
+				check(name .. " " .. variant .. " is new", seen[line], nil)
+				seen[line] = true
+				local region = CoachVoice[language][topic][variant]
+				local file = language .. region[1]
+				spoken[file] = spoken[file] or {}
+				table.insert(spoken[file], region)
+			end
+		end
+		for topic in covered do
+			check(language .. " can say " .. topic, Phrases.LINES[language][topic] ~= nil, true)
+		end
+	end
+	for file, regions in spoken do
+		table.sort(regions, function(a, b) return a[2] < b[2] end)
+		local apart = regions[1][2] >= 0
+		for index = 2, #regions do
+			apart = apart and regions[index][2] - regions[index - 1][3] > 0.2 and regions[index][3] - regions[index][2] > 0.5
+		end
+		check(file .. " lines stand apart", apart, true)
+		check(file .. " fits the Roblox limit", regions[#regions][3] < 420, true)
+	end
+
+	local pick, last, repeated = Phrases.picker(), nil, false
+	for _ = 1, 20 do
+		local used, count = {}, 0
+		for _ = 1, 8 do
+			local variant = pick("best")
+			repeated = repeated or variant == last
+			last = variant
+			if not used[variant] then
+				used[variant] = true
+				count += 1
+			end
+		end
+		check("every variant sounds before a repeat", count, 8)
+	end
+	check("never the same line twice in a row", repeated, false)
+	check("languages by locale", table.concat({
+		Phrases.languageOf("uk-ua"), Phrases.languageOf("es-es"), Phrases.languageOf("en-us"), Phrases.languageOf("ja-jp"), Phrases.languageOf(nil),
+	}, " "), "uk es en en en")
+	check("languages go in a circle", Phrases.nextLanguage(Phrases.nextLanguage(Phrases.nextLanguage("en"))), "en")
+end
+
 print("passed " .. passed .. ", failed " .. failed)

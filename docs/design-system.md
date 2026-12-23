@@ -27,3 +27,4 @@ https://claude.ai/artifact/HDgih8EvvGSjSbpALuC2VN
 - Звірята ботів: `src/client/Animals.lua`.
 - Розбір партії: `src/client/HudReview.lua`.
 - Вікно задач: `src/client/HudPuzzle.lua`, поки що лише в коді.
+- Гра з тренером: `src/client/HudLesson.lua`.

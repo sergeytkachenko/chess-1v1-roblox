@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local ChessAI = require(script.Parent.ChessAI)
 local Coach = require(script.Parent.Coach)
 local Funnel = require(script.Parent.Funnel)
+local LiveCoach = require(script.Parent.LiveCoach)
 local Puzzles = require(script.Parent.Puzzles)
 local Stats = require(script.Parent.Stats)
 
@@ -40,13 +41,15 @@ function Match.of(player)
 end
 
 -- notify(player, text) — повідомлення одному гравцеві, announce(text) — усім, хто зараз не грає.
-function Match.new(site, notify, tellTraitor, announce)
+function Match.new(site, notify, tellTraitor, announce, tellCoach)
 	local self = setmetatable({
 		site = site,
 		model = site.model,
 		notify = notify,
 		tellTraitor = tellTraitor,
 		announce = announce,
+		tellCoach = tellCoach,
+		coached = false,
 		mode = site.mode or "classic", -- classic, traitor
 		limit = Config.CLOCK_SECONDS,
 		increment = Config.CLOCK_INCREMENT,
@@ -68,11 +71,11 @@ end
 
 -- Кнопки «Play» і «Classic chess»: одразу садять за вільну дошку проти легкого бота в режимі mode.
 -- Повертає false, якщо вільних дощок немає.
-function Match.quickPlay(matches, player, mode, limit, increment)
+function Match.quickPlay(matches, player, mode, limit, increment, coached)
 	if byPlayer[player] then
 		return true
 	end
-	local wanted = if mode and Config.MODE_NAMES[mode] then mode else "traitor"
+	local wanted = if coached then "classic" elseif mode and Config.MODE_NAMES[mode] then mode else "traitor"
 	local free
 	for _, match in ipairs(matches) do
 		if match.phase == "idle" and (not free or (match.mode == wanted and free.mode ~= wanted)) then
@@ -84,7 +87,8 @@ function Match.quickPlay(matches, player, mode, limit, increment)
 	end
 	free:join(player, "w")
 	free:applyMode(wanted)
-	if Config.isTime(limit, increment) then
+	free.coached = coached == true
+	if not coached and Config.isTime(limit, increment) then
 		free:applyTime(limit, increment)
 	else
 		free:applyTime(0, 0)
@@ -148,6 +152,7 @@ function Match:publish()
 	model:SetAttribute("Winner", self.winner or "")
 	model:SetAttribute("Moves", table.concat(self.sans, " "))
 	model:SetAttribute("Mode", self.mode)
+	model:SetAttribute("Coached", self.coached)
 	model:SetAttribute("TimeLimit", self.limit)
 	model:SetAttribute("TimeIncrement", self.increment)
 	model:SetAttribute("Phase", self.phase)
@@ -191,6 +196,7 @@ function Match:resetBoard()
 	self.chosen, self.betrayed = {}, {}
 	self.hired = {} -- [сторона] = { kind, home, fate, move }: історія її зрадника
 	self.chooseEnds = 0
+	self.lesson = nil
 	self.sceneEnds = 0 -- доки триває сцена зради: ніхто не ходить, годинник стоїть
 end
 
@@ -317,6 +323,7 @@ function Match:leave(player)
 	end
 	if not other then
 		self.phase = "idle"
+		self.coached = false
 		self:resetBoard()
 		self:applyMode(self.site.mode or "classic") -- вільна дошка повертається до свого режиму
 		self:applyTime(Config.CLOCK_SECONDS, Config.CLOCK_INCREMENT)
@@ -366,6 +373,8 @@ function Match:begin()
 		end
 	end
 	self:publish()
+	self:startLesson()
+	self:coachTurn()
 	self:botTurn()
 end
 
@@ -395,6 +404,9 @@ function Match:finish(winner, text, quitter)
 		end
 	end
 	self:publish()
+	if self.lesson and self.lesson.player ~= quitter then
+		self:coachSays(LiveCoach.onEnd(winner, self.lesson.side))
+	end
 end
 
 function Match:play(move)
@@ -404,6 +416,7 @@ function Match:play(move)
 	self.sans[#self.sans + 1] = Chess.san(self.state, move, Config.LETTERS)
 	self.plies[#self.plies + 1] = "m" .. move
 	self.lastFrom, self.lastTo = from, to
+	self:noteMove(side, move)
 	Chess.make(self.state, move)
 
 	if self.traitors[side] == to then
@@ -449,6 +462,7 @@ function Match:endTurn(side, scene)
 		self:finish(nil, DRAW_REASONS[status])
 	else
 		self:publish()
+		self:coachTurn()
 		self:botTurn()
 	end
 end
@@ -575,6 +589,10 @@ function Match:botTurn()
 		if cancelled() then
 			return
 		end
+		local spokeAt = if self:coachMove(cancelled) then os.clock() else -math.huge
+		if cancelled() then
+			return
+		end
 		local options = {
 			counts = self.counts,
 			cancelled = cancelled,
@@ -589,7 +607,8 @@ function Match:botTurn()
 			and self:canBetray(side)
 			and self.state.full >= self.botPatience
 			and ChessAI.prefersDefect(self.state, self.traitors[side], seat.bot, info.score, options)
-		task.wait(math.max(0, math.min(1, moveTime) - (os.clock() - started)))
+		local now = os.clock()
+		task.wait(math.max(0, started + math.min(1, moveTime) - now, spokeAt + Config.COACH_PAUSE - now))
 		if cancelled() then
 			return
 		elseif betrays then
@@ -597,6 +616,103 @@ function Match:botTurn()
 		elseif move then
 			self:play(move)
 		end
+	end)
+end
+
+function Match:startLesson()
+	if not self.coached then
+		return
+	end
+	for side, seat in pairs(self.seats) do
+		if seat.player then
+			self.lesson = { side = side, player = seat.player, memory = LiveCoach.new(), judged = -1 }
+		end
+	end
+	self:coachSays("welcome")
+end
+
+function Match:coachSays(topic, better)
+	local lesson = self.lesson
+	if topic and lesson and self.tellCoach then
+		self.tellCoach(lesson.player, self.gameId, topic, better or "")
+	end
+end
+
+function Match:noteMove(side, move)
+	local lesson = self.lesson
+	if not lesson then
+		return
+	end
+	local _, to = Chess.decode(move)
+	lesson.last = {
+		side = side,
+		move = move,
+		before = Chess.clone(self.state),
+		lastCapture = lesson.captured,
+	}
+	lesson.captured = if self.state.board[to] ~= 0 then to else nil
+end
+
+local function patiently(cancelled)
+	return {
+		cancelled = cancelled,
+		pause = function()
+			task.wait()
+		end,
+	}
+end
+
+function Match:coachMove(cancelled)
+	local lesson = self.lesson
+	local last = lesson and lesson.last
+	if not last or last.side ~= lesson.side then
+		return false
+	end
+	local options = patiently(cancelled)
+	local score, wanted = lesson.score, lesson.wanted
+	if lesson.judged ~= #self.plies - 1 then
+		score, wanted = Coach.judge(last.before, options)
+	end
+	local after = Chess.clone(self.state)
+	local reply = score and Coach.judge(after, options)
+	if not reply then
+		return false
+	end
+	local topic, better = LiveCoach.onMove(lesson.memory, {
+		before = last.before,
+		after = after,
+		move = last.move,
+		score = score,
+		wanted = wanted,
+		reply = reply,
+		lastCapture = last.lastCapture,
+		letters = Config.LETTERS,
+	})
+	self:coachSays(topic, better)
+	return topic ~= nil
+end
+
+function Match:coachTurn()
+	local lesson = self.lesson
+	if self.phase ~= "playing" or not lesson or self:turnSide() ~= lesson.side then
+		return
+	end
+	local gameId, count = self.gameId, #self.plies
+	local function cancelled()
+		return self.gameId ~= gameId or self.phase ~= "playing" or #self.plies ~= count
+	end
+	task.spawn(function()
+		task.wait(0.4)
+		if cancelled() then
+			return
+		end
+		local state = Chess.clone(self.state)
+		local score, wanted = Coach.judge(state, patiently(cancelled))
+		if not score or cancelled() then
+			return
+		end
+		lesson.score, lesson.wanted, lesson.judged = score, wanted, count
+		self:coachSays(LiveCoach.onTurn(lesson.memory, state, wanted))
 	end)
 end
 

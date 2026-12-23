@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
+local CoachVoice = require(ReplicatedStorage.Shared.CoachVoice)
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local Sounds = {}
@@ -56,10 +57,15 @@ end
 
 -- Голос тренера: одна репліка за раз, нова обриває попередню. name: nil — замовкнути.
 -- Повертає, скільки секунд звучатиме репліка, або nil, якщо голосу для неї немає.
+local lessons, lesson = {}, nil
 local coach -- один Sound на всі репліки, тож файл завантажується лише раз
 function Sounds.speak(name)
 	if coach then
 		coach:Stop()
+	end
+	if lesson then
+		lesson:Stop()
+		lesson = nil
 	end
 	local id, start, stop = Sounds.voice(name)
 	if not id then
@@ -76,6 +82,48 @@ function Sounds.speak(name)
 	coach.PlaybackRegion = NumberRange.new(start, stop)
 	coach.TimePosition = start
 	coach:Play()
+	return stop - start
+end
+
+function Sounds.lesson(language, topic, variant)
+	local topics = CoachVoice[language]
+	local region = topics and topics[topic] and topics[topic][variant]
+	local id = region and Config.COACH_VOICES[language][region[1]]
+	if not id or id == 0 then
+		return nil
+	end
+	return "rbxassetid://" .. id, region[2], region[3]
+end
+
+function Sounds.prepareLessons(language)
+	for _, id in ipairs(Config.COACH_VOICES[language]) do
+		local address = "rbxassetid://" .. id
+		if id ~= 0 and not lessons[address] then
+			local sound = Instance.new("Sound")
+			sound.Name = "CoachLesson"
+			sound.Volume = Config.COACH_VOICES.volume
+			sound.PlaybackRegionsEnabled = true
+			sound.SoundId = address
+			sound.Parent = SoundService
+			lessons[address] = sound
+		end
+	end
+end
+
+function Sounds.teach(language, topic, variant)
+	Sounds.speak(nil)
+	local address, start, stop = nil, 0, 0
+	if language then
+		address, start, stop = Sounds.lesson(language, topic, variant)
+	end
+	if not address then
+		return nil
+	end
+	Sounds.prepareLessons(language)
+	lesson = lessons[address]
+	lesson.PlaybackRegion = NumberRange.new(start, stop)
+	lesson.TimePosition = start
+	lesson:Play()
 	return stop - start
 end
 

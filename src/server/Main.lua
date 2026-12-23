@@ -14,6 +14,9 @@ toastRemote.Parent = remotes
 local traitorRemote = Instance.new("RemoteEvent")
 traitorRemote.Name = "Traitor"
 traitorRemote.Parent = remotes
+local coachRemote = Instance.new("RemoteEvent")
+coachRemote.Name = "Coach"
+coachRemote.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
 local Funnel = require(script.Parent.Funnel)
@@ -30,6 +33,10 @@ local function tellTraitor(player, gameId, sq)
 	traitorRemote:FireClient(player, gameId, sq)
 end
 
+local function tellCoach(player, gameId, topic, better)
+	coachRemote:FireClient(player, gameId, topic, better)
+end
+
 -- Новина для тих, хто не за дошкою: гравцям вона закривала б власну партію.
 local function announce(text)
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -41,7 +48,7 @@ end
 
 local matches = {}
 for index, site in ipairs(MapBuilder.build()) do
-	matches[index] = Match.new(site, notify, tellTraitor, announce)
+	matches[index] = Match.new(site, notify, tellTraitor, announce, tellCoach)
 end
 
 local function isInteger(value, low, high)
@@ -123,8 +130,9 @@ local ACTIONS = {
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)
 	if name == "play" then
-		local mode, limit, increment = ...
-		if not Match.quickPlay(matches, player, if type(mode) == "string" then mode else nil, limit, increment) then
+		local mode, limit, increment, coached = ...
+		local wanted = if type(mode) == "string" then mode else nil
+		if not Match.quickPlay(matches, player, wanted, limit, increment, coached == true) then
 			notify(player, "All boards are busy. Try again in a minute!")
 		end
 		return

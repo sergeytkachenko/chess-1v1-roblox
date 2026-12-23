@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Animals = require(script.Parent:WaitForChild("Animals"))
 local Easing = require(script.Parent:WaitForChild("Easing"))
 local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
+local HudLesson = require(script.Parent:WaitForChild("HudLesson"))
 local HudPuzzle = require(script.Parent:WaitForChild("HudPuzzle"))
 local HudReview = require(script.Parent:WaitForChild("HudReview"))
 local HudTime = require(script.Parent:WaitForChild("HudTime"))
@@ -24,6 +25,9 @@ for name, method in pairs(HudReview) do
 	Hud[name] = method
 end
 for name, method in pairs(HudTime) do
+	Hud[name] = method
+end
+for name, method in pairs(HudLesson) do
 	Hud[name] = method
 end
 
@@ -335,6 +339,7 @@ function Hud:buildHome()
 		Kit.label("strong", if small then 14 else 16, colors.lilac, "One of their pieces works for you!", {
 			TextXAlignment = CENTER,
 		}),
+		self:lessonKey(keyHeight),
 		sideBySide(keyHeight, classic, self:timeKey(keyHeight, if small then 14 else 15), if small then 104 else 118),
 		Kit.button("Puzzles", colors.card, keyHeight, self.handlers.puzzles, { size = if small then 17 else 19 }),
 	}, 12, {
@@ -643,6 +648,7 @@ function Hud:buildMatch()
 	self:keepAlive(self.opponentFace.face, "match")
 	self:buildTraitor()
 	self:buildHint()
+	self:buildLesson()
 
 	local function key(caption, onClick)
 		return Kit.button(caption, colors.card, 48, onClick, { size = if L.compact then 13 else 15 })
@@ -667,6 +673,12 @@ function Hud:buildMatch()
 		key("Resign", resign),
 		key("View", handlers.camera),
 		facesKey(),
+	})
+
+	self.lessonKeys = Kit.grid(3, 48, 8, {
+		key("Draw", handlers.draw),
+		key("Resign", resign),
+		key("View", handlers.camera),
 	})
 
 	-- Нічию запропоновано: вдруге не запропонуєш, а решта кнопок працює.
@@ -696,10 +708,12 @@ function Hud:buildMatch()
 		self.match = self:window({
 			self.opponent.frame,
 			self.opponentFace.frame,
+			self.lesson,
 			self.hint,
 			self.traitor.frame,
 			self.me.frame,
 			self.keys,
+			self.lessonKeys,
 			self.pendingKeys,
 			self.question,
 		}, 0, { BackgroundTransparency = 1 })
@@ -708,11 +722,13 @@ function Hud:buildMatch()
 		self.match = self:window({
 			self.opponent.frame,
 			self.opponentFace.frame,
+			self.lesson,
 			self.moves,
 			self.hint,
 			self.traitor.frame,
 			self.me.frame,
 			self.keys,
+			self.lessonKeys,
 			self.pendingKeys,
 			self.question,
 		}, L.pad)
@@ -1009,7 +1025,9 @@ end
 function Hud:showKeys()
 	local view, question = self.view, self.asking
 	self.question.Visible = question ~= nil
-	self.keys.Visible = question == nil and not view.drawPending
+	local free = question == nil and not view.drawPending
+	self.keys.Visible = free and not view.lesson
+	self.lessonKeys.Visible = free and view.lesson ~= nil
 	self.pendingKeys.Visible = question == nil and view.drawPending
 	self:setHint(view.hint)
 	if question == "resign" then
@@ -1263,7 +1281,7 @@ end
 
 function Hud:renderCards(view)
 	local rival = if view.side == "w" then "b" else "w"
-	local withFace = self.faces and view.face ~= nil
+	local withFace = self.faces and view.face ~= nil and not view.lesson
 	self.opponent.frame.Visible, self.opponentFace.frame.Visible = not withFace, withFace
 	if withFace ~= self.facesShown then
 		self.facesShown = withFace
@@ -1405,7 +1423,7 @@ function Hud:open(window)
 	end
 	if last == self.home then
 		HudMotions.stop("play")
-		self:slide(last, 0, 225, 0.3, true)
+		self:slide(last, 0, 285, 0.3, true)
 	elseif last and last == self.match and self.scene then
 		self:slide(last, 420, 0, 0.35, true)
 	elseif last then
@@ -1414,7 +1432,7 @@ function Hud:open(window)
 	end
 
 	if window == self.home then
-		self:slide(window, 0, 205, 0.45)
+		self:slide(window, 0, 265, 0.45)
 		self:invite()
 	elseif window == self.picking then
 		self:slide(window, 420, 0, 0.4)
@@ -1484,6 +1502,7 @@ function Hud:fill(phase, view)
 		end
 		self.heardOffer = view.drawOffered
 		self:renderCards(view)
+		self:renderLesson(view)
 		self:renderMoves(view.moves)
 		self:renderTraitor(view)
 		self:showKeys()

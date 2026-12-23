@@ -146,7 +146,7 @@ LOCAL_PLAYER.UserId, LOCAL_PLAYER.DisplayName, LOCAL_PLAYER.Character = 1, "Я",
 newInstance("PlayerGui", "PlayerGui", LOCAL_PLAYER)
 
 local REMOTES = newInstance("Folder", "Remotes")
-for _, name in ipairs({ "Action", "Toast", "Traitor" }) do
+for _, name in ipairs({ "Action", "Toast", "Traitor", "Coach" }) do
 	newInstance("RemoteEvent", name, REMOTES).OnClientEvent = newSignal()
 	rawset(REMOTES, name, REMOTES:FindFirstChild(name))
 end
@@ -170,6 +170,7 @@ local game = {
 	GetService = function(_, name)
 		if name == "RunService" then return RunService end
 		if name == "GuiService" then return GUI_SERVICE end
+		if name == "LocalizationService" then return { RobloxLocaleId = "en-us" } end
 		if name == "UserInputService" then return USER_INPUT end
 		if name == "ReplicatedStorage" then return ReplicatedStorage end
 		if name == "Players" then return { LocalPlayer = LOCAL_PLAYER } end

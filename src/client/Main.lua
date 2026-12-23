@@ -1,6 +1,7 @@
 -- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local GuiService = game:GetService("GuiService")
+local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -9,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local Phrases = require(ReplicatedStorage.Shared:WaitForChild("Phrases"))
 local Board2D = require(script.Parent:WaitForChild("Board2D"))
 local Review = require(ReplicatedStorage.Shared:WaitForChild("Review"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
@@ -49,7 +51,7 @@ local OTHER = { w = "b", b = "w" }
 local EASIER = { hard = "medium", medium = "easy" }
 local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
 local flat = Board2D.new() -- плоска дошка: показує ту саму партію картинками
-local hud, betray, choose, send, findMove
+local hud, betray, choose, send, findMove, learn, switchLanguage
 
 local function showCamera(mode)
 	flat:setEnabled(mode == "flat")
@@ -79,6 +81,9 @@ hud = Hud.new({
 	reviewSolo = function() action:FireServer("soloReview") end,
 	reviewCall = function() action:FireServer("callReview") end,
 	voice = function(line) return Sounds.speak(line) end,
+	learn = function() learn() end,
+	teach = function(language, topic, variant) return Sounds.teach(language, topic, variant) end,
+	language = function() switchLanguage() end,
 	camera = function() showCamera(CameraRig.nextMode()) end,
 	flat = function() showCamera(CameraRig.toggleFlat()) end,
 	reserve = function(pixels, corner)
@@ -401,8 +406,31 @@ local function describeReview(model, winner)
 	}
 end
 
+local ENDINGS = { win = true, loss = true, draw = true }
+local lesson: any = { gameId = 0, key = 0, better = "" }
+local lessonLanguage = Phrases.languageOf(LocalizationService.RobloxLocaleId)
+local pickPhrase = Phrases.picker()
+
+local function describeLesson(model)
+	if not model:GetAttribute("Coached") then
+		return nil
+	end
+	local current = lesson.gameId == mine.gameId
+	return {
+		language = lessonLanguage,
+		key = lesson.key,
+		topic = if current then lesson.topic else nil,
+		variant = lesson.variant,
+		better = if current then lesson.better else "",
+	}
+end
+
 local function refreshHud()
 	if not mine then
+		if lesson.topic then
+			lesson.topic = nil
+			Sounds.teach(nil)
+		end
 		hud:render(nil)
 		return
 	end
@@ -439,6 +467,7 @@ local function refreshHud()
 		secret = if mySecret() then describeSecret() else nil,
 		betrayal = betrayal(),
 		hint = hint(),
+		lesson = describeLesson(model),
 		outcome = outcome,
 		result = model:GetAttribute("Result"),
 		highlight = if over then highlight(model:GetAttribute("Moves")) else "",
@@ -767,6 +796,26 @@ end
 remotes:WaitForChild("Traitor").OnClientEvent:Connect(function(gameId, sq)
 	secret = { gameId = gameId, sq = sq, kind = if gameId == secret.gameId then secret.kind else nil }
 	scheduleRefresh()
+end)
+
+function learn()
+	Sounds.prepareLessons(lessonLanguage)
+	action:FireServer("play", "classic", 0, 0, true)
+end
+
+function switchLanguage()
+	lessonLanguage = Phrases.nextLanguage(lessonLanguage)
+	Sounds.prepareLessons(lessonLanguage)
+	scheduleRefresh()
+end
+
+remotes:WaitForChild("Coach").OnClientEvent:Connect(function(gameId, topic, better)
+	lesson = { gameId = gameId, key = lesson.key + 1, topic = topic, variant = pickPhrase(topic), better = better }
+	if ENDINGS[topic] then
+		hud:sayGoodbye({ language = lessonLanguage, topic = topic, variant = lesson.variant })
+	else
+		scheduleRefresh()
+	end
 end)
 
 -- Зрада на дошці view: на своїй грає ціла сцена, а хто гуляє поруч, чує її тихіше.
