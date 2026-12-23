@@ -89,7 +89,8 @@ local function STEP(seconds)
 	end
 end
 
-local STORES = { offline = false, writes = 0 }
+local warn = function() end
+local STORES = { offline = false, broken = 0, writes = 0 }
 local DataStoreService = {}
 function DataStoreService:GetDataStore(name)
 	local saved = {}
@@ -103,13 +104,19 @@ function DataStoreService:GetDataStore(name)
 		end,
 		SetAsync = function(_, key, value)
 			STORES.writes += 1
+			if STORES.broken > 0 then
+				STORES.broken -= 1
+				error("throttled")
+			end
 			saved[key] = value
 		end,
 	}
 end
 
 local SERVICES = { RunService = RunService, DataStoreService = DataStoreService }
+local ON_CLOSE
 local game = {
+	BindToClose = function(_, callback) ON_CLOSE = callback end,
 	GetService = function(_, name)
 		return SERVICES[name] or STUB
 	end,

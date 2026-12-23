@@ -26,7 +26,7 @@ end
 
 local function message(puzzle, side)
 	if puzzle.state == "solved" then
-		return if puzzle.clean then "Solved! Your level goes up." else "Solved! Try the next one without help.", colors.green, colors.white
+		return if puzzle.clean then "Solved! Your level goes up." else "Solved! Get it right first time to level up.", colors.green, colors.white
 	elseif puzzle.state == "wrong" then
 		return "Not the best move. Try again!", colors.red, colors.white
 	elseif puzzle.state == "solve" then

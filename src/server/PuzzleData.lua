@@ -2190,9 +2190,9 @@ return [[
 2129|Q1kr3r/1pp1bp2/3p2p1/3Pq3/2B1Pnp1/2N2P2/PPP4P/1R3K2 b - -|c8d7 c4b5 c7c6 b5c6 b7c6 a8c6
 2129|r2q1rk1/p4ppp/1p2pn2/n1p1p1B1/3P4/P1PQ2N1/6PP/R4RK1 b - -|c5d4 g5f6 g7f6 g3h5
 2130|3r2k1/5ppp/Q4n2/8/1Pr5/PR5P/1B1KBqP1/7R w - -|b3d3 f6e4 d2d1 d8d3 e2d3 f2d2
-2130|r7/3N2kp/4p1p1/3p4/2pP1P1R/4P3/r1p1K2P/R7 w - -|a1a2 c2c1n e2d1 c1a2
 2130|7r/1p3pk1/1np1pNp1/p2nP1P1/1q1P2Q1/1B6/PP3PK1/3R4 w - -|d1h1 d5e3 f2e3 b4d2 g2f3 h8h1
 2131|1Rb3k1/5pp1/3N4/7p/p4n1P/P7/2rp1PP1/R5K1 w - -|b8c8 c2c8 d6c8 f4e2 g1h2 e2c1
+2133|2b5/8/3k4/P6p/5K2/6p1/6B1/8 b - -|c8g4 a5a6 g4h3 g2h3 d6c6 f4g3
 2135|6k1/5pp1/1R2p1p1/4Pn2/p2P4/5N1P/r5P1/5K2 b - -|a4a3 b6b8 g8h7 f3g5 h7h6 g5f7
 2138|8/8/1p1k4/1P3p2/1P1K1Ppp/7P/6P1/8 w - -|d4e3 d6d5 e3d3 g4g3 d3e3 d5c4
 2139|3q1rk1/rb4p1/4pn1R/pp3B2/3P4/5N1P/PPQ2P2/2K3R1 b - -|b7f3 f5e6 f8f7 g1g7

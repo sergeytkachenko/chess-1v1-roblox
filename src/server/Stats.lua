@@ -16,6 +16,7 @@ local levelsAvailable, levelStore = pcall(function()
 end)
 
 local LEVEL_SAVE_SECONDS = 6
+local LEVEL_SAVE_ATTEMPTS = 5
 local savingLevel = {}
 
 local function savePuzzleLevel(player)
@@ -25,12 +26,16 @@ local function savePuzzleLevel(player)
 	savingLevel[player] = true
 	task.spawn(function()
 		local written
-		while written ~= Stats.puzzleLevel(player) do
-			written = Stats.puzzleLevel(player)
+		local failures = 0
+		while written ~= Stats.puzzleLevel(player) and failures < LEVEL_SAVE_ATTEMPTS do
+			local level = Stats.puzzleLevel(player)
 			local ok, message = pcall(function()
-				levelStore:SetAsync(tostring(player.UserId), written)
+				levelStore:SetAsync(tostring(player.UserId), level)
 			end)
-			if not ok then
+			if ok then
+				written, failures = level, 0
+			else
+				failures += 1
 				warn("Could not save the puzzle level: " .. tostring(message))
 			end
 			task.wait(LEVEL_SAVE_SECONDS)
@@ -38,6 +43,12 @@ local function savePuzzleLevel(player)
 		savingLevel[player] = nil
 	end)
 end
+
+game:BindToClose(function()
+	while next(savingLevel) do
+		task.wait(0.5)
+	end
+end)
 
 local function loadPuzzleLevel(player)
 	if not levelsAvailable then

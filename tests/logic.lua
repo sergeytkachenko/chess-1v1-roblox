@@ -297,7 +297,7 @@ end
 
 do
 	local promotions = { [""] = 0, n = Chess.KNIGHT, b = Chess.BISHOP, r = Chess.ROOK, q = Chess.QUEEN }
-	local count, broken, easiest, hardest = 0, 0, math.huge, 0
+	local count, broken, underpromotions, easiest, hardest = 0, 0, 0, math.huge, 0
 	for line in string.gmatch(PuzzleData, "[^\n]+") do
 		local rating, fen, moves = string.match(line, "^(%d+)|([^|]+)|([%w ]+)$")
 		local state = Chess.fromFen(fen or "8/8/8/8/8/8/8/8 w - -")
@@ -310,6 +310,9 @@ do
 			end
 			Chess.make(state, move)
 			plies += 1
+			if plies % 2 == 0 and promotion ~= "" and promotion ~= "q" then
+				underpromotions += 1
+			end
 		end
 		if plies < 2 or plies % 2 == 1 then
 			broken += 1
@@ -319,6 +322,7 @@ do
 		easiest, hardest = math.min(easiest, tonumber(rating) or 0), math.max(hardest, tonumber(rating) or math.huge)
 	end
 	check("every puzzle follows the rules of the game", broken, 0)
+	check("a hint never hides an underpromotion", underpromotions, 0)
 	check("there are thousands of puzzles", count > 2000, true)
 	check("puzzles go from easy to hard", easiest < 700 and hardest > 2300, true)
 	check("the pack fits into one script", #PuzzleData < 199000, true)

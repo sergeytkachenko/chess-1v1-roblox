@@ -862,6 +862,8 @@ do
 	go("b2b8")
 	match:hintPuzzle(anna)
 	check("no moves or hints meanwhile", ply() .. " " .. field(6), "0 0")
+	match:nextPuzzle(anna)
+	check("a second press on next is not a skip", LEVELS[anna], 710)
 	match:leave(anna)
 	check("a late reply is dropped", coroutine.resume(pending), true)
 	task.wait, task.spawn = wait, function(callback, ...) callback(...) end
@@ -895,6 +897,31 @@ do
 	local writes = STORES.writes
 	SavedStats.setPuzzleLevel(back, 0)
 	check("the same level is not saved twice", STORES.writes, writes)
+
+	STORES.broken = 2
+	SavedStats.setPuzzleLevel(back, 900)
+	check("a failed save is tried again", saved["501"], 900)
+	STORES.broken = 100
+	SavedStats.setPuzzleLevel(back, 930)
+	check("but not forever", STORES.broken, 95)
+	STORES.broken = 0
+
+	local wait, spawn, pending = task.wait, task.spawn, nil
+	task.wait = function() pending = coroutine.running() coroutine.yield() end
+	task.spawn = function(callback) coroutine.wrap(callback)() end
+	SavedStats.setPuzzleLevel(back, 960)
+	SavedStats.setPuzzleLevel(back, 990)
+	check("saves do not pile up", saved["501"], 960)
+	local saving, closed = pending, false
+	coroutine.wrap(function() ON_CLOSE() closed = true end)()
+	local closing = pending
+	coroutine.resume(saving)
+	saving = pending
+	check("the server waits for the last save", closed == false and saved["501"], 990)
+	coroutine.resume(saving)
+	coroutine.resume(closing)
+	check("then it closes", closed, true)
+	task.wait, task.spawn = wait, spawn
 
 	local early = visitor(501)
 	saved["501"] = 1500

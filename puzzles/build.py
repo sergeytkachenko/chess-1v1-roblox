@@ -13,6 +13,10 @@ def quality(row):
     return int(row["Popularity"]), int(row["NbPlays"])
 
 
+def needs_underpromotion(row):
+    return any(move[4:] not in ("", "q") for move in row["Moves"].split()[1::2])
+
+
 def suitable(row):
     if None in row.values() or not row["Rating"].isdigit():
         return False
@@ -20,6 +24,7 @@ def suitable(row):
     return (
         EASIEST <= rating < HARDEST
         and plies <= MAX_PLIES
+        and not needs_underpromotion(row)
         and int(row["RatingDeviation"]) <= 90
         and int(row["Popularity"]) >= 85
         and int(row["NbPlays"]) >= 500

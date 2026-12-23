@@ -135,7 +135,7 @@ function Puzzles:showPuzzle(player, entry)
 end
 
 function Puzzles:nextPuzzle(player)
-	if self.phase ~= "puzzle" or not self:sideOf(player) then
+	if self.phase ~= "puzzle" or not self:sideOf(player) or self.puzzle.ply == 0 then
 		return
 	end
 	if self.puzzle.state ~= "solved" then
