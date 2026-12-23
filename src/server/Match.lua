@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local ChessAI = require(script.Parent.ChessAI)
+local Coach = require(script.Parent.Coach)
 local Funnel = require(script.Parent.Funnel)
 local Stats = require(script.Parent.Stats)
 
@@ -101,6 +102,7 @@ function Match:publish()
 		local seat = seats[side]
 		model:SetAttribute(prefix .. "Id", if seat and seat.player then seat.player.UserId else 0)
 		model:SetAttribute(prefix .. "Name", if seat then seat.name else "")
+		model:SetAttribute(prefix .. "Bot", if seat and seat.bot then seat.bot else "") -- рівень бота: за ним клієнт вибирає звірятко
 		model:SetAttribute(prefix .. "Clock", if self.timed then self.clock[side] else -1)
 		-- Режим «Зрадник»: чи вже вибрано зрадника і яка фігура зрадила на користь цієї сторони (0 — ще жодна).
 		model:SetAttribute(prefix .. "Chosen", self.chosen[side] == true)
@@ -114,12 +116,14 @@ function Match:publish()
 	model:SetAttribute("Result", self.result or "")
 	model:SetAttribute("Winner", self.winner or "")
 	model:SetAttribute("Moves", table.concat(self.sans, " "))
+	model:SetAttribute("Mode", self.mode)
 	model:SetAttribute("Phase", self.phase)
 	-- Номер партії; номер ходу; звідки; куди; позиція.
 	model:SetAttribute(
 		"Position",
 		table.concat({ self.gameId, #self.sans, self.lastFrom, self.lastTo, Chess.toFen(self.state) }, ";")
 	)
+	self:publishReview()
 
 	local white, black = seats.w and seats.w.name, seats.b and seats.b.name
 	local status
@@ -140,6 +144,8 @@ function Match:resetBoard()
 	self.state = Chess.new()
 	self.counts = { [Chess.key(self.state)] = 1 }
 	self.sans = {}
+	self.plies = {} -- запис партії для розбору: "m<хід>" або "d<клітинка зради>" (див. shared/Review)
+	self.review = nil -- розбір живе, доки на дошці стоїть зіграна партія
 	self.lastFrom, self.lastTo = 0, 0
 	self.result, self.winner, self.drawOffer = nil, nil, nil
 	self.timed = false
@@ -213,6 +219,27 @@ function Match:addBot(player, level)
 	self:start()
 end
 
+-- Режим дошки видно на табличці над нею й у підказках біля місць.
+function Match:applyMode(mode)
+	self.mode = mode
+	local title = "Board " .. self.site.index .. " · " .. Config.MODE_NAMES[mode]
+	if self.site.title then
+		self.site.title.Text = title
+	end
+	for _, seat in pairs(self.site.seats) do
+		seat.prompt.ObjectText = title
+	end
+end
+
+-- Режим міняє той, хто сів першим, поки чекає на суперника.
+function Match:setMode(player, mode)
+	if self.phase ~= "waiting" or not self:sideOf(player) or not Config.MODE_NAMES[mode] or mode == self.mode then
+		return
+	end
+	self:applyMode(mode)
+	self:publish()
+end
+
 function Match:leave(player)
 	local side = self:sideOf(player)
 	if not side then
@@ -221,6 +248,7 @@ function Match:leave(player)
 	if self.phase == "playing" then
 		self:finish(OTHER[side], player.DisplayName .. " left the game. " .. WINNERS[OTHER[side]], player)
 	end
+	self:quitReview(side, player.DisplayName)
 	self.seats[side] = nil
 	byPlayer[player] = nil
 	releaseCharacter(player)
@@ -233,6 +261,7 @@ function Match:leave(player)
 	if not other then
 		self.phase = "idle"
 		self:resetBoard()
+		self:applyMode(self.site.mode or "classic") -- вільна дошка повертається до свого режиму
 	elseif self.phase == "choosing" then
 		-- Партія ще не почалася, тож поразки немає: суперник просто чекає далі.
 		self.phase = "waiting"
@@ -315,6 +344,7 @@ function Match:play(move)
 	local from, to = Chess.decode(move)
 	local number = self.state.full
 	self.sans[#self.sans + 1] = Chess.san(self.state, move, Config.LETTERS)
+	self.plies[#self.plies + 1] = "m" .. move
 	self.lastFrom, self.lastTo = from, to
 	Chess.make(self.state, move)
 
@@ -443,6 +473,7 @@ function Match:defect()
 	local kind = math.abs(self.state.board[sq])
 	local square = Chess.squareName(sq)
 	self.sans[#self.sans + 1] = "Betrayal:" .. Config.LETTERS[kind] .. square
+	self.plies[#self.plies + 1] = "d" .. sq
 	self.lastFrom, self.lastTo = sq, sq
 	self.betrayed[side] = kind
 	self.hired[side].fate, self.hired[side].move = "betrayed", self.state.full
@@ -591,6 +622,183 @@ function Match:checkClock()
 	else
 		self:finish(rival, "Time is up. " .. WINNERS[rival])
 	end
+end
+
+---------------------------------------------------------------------------
+-- Розбір партії з тренером
+---------------------------------------------------------------------------
+--
+-- Після партії кожен гравець може відкрити розбір. Ролі: solo — дивиться сам, lead — веде спільний
+-- розбір, watch — дивиться за тим, хто веде. Позначки ходів рахує Coach, один раз на партію.
+
+function Match:publishReview()
+	local model, review = self.model, self.review
+	model:SetAttribute("Review", if not review then "" elseif review.ready then "ready" else "thinking")
+	model:SetAttribute("ReviewProgress", if review then review.progress else "")
+	model:SetAttribute("ReviewPlies", if review then review.plies else "")
+	model:SetAttribute("ReviewMarks", if review then review.marks else "")
+	model:SetAttribute("ReviewEvals", if review then review.evals else "")
+	model:SetAttribute("ReviewBetter", if review then review.better else "")
+	model:SetAttribute("ReviewInvite", if review then review.invite or "" else "") -- кого кличуть дивитися разом
+	for side, prefix in pairs({ w = "White", b = "Black" }) do
+		model:SetAttribute(prefix .. "Review", if review then review.roles[side] or "" else "")
+		model:SetAttribute(prefix .. "ReviewAt", if review then review.at[side] else -1) -- -1: підсумок, далі номер півходу
+	end
+end
+
+-- Тренер рахує у фоні; якщо партію тим часом прибрали з дошки, результат нікому не потрібен.
+function Match:analyse(review)
+	local plies = self.plies
+	local function cancelled()
+		return self.review ~= review
+	end
+	task.spawn(function()
+		local result = Coach.analyse(plies, {
+			letters = Config.LETTERS,
+			cancelled = cancelled,
+			pause = function()
+				task.wait()
+			end,
+			progress = function(done, total)
+				review.progress = done .. "/" .. total
+				if not cancelled() then
+					self.model:SetAttribute("ReviewProgress", review.progress)
+				end
+			end,
+		})
+		if result and not cancelled() then
+			review.ready = true
+			review.marks, review.evals, review.better = result.marks, result.evals, result.better
+			self:publish()
+		end
+	end)
+end
+
+-- Розбір і сторона гравця, якщо він зараз може щось у ньому робити.
+function Match:reviewOf(player)
+	local side = self:sideOf(player)
+	if self.phase == "over" and side and self.review then
+		return self.review, side
+	end
+	return nil, nil
+end
+
+function Match:openReview(player)
+	local side = self:sideOf(player)
+	if self.phase ~= "over" or not side or #self.plies == 0 then
+		return
+	end
+	local review = self.review
+	if not review then
+		review = {
+			ready = false,
+			progress = "0/" .. #self.plies,
+			plies = table.concat(self.plies, " "),
+			marks = "",
+			evals = "",
+			better = "",
+			roles = {},
+			at = { w = -1, b = -1 },
+			asked = {}, -- кого вже кликали: сам розбір кличе суперника лише раз
+		}
+		self.review = review
+		self:analyse(review)
+	end
+	if review.roles[side] then
+		return
+	elseif review.invite == side then
+		self:joinReview(player) -- мене якраз кликали
+		return
+	end
+	review.roles[side] = "solo"
+	local rival = self.seats[OTHER[side]]
+	if rival and rival.player and not review.roles[OTHER[side]] and not review.asked[OTHER[side]] then
+		review.invite, review.asked[OTHER[side]] = OTHER[side], true
+	end
+	self:publish()
+end
+
+-- Приєднатися до суперника: він веде, я дивлюся з того самого місця.
+function Match:joinReview(player)
+	local review, side = self:reviewOf(player)
+	if not review or not review.roles[OTHER[side]] or review.roles[side] == "lead" or review.roles[side] == "watch" then
+		return
+	end
+	review.roles[side], review.roles[OTHER[side]] = "watch", "lead"
+	review.at[side] = review.at[OTHER[side]]
+	review.invite = nil
+	self:publish()
+end
+
+function Match:declineReview(player)
+	local review, side = self:reviewOf(player)
+	if not review or review.invite ~= side then
+		return
+	end
+	review.invite = nil
+	self.notify(self.seats[OTHER[side]].player, player.DisplayName .. " is not joining right now")
+	self:publish()
+end
+
+-- to: номер півходу, 0 — початкова позиція, -1 — підсумок. Хто веде, той гортає за обох.
+function Match:stepReview(player, to)
+	local review, side = self:reviewOf(player)
+	local role = review and review.roles[side]
+	if not review or not review.ready or to > #self.plies or (role ~= "solo" and role ~= "lead") then
+		return
+	end
+	review.at[side] = to
+	if role == "lead" then
+		review.at[OTHER[side]] = to
+	end
+	self:publish()
+end
+
+-- Той, хто веде, і той, хто дивиться, міняються ролями.
+function Match:swapLead(player)
+	local review, side = self:reviewOf(player)
+	local role = review and review.roles[side]
+	if role == "lead" or role == "watch" then
+		review.roles[side], review.roles[OTHER[side]] = review.roles[OTHER[side]], role
+		self:publish()
+	end
+end
+
+-- Далі кожен дивиться сам.
+function Match:soloReview(player)
+	local review, side = self:reviewOf(player)
+	local role = review and review.roles[side]
+	if role == "lead" or role == "watch" then
+		review.roles[side], review.roles[OTHER[side]] = "solo", "solo"
+		self.notify(self.seats[OTHER[side]].player, player.DisplayName .. " went solo")
+		self:publish()
+	end
+end
+
+-- Покликати суперника дивитися разом.
+function Match:callReview(player)
+	local review, side = self:reviewOf(player)
+	local rival = side and self.seats[OTHER[side]]
+	if review and review.roles[side] == "solo" and rival and rival.player and not review.invite then
+		review.invite, review.asked[OTHER[side]] = OTHER[side], true
+		self:publish()
+	end
+end
+
+-- Гравець встає з-за дошки: напарник далі дивиться сам. Викликається перед тим, як місце звільниться.
+function Match:quitReview(side, name)
+	local review = self.review
+	if not review then
+		return
+	end
+	local rival = OTHER[side]
+	if review.roles[side] and review.roles[rival] then
+		self.notify(self.seats[rival].player, name .. " left the review")
+	end
+	if review.roles[rival] then
+		review.roles[rival] = "solo"
+	end
+	review.roles[side], review.invite = nil, nil
 end
 
 return Match

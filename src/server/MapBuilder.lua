@@ -174,7 +174,7 @@ local function buildBoard(parent, index, position, mode)
 	model:SetAttribute("Origin", CFrame.new(origin))
 	model:SetAttribute("Mode", mode)
 	model.Parent = parent
-	return { model = model, seats = seats, status = status, index = index, mode = mode }
+	return { model = model, seats = seats, status = status, title = heading, index = index, mode = mode }
 end
 
 ---------------------------------------------------------------------------
