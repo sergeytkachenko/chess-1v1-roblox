@@ -746,4 +746,195 @@ do
 	check("stepping back shows that position", view.pieces[sq("f3")].piece, Chess.KNIGHT)
 end
 
+do
+	local match, attributes, site = newMatch("classic")
+	local anna, guest = newPlayer("Анна"), newPlayer("Гість")
+	local white = { rating = 900, fen = "r5k1/5ppp/8/8/8/8/1R3PPP/1R4K1 b - -", line = "g8h8 b2b8 a8b8 b1b8" }
+	local black = { rating = 1000, fen = "1r4k1/1r3ppp/8/8/8/8/5PPP/R5K1 w - -", line = "g1h1 b7b1 a1b1 b8b1" }
+	local twoMates = { rating = 700, fen = "6k1/5ppp/8/8/8/8/5PPP/RR4K1 b - -", line = "g8h8 a1a8" }
+	local promotion = { rating = 700, fen = "7k/P7/6K1/8/8/8/8/8 b - -", line = "h8g8 a7a8q" }
+	local function field(index)
+		return string.split(attributes.Puzzle, ";")[index]
+	end
+	local function ply()
+		return tonumber(string.split(attributes.Position, ";")[2])
+	end
+	local function go(text, kind)
+		match:move(anna, sq(string.sub(text, 1, 2)), sq(string.sub(text, 3, 4)), kind or 0)
+	end
+	local function leaks(text)
+		for _, value in pairs(attributes) do
+			if type(value) == "string" and string.find(value, text, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+
+	check("no puzzle on a free board", attributes.Puzzle, "")
+	check("puzzles take a free board", Match.quickPuzzles({ match }, anna), true)
+	check("puzzle phase", attributes.Phase .. " " .. attributes.Mode .. " " .. field(1), "puzzle puzzle solve")
+	check("first puzzle suits the level", math.abs(tonumber(field(2)) - 800) < 50, true)
+	check("nobody can sit across", site.seats.w.prompt.Enabled or site.seats.b.prompt.Enabled, false)
+	check("the board is busy for others", Match.quickPuzzles({ match }, guest), false)
+	check("a player at the board stays there", Match.quickPuzzles({ match }, anna), true)
+
+	match:showPuzzle(anna, white)
+	check("solver sits on the side to move", attributes.WhiteId, anna.UserId)
+	check("the opponent has moved", string.find(attributes.Position, ";1;63;64;") ~= nil, true)
+	check("the solution is not shown", leaks("b2b8") or leaks("b1b8") or field(6) ~= "0" or field(7) ~= "0", false)
+	go("b2b8")
+	check("the opponent replies by itself", ply() .. " " .. field(1), "3 solve")
+	check("the reply is on the board", match.state.board[sq("b8")], -Chess.ROOK)
+	go("b1b8")
+	check("puzzle solved", field(1) .. " " .. field(4), "solved 1")
+	check("level goes up", LEVELS[anna], 830)
+	check("solved puzzle is counted", FUNNEL[anna]["Puzzle solved"], 1)
+	go("g1f1")
+	check("no moves after the end", ply(), 4)
+
+	match:showPuzzle(anna, black)
+	check("solver changes sides", attributes.BlackId .. " " .. attributes.WhiteId, anna.UserId .. " 0")
+	local seen, before = {}, ply()
+	local wait = task.wait
+	task.wait = function()
+		seen[#seen + 1] = field(1) .. ply()
+		go("g8f8")
+	end
+	go("h7h6")
+	task.wait = wait
+	check("a wrong move is shown first", table.concat(seen, " "), "wrong2")
+	check("then it is taken back", field(1) .. " " .. match.state.board[sq("h7")] .. " " .. match.state.board[sq("h6")], "solve " .. -Chess.PAWN .. " 0")
+	check("the take-back is a new position", ply() - before, 3)
+	check("a mistake lowers the level", LEVELS[anna], 785)
+	go("h7h5")
+	check("only the first mistake counts", LEVELS[anna], 785)
+	go("e2e4")
+	check("an illegal move changes nothing", field(1) .. ply(), "solve7")
+	go("b7b1")
+	go("b8b1")
+	check("solved after a mistake", field(1) .. " " .. field(4) .. " " .. field(5) .. " " .. LEVELS[anna], "solved 2 0 785")
+
+	match:showPuzzle(anna, twoMates)
+	go("b1b8")
+	check("any checkmate solves the puzzle", field(1) .. " " .. field(5), "solved 1")
+	match:showPuzzle(anna, promotion)
+	go("a7a8", Chess.ROOK)
+	check("another mating promotion is fine too", field(1), "solved")
+	LEVELS[anna] = 800
+
+	match:showPuzzle(anna, white)
+	match:hintPuzzle(anna)
+	check("first hint shows the piece", field(6) .. " " .. field(7), sq("b2") .. " 0")
+	check("a hint costs the level", LEVELS[anna], 755)
+	match:hintPuzzle(anna)
+	match:hintPuzzle(anna)
+	check("second hint shows the move", field(6) .. " " .. field(7), sq("b2") .. " " .. sq("b8"))
+	go("b2b8")
+	check("the hint is gone after the move", field(6), "0")
+	match:nextPuzzle(guest)
+	check("strangers cannot skip", ply(), 3)
+	match:nextPuzzle(anna)
+	check("next puzzle", ply() .. " " .. field(1) .. " " .. LEVELS[anna], "1 solve 755")
+	match:nextPuzzle(anna)
+	check("skipping costs the level", LEVELS[anna], 710)
+
+	local position = attributes.Position
+	match:resign(anna)
+	match:offerDraw(anna)
+	match:askRematch(anna)
+	match:betray(anna)
+	match:openReview(anna)
+	match:setMode(anna, "traitor")
+	match:addBot(anna, "easy")
+	match:startPuzzles(anna)
+	CLOCK.now += 5000
+	match:checkClock()
+	check("the sign names the mode", site.seats.w.prompt.ObjectText, "Board 1 · Puzzles")
+	check("other actions do nothing", attributes.Phase .. " " .. attributes.Mode .. " " .. tostring(attributes.Position == position), "puzzle puzzle true")
+	check("puzzles are not wins", WINS[anna], nil)
+
+	local pending
+	task.wait = function() pending = coroutine.running() coroutine.yield() end
+	task.spawn = function(callback) coroutine.wrap(callback)() end
+	match:showPuzzle(anna, white)
+	check("the first move is watched", field(1), "watch")
+	go("b2b8")
+	match:hintPuzzle(anna)
+	check("no moves or hints meanwhile", ply() .. " " .. field(6), "0 0")
+	match:nextPuzzle(anna)
+	check("a second press on next is not a skip", LEVELS[anna], 710)
+	match:leave(anna)
+	check("a late reply is dropped", coroutine.resume(pending), true)
+	task.wait, task.spawn = wait, function(callback, ...) callback(...) end
+	check("leaving stops the puzzle", attributes.Phase .. " " .. attributes.Mode .. " " .. attributes.Puzzle .. ply(), "idle classic 0")
+	check("the board is free again", Match.of(anna) == nil and site.seats.w.prompt.Enabled and site.seats.b.prompt.Enabled, true)
+	check("a game starts after puzzles", Match.quickPlay({ match }, anna, "classic") and attributes.Phase, "playing")
+	match:leave(anna)
+end
+
+do
+	local saved = STORES.ChessPuzzleLevels
+	local function visitor(id)
+		local attributes = {}
+		return {
+			UserId = id,
+			SetAttribute = function(_, name, value) attributes[name] = value end,
+			GetAttribute = function(_, name) return attributes[name] end,
+		}
+	end
+	saved["501"] = 1500
+	local back = visitor(501)
+	SavedStats.setup(back)
+	check("saved level is loaded", SavedStats.puzzleLevel(back), 1500)
+	check("loading writes nothing", STORES.writes, 0)
+	SavedStats.setPuzzleLevel(back, 1530)
+	check("a new level is saved at once", saved["501"], 1530)
+	SavedStats.setPuzzleLevel(back, 9000)
+	check("the level has a ceiling", saved["501"], Config.PUZZLES.hardest)
+	SavedStats.setPuzzleLevel(back, 0)
+	check("the level has a floor", saved["501"], Config.PUZZLES.easiest)
+	local writes = STORES.writes
+	SavedStats.setPuzzleLevel(back, 0)
+	check("the same level is not saved twice", STORES.writes, writes)
+
+	STORES.broken = 2
+	SavedStats.setPuzzleLevel(back, 900)
+	check("a failed save is tried again", saved["501"], 900)
+	STORES.broken = 100
+	SavedStats.setPuzzleLevel(back, 930)
+	check("but not forever", STORES.broken, 95)
+	STORES.broken = 0
+
+	local wait, spawn, pending = task.wait, task.spawn, nil
+	task.wait = function() pending = coroutine.running() coroutine.yield() end
+	task.spawn = function(callback) coroutine.wrap(callback)() end
+	SavedStats.setPuzzleLevel(back, 960)
+	SavedStats.setPuzzleLevel(back, 990)
+	check("saves do not pile up", saved["501"], 960)
+	local saving, closed = pending, false
+	coroutine.wrap(function() ON_CLOSE() closed = true end)()
+	local closing = pending
+	coroutine.resume(saving)
+	saving = pending
+	check("the server waits for the last save", closed == false and saved["501"], 990)
+	coroutine.resume(saving)
+	coroutine.resume(closing)
+	check("then it closes", closed, true)
+	task.wait, task.spawn = wait, spawn
+
+	local early = visitor(501)
+	saved["501"] = 1500
+	SavedStats.setPuzzleLevel(early, 830)
+	SavedStats.setup(early)
+	check("progress made before loading is kept", saved["501"], 1530)
+
+	STORES.offline = true
+	local unlucky = visitor(501)
+	SavedStats.setup(unlucky)
+	SavedStats.setPuzzleLevel(unlucky, 770)
+	check("a failed load never overwrites the saved level", SavedStats.puzzleLevel(unlucky) .. " " .. saved["501"], "770 1530")
+	STORES.offline = false
+end
+
 print("passed " .. passed .. ", failed " .. failed)

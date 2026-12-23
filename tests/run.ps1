@@ -21,20 +21,22 @@ $review = Get-Module 'Review' 'src/shared/Review.lua'
 $coach = Get-Module 'Coach' 'src/server/Coach.lua'
 $shared = (Get-Module 'Config' 'src/shared/Config.lua') + (Get-Module 'Chess' 'src/shared/Chess.lua') + $review +
     (Get-Module 'PieceBuilder' 'src/shared/PieceBuilder.lua') + (Get-Module 'ChessAI' 'src/server/ChessAI.lua') + $coach
-$match = Get-Module 'Match' 'src/server/Match.lua'
+$puzzleData = Get-Module 'PuzzleData' 'src/server/PuzzleData.lua'
+$match = $puzzleData + (Get-Module 'Puzzles' 'src/server/Puzzles.lua') + (Get-Module 'Match' 'src/server/Match.lua')
 $views = (Get-Module 'Easing' 'src/client/Easing.lua') +
     (Get-Module 'Sounds' 'src/client/Sounds.lua') + (Get-Module 'Effects' 'src/client/Effects.lua') +
     (Get-Module 'Motions' 'src/client/Motions.lua') + (Get-Module 'BoardView' 'src/client/BoardView.lua')
 $windows = (Get-Module 'Kit' 'src/client/HudKit.lua') + (Get-Module 'Board2D' 'src/client/Board2D.lua') +
     (Get-Module 'HudMotions' 'src/client/HudMotions.lua') + (Get-Module 'Animals' 'src/client/Animals.lua') +
-    (Get-Module 'HudReview' 'src/client/HudReview.lua') + (Get-Module 'HudTime' 'src/client/HudTime.lua') +
-    (Get-Module 'Hud' 'src/client/Hud.lua')
+    (Get-Module 'HudPuzzle' 'src/client/HudPuzzle.lua') + (Get-Module 'HudReview' 'src/client/HudReview.lua') +
+    (Get-Module 'HudTime' 'src/client/HudTime.lua') + (Get-Module 'Hud' 'src/client/Hud.lua')
 $main = [regex]::Replace((Read-Source 'src/client/Main.lua'), $require, '')
 
 $programs = [ordered]@{
     logic = (Get-Module 'Chess' 'src/shared/Chess.lua') + "local game = { GetService = function() return {} end }`n" +
-        $review + (Get-Module 'ChessAI' 'src/server/ChessAI.lua') + $coach + (Read-Source 'tests/logic.lua')
-    flow = (Read-Source 'tests/stubs.lua') + $shared + $match.Replace('script.Parent', 'STUB') + $views + (Read-Source 'tests/flow.lua')
+        $review + (Get-Module 'ChessAI' 'src/server/ChessAI.lua') + $coach + $puzzleData + (Read-Source 'tests/logic.lua')
+    flow = (Read-Source 'tests/stubs.lua') + $shared + (Get-Module 'SavedStats' 'src/server/Stats.lua') +
+        $match.Replace('script.Parent', 'STUB') + $views + (Read-Source 'tests/flow.lua')
     client = (Read-Source 'tests/stubs.lua') + (Read-Source 'tests/instances.lua') + $shared + $match + $views + $windows +
         "local CLIENT_MAIN = function()`n$main`nend`n" + (Read-Source 'tests/client.lua')
     deep = (Get-Module 'Chess' 'src/shared/Chess.lua') + "local game = { GetService = function() return {} end }`n" +

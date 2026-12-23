@@ -26,3 +26,4 @@ https://claude.ai/artifact/HDgih8EvvGSjSbpALuC2VN
 - Вікна та їхні частини: `src/client/Hud.lua`, `src/client/HudKit.lua` (кольори — `Kit.colors`).
 - Звірята ботів: `src/client/Animals.lua`.
 - Розбір партії: `src/client/HudReview.lua`.
+- Вікно задач: `src/client/HudPuzzle.lua`, поки що лише в коді.

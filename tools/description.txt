@@ -3,6 +3,9 @@ One of your opponent's chess pieces secretly works for you!
 TRAITOR MODE
 Before the game, secretly pick an enemy knight or bishop. From move 5 on, press Betray! and it joins your side. But watch out: one of your own pieces is a traitor too!
 
+PUZZLES
+More than 2,000 chess puzzles. Find the best move, ask for a hint, and get harder ones as you improve.
+
 CLASSIC CHESS
 Just want regular chess? Press "Classic chess" and play right away. No traitors.
 

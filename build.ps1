@@ -44,6 +44,8 @@ $server = New-Item3D 'Folder' 'ChessServer' '' (
     (New-ScriptItem 'ModuleScript' 'Coach' 'src\server\Coach.lua') +
     (New-ScriptItem 'ModuleScript' 'Funnel' 'src\server\Funnel.lua') +
     (New-ScriptItem 'ModuleScript' 'MapBuilder' 'src\server\MapBuilder.lua') +
+    (New-ScriptItem 'ModuleScript' 'PuzzleData' 'src\server\PuzzleData.lua') +
+    (New-ScriptItem 'ModuleScript' 'Puzzles' 'src\server\Puzzles.lua') +
     (New-ScriptItem 'ModuleScript' 'Stats' 'src\server\Stats.lua'))
 $serverScripts = New-Item3D 'ServerScriptService' 'ServerScriptService' '' $server
 
@@ -58,6 +60,7 @@ $client = New-Item3D 'Folder' 'ChessClient' '' (
     (New-ScriptItem 'ModuleScript' 'Hud' 'src\client\Hud.lua') +
     (New-ScriptItem 'ModuleScript' 'HudKit' 'src\client\HudKit.lua') +
     (New-ScriptItem 'ModuleScript' 'HudMotions' 'src\client\HudMotions.lua') +
+    (New-ScriptItem 'ModuleScript' 'HudPuzzle' 'src\client\HudPuzzle.lua') +
     (New-ScriptItem 'ModuleScript' 'HudReview' 'src\client\HudReview.lua') +
     (New-ScriptItem 'ModuleScript' 'HudTime' 'src\client\HudTime.lua') +
     (New-ScriptItem 'ModuleScript' 'Motions' 'src\client\Motions.lua') +

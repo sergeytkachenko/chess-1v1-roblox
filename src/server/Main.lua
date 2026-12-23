@@ -88,6 +88,12 @@ local ACTIONS = {
 	setTime = function(match, player, limit, increment)
 		match:setTime(player, limit, increment)
 	end,
+	puzzleHint = function(match, player)
+		match:hintPuzzle(player)
+	end,
+	nextPuzzle = function(match, player)
+		match:nextPuzzle(player)
+	end,
 	-- Розбір партії: відкрити, приєднатися до суперника, відмовитися, гортати,
 	-- помінятися ролями, дивитися окремо, покликати суперника.
 	openReview = function(match, player)
@@ -119,6 +125,12 @@ actionRemote.OnServerEvent:Connect(function(player, name, ...)
 	if name == "play" then
 		local mode, limit, increment = ...
 		if not Match.quickPlay(matches, player, if type(mode) == "string" then mode else nil, limit, increment) then
+			notify(player, "All boards are busy. Try again in a minute!")
+		end
+		return
+	end
+	if name == "puzzles" then
+		if not Match.quickPuzzles(matches, player) then
 			notify(player, "All boards are busy. Try again in a minute!")
 		end
 		return

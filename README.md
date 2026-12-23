@@ -23,6 +23,8 @@ A Roblox chess game with a secret: one enemy knight or bishop works for you, and
 
 The **Play** button starts a traitor game, **Classic chess** starts regular chess with no traitors. The time key next to it sets the clock: popular times from 1 to 30 minutes, **Custom** (1–60 minutes plus 0–60 seconds per move) or no clock. During a game, the **2D** key swaps the 3D board for a flat one and back.
 
+**Puzzles** gives you positions from the open [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0): find the best move, ask for a hint, and get harder puzzles as you improve. How it works is in [ADR 0002](docs/adr/0002-lichess-puzzles.md).
+
 Why the rules are what they are is in [ADR 0001](docs/adr/0001-traitor-mode.md).
 
 ## What is where
@@ -32,6 +34,7 @@ Why the rules are what they are is in [ADR 0001](docs/adr/0001-traitor-mode.md).
 | `src/` | All game code, in Luau: `server`, `client` and `shared` |
 | `tests/` | Rules, match and interface tests, plus nightly bot games |
 | `build.ps1` | Builds `ChessGame.rbxlx`, which Roblox Studio opens |
+| `puzzles/` | Picks the puzzles for `src/server/PuzzleData.lua` from the Lichess database |
 | `tools/` | Publishing to Roblox, and the game description shown there |
 | `.github/workflows/` | Checks, publishing, nightly games, statistics |
 | `art/`, `sounds/` | Pictures and sounds, with the scripts that make them |
