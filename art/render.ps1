@@ -1,4 +1,5 @@
 # Renders art/poster.html to poster.png (1920x1080) with the installed Chrome or Edge.
+# art/poster.html is written by art/poster.py. The Nano Banana poster is kept as art/poster-nanobanana.jpg.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $browser = @(

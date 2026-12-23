@@ -14,6 +14,16 @@ local Stats = {
 	addWin = function(player) WINS[player] = (WINS[player] or 0) + 1 end,
 }
 
+-- Лічильник кроків: справжній Funnel теж рахує крок лише після попереднього, але тут важливі самі виклики.
+local FUNNEL = {} -- [гравець] = { [крок] = скільки разів }
+local Funnel = {
+	step = function(player, name)
+		FUNNEL[player] = FUNNEL[player] or {}
+		FUNNEL[player][name] = (FUNNEL[player][name] or 0) + 1
+	end,
+}
+function Funnel.betrayed(player) Funnel.step(player, "Betrayal") end
+
 -- task.spawn і task.wait виконуються одразу, тож бот відповідає ще до повернення з виклику.
 local task = {
 	spawn = function(callback, ...) callback(...) end,
@@ -27,15 +37,22 @@ local workspace = setmetatable({
 
 local Vector3, CFrame, Color3, Enum, TweenInfo, RaycastParams, Instance =
 	STUB, STUB, STUB, STUB, STUB, STUB, STUB
-local Vector2, ColorSequence, NumberSequence, NumberRange, Font = STUB, STUB, STUB, STUB, STUB
+local Vector2, ColorSequence, NumberSequence, NumberSequenceKeypoint, NumberRange, Font =
+	STUB, STUB, STUB, STUB, STUB, STUB
 
 -- Скільки разів здригнулася камера.
 local SHAKES = { count = 0 }
 local RESERVED = { pixels = 0 } -- скільки місця праворуч попросили вікна
+local CAMERA = { modes = { "angle", "flat", "top", "free" }, index = 1 }
 local CameraRig = {
 	focus = function() end,
 	clear = function() end,
-	nextMode = function() return "top" end,
+	nextMode = function()
+		CAMERA.index = CAMERA.index % #CAMERA.modes + 1
+		return CAMERA.modes[CAMERA.index]
+	end,
+	mode = function() return CAMERA.modes[CAMERA.index] end,
+	closeUp = function() end,
 	reserveRight = function(pixels) RESERVED.pixels = pixels end,
 	shake = function() SHAKES.count += 1 end,
 }
@@ -49,13 +66,14 @@ function RunService.RenderStepped:Connect(callback)
 	function connection:Disconnect() handlers[connection] = nil end
 	return connection
 end
-local function STEP()
+-- STEP(секунди) просуває рухи лише на стільки.
+local function STEP(seconds)
 	local ready = {}
 	for _, callback in pairs(handlers) do
 		ready[#ready + 1] = callback
 	end
 	for _, callback in ipairs(ready) do
-		callback(10)
+		callback(seconds or 10)
 	end
 end
 

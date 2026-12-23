@@ -193,4 +193,106 @@ do
 	check("prefersDefect leaves position intact", Chess.toFen(state), before)
 end
 
+do
+	-- Ходи наперед: лише форма ходу, чужі й свої фігури не заважають.
+	local state = Chess.new()
+	local function premoves(name)
+		return #Chess.premoveTargets(state, Chess.parseSquare(name))
+	end
+	check("premove: knight", premoves("b1"), 3)
+	check("premove: bishop looks through pawns", premoves("c1"), 7)
+	check("premove: rook", premoves("a1"), 14)
+	check("premove: queen", premoves("d1"), 21)
+	check("premove: pawn steps and both captures", premoves("e2"), 4)
+	check("premove: black pawn on the edge", premoves("a7"), 3)
+	check("premove: king with both castlings", premoves("e1"), 7)
+	check("premove: empty square", premoves("e4"), 0)
+	state.castling = 0
+	check("premove: king without castling", premoves("e8"), 5)
+end
+
+-- Розбір партії: запис півходів, позначки тренера, підсумок і репліки.
+do
+	-- Ходи через пробіл; "!c6" — зрада фігури на c6.
+	local function record(line)
+		local state, plies, sans = Chess.new(), {}, {}
+		for text in string.gmatch(line, "%S+") do
+			if string.sub(text, 1, 1) == "!" then
+				local square = Chess.parseSquare(string.sub(text, 2))
+				sans[#sans + 1] = "Betrayal:N" .. string.sub(text, 2)
+				plies[#plies + 1] = "d" .. square
+				Chess.defect(state, square)
+			else
+				local move = Chess.encode(Chess.parseSquare(string.sub(text, 1, 2)), Chess.parseSquare(string.sub(text, 3, 4)), 0)
+				sans[#sans + 1] = Chess.san(state, move, LETTERS)
+				plies[#plies + 1] = "m" .. move
+				Chess.make(state, move)
+			end
+		end
+		return plies, sans, state
+	end
+
+	-- Дитячий мат: чорні зівають f7.
+	local plies, sans, final = record("e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7")
+	local positions = Review.positions(plies)
+	check("review starts from the first position", positions[0].fen, Chess.toFen(Chess.new()))
+	check("review replays to the last position", positions[7].fen, Chess.toFen(final))
+	check("review knows where the piece went", Chess.squareName(positions[7].to), "f7")
+
+	local progress = 0
+	local result = Coach.analyse(plies, { letters = LETTERS, progress = function(done) progress = done end })
+	check("coach reports progress", progress, 7)
+	check("one mark per ply", #result.marks, 7)
+	local game = Review.read(table.concat(plies, " "), table.concat(sans, " "), result.marks, result.evals, result.better)
+	check("review is ready", game.ready and game.count, 7)
+	check("eval for the first and the last position", game.evals[0] ~= nil and game.evals[7], Review.MATE)
+	check("walking into mate is a blunder", game.marks[6], "x")
+	check("coach names a better move", game.better[6] ~= "-" and game.better[6] ~= "Nf6", true)
+	check("mate is the best move", game.marks[7], "b")
+	check("good moves need no advice", game.better[7], "-")
+	check("blunder is counted for black", game.summary.b.x, 1)
+	check("best move is counted for white", game.summary.w.b >= 1, true)
+	check("blunder is a big moment", table.find(game.moments, 6) ~= nil, true)
+	check("coach introduces the game", Review.lineFor(game, -1, "w"), "intro_w")
+	check("coach on the first position", Review.lineFor(game, 0, "w"), "start")
+	check("coach on the blunder", Review.lineFor(game, 6, "w"), "x_b")
+	check("coach on the mate", Review.lineFor(game, 7, "w"), "mate_w")
+	check("coach on a calm move", Review.lineFor(game, 1, "w"), if game.marks[1] == "-" then "quiet" else game.marks[1] .. "_w")
+	for _, key in ipairs({ "intro_w", "start", "x_b", "mate_w", "quiet", "wait" }) do
+		check("line " .. key .. " has words", type(Review.LINES[key]), "string")
+	end
+
+	local waiting = Review.read(table.concat(plies, " "), table.concat(sans, " "), "", "", "")
+	check("no marks while the coach thinks", waiting.ready, false)
+	check("coach asks to wait", Review.lineFor(waiting, -1, "w"), "wait")
+	check("cancelled review gives nothing", Coach.analyse(plies, { letters = LETTERS, cancelled = function() return true end }), nil)
+
+	check("white move title", Review.title(7, "Qxf7#"), "4. Qxf7#")
+	check("black move title", Review.title(6, "Nf6"), "3… Nf6")
+	check("betrayal title", Review.title(9, "Betrayal:Nc6"), "5. Betrayal")
+	check("next moment", Review.nextMoment({ 3, 6 }, 3), 6)
+	check("no moment left", Review.nextMoment({ 3, 6 }, 6), nil)
+	check("small loss is fine", Review.grade(20, -10), "-")
+	check("inaccuracy", Review.grade(60, 0), "i")
+	check("mistake", Review.grade(100, -100), "m")
+	check("blunder", Review.grade(0, -400), "x")
+	check("a won game cannot be blundered further", Review.grade(3000, 1500), "-")
+	check("even position", table.concat({ Review.describe(10) }, "|"), "Even|0.0|0.5")
+	check("white is ahead", table.concat({ Review.describe(250) }, "|"), "White is ahead|+2.5|0.625")
+	check("black is far ahead", select(3, Review.describe(-5000)), 0.05)
+	check("checkmate on the board", table.concat({ Review.describe(-Review.MATE) }, "|"), "Checkmate|#|0")
+	check("mate ahead", (Review.describe(Review.MATE - 3)), "White mates in 2")
+
+	-- Зрада в записі: кінь чорних переходить до білих, а хід — до чорних.
+	local betrayed, _, after = record("g1f3 b8c6 f3g1 c6b8 g1f3 b8c6 f3g1 g8f6 !c6")
+	local story = Review.positions(betrayed)
+	check("betrayal is replayed", story[9].fen, Chess.toFen(after))
+	check("betrayal stays on its square", story[9].from == story[9].to and Chess.squareName(story[9].to), "c6")
+	check("who joined whom", story[9].joined[Chess.WHITE], Chess.KNIGHT)
+	check("nobody joined before that", story[8].joined[Chess.WHITE], nil)
+	local marked = Coach.analyse(betrayed, { letters = LETTERS })
+	check("betrayal gets its own mark", string.sub(marked.marks, 9, 9), "t")
+	check("betrayal is a big moment", Review.moments({ "-", "-", "t" })[1], 3)
+end
+
 print("passed " .. passed .. ", failed " .. failed)

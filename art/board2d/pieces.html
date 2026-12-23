@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Аркуш 1020 x 816 з прозорим тлом: по п'ять комірок 204 x 204 у ряду.
+     Порядок той самий, що в Config.FLAT: білі (пішак, кінь, слон, тура, ферзь, король), так само чорні,
+     далі позначки: хід на вільну клітинку, взяття, шах, хід наперед (premove), взяття наперед.
+     Фігури — файли з папки pieces (група Pieces дизайн-системи Traitor Chess); позначки намальовано тут. -->
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent; }
+  body { display: grid; grid-template-columns: repeat(5, 204px); width: 1020px; }
+  div, img { display: block; width: 204px; height: 204px; }
+  /* Крапка посередині: сюди можна піти. */
+  .move { background: radial-gradient(rgba(20, 85, 30, 0.5) 22%, transparent 23%); }
+  .plan { background: radial-gradient(rgba(20, 30, 85, 0.5) 22%, transparent 23%); }
+  /* Кутики довкола фігури: її можна побити. */
+  .capture { background: radial-gradient(transparent 79%, rgba(20, 85, 0, 0.3) 80%); }
+  .plan-capture { background: radial-gradient(transparent 79%, rgba(20, 30, 85, 0.3) 80%); }
+  /* Червона пляма під королем: шах. */
+  .check { background: radial-gradient(ellipse at center, rgb(255, 0, 0) 0%, rgb(231, 0, 0) 25%, rgba(169, 0, 0, 0) 89%, rgba(158, 0, 0, 0) 100%); }
+</style>
+<body>
+<script>
+  const cells = [];
+  for (const color of ['white', 'black']) for (const kind of ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king']) cells.push(`<img src="pieces/${color}-${kind}.svg">`);
+  for (const mark of ['move', 'capture', 'check', 'plan', 'plan-capture']) cells.push(`<div class="${mark}"></div>`);
+  document.body.innerHTML = cells.join('');
+</script>

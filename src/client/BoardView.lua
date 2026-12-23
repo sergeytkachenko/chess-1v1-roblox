@@ -16,6 +16,7 @@ BoardView.__index = BoardView
 
 local TRAY_SCALE = 0.62
 local FULL_SET = { 8, 2, 2, 2, 1 }
+local HOVER_HEIGHT = 0.5 -- на скільки піднято вибрану фігуру
 
 local MARKS = {
 	last = { color = Color3.fromRGB(250, 214, 80), transparency = 0.5, height = 0.03 },
@@ -24,6 +25,10 @@ local MARKS = {
 	move = { color = Color3.fromRGB(50, 160, 90), transparency = 0.15, height = 0.09, radius = 0.6 },
 	capture = { color = Color3.fromRGB(230, 70, 50), transparency = 0.3, height = 0.09, radius = 1.8 },
 	traitor = { color = Color3.fromRGB(170, 80, 230), transparency = 0.2, height = 0.06 },
+	-- Ходи наперед сині, як у chessground.
+	premove = { color = Color3.fromRGB(70, 110, 220), transparency = 0.3, height = 0.04 },
+	plan = { color = Color3.fromRGB(70, 110, 220), transparency = 0.15, height = 0.09, radius = 0.6 },
+	planCapture = { color = Color3.fromRGB(70, 110, 220), transparency = 0.4, height = 0.09, radius = 1.8 },
 }
 
 local function newFolder(name, parent)
@@ -44,10 +49,15 @@ function BoardView.new(model, parent)
 			position = newFolder("PositionMarks", folder),
 			selection = newFolder("SelectionMarks", folder),
 			traitor = newFolder("TraitorMarks", folder),
+			premove = newFolder("PremoveMarks", folder),
 		},
+		flat = nil, -- плоска дошка (Board2D), якщо за цією дошкою сидить гравець
 		pieces = {}, -- [клітинка] = { model, piece }
 		audible = false, -- звук чути лише на своїй дошці
+		onDefect = nil, -- функція(клітинка, фігура): щойно почалася сцена зради
 		traySignature = "",
+		traitorSignature = "",
+		hovering = nil, -- { sq, record }: піднята фігура
 	}, BoardView)
 end
 
@@ -184,13 +194,22 @@ function BoardView:swapModel(record)
 	old:Destroy()
 end
 
-function BoardView:animateDefection(sq, board)
+function BoardView:animateDefection(sq, state)
+	local board = state.board
 	local record = self.pieces[sq]
 	local position = self:squarePosition(sq)
 	Motions.settle(record)
+	self.hovering = nil
 	record.piece = board[sq]
-	Effects.charge(position, record.model)
-	Motions.play(record, Motions.SLAM, Motions.betray(self:pieceCFrame(sq, record.piece)), {
+	local kingSquare = Chess.kingSquare(state, -math.sign(record.piece)) -- кого зрадили
+	local rest = self:pieceCFrame(sq, record.piece)
+	local accusing = CFrame.lookAt(position, self:squarePosition(kingSquare))
+
+	Effects.charge(position, record.model, Motions.SWAP)
+	if not self.audible then
+		Effects.beacon(self.origin, Motions.SCENE)
+	end
+	Motions.play(record, Motions.SCENE, Motions.betray(rest, accusing), {
 		{ Motions.SWAP, function()
 			self:swapModel(record)
 			Effects.flash(position + Vector3.yAxis * 4, record.model)
@@ -200,10 +219,17 @@ function BoardView:animateDefection(sq, board)
 			if self.audible then
 				CameraRig.shake()
 			end
+			local king = self.pieces[kingSquare]
+			if king then
+				Motions.play(king, Motions.STARTLE, Motions.startle(self:pieceCFrame(kingSquare, king.piece)))
+			end
 		end },
 	})
 	if self.audible then
 		Sounds.play("betrayal")
+	end
+	if self.onDefect then
+		self.onDefect(sq, record.piece)
 	end
 	self:reconcile(board)
 end
@@ -244,13 +270,14 @@ function BoardView:reconcile(board)
 end
 
 -- Збиті фігури стоять обабіч дошки.
-function BoardView:showTray(board)
+-- joined: які фігури вже перейшли до білих [1] і чорних [-1]; без нього — як зараз на сервері.
+function BoardView:showTray(board, joined)
 	local present = {}
 	for sq = 1, 64 do
 		present[board[sq]] = (present[board[sq]] or 0) + 1
 	end
 	-- Фігура, що зрадила, не збита: вона просто перейшла до іншого кольору.
-	local joined = { [1] = self.model:GetAttribute("WhiteBetrayed"), [-1] = self.model:GetAttribute("BlackBetrayed") }
+	joined = joined or { [1] = self.model:GetAttribute("WhiteBetrayed"), [-1] = self.model:GetAttribute("BlackBetrayed") }
 	local lost = { [1] = {}, [-1] = {} }
 	for _, color in ipairs({ 1, -1 }) do
 		local promoted = 0
@@ -313,40 +340,94 @@ function BoardView:mark(folder, sq, style)
 		part.CFrame = cframe
 	end
 	part.Parent = folder
+	return part
 end
 
--- moves: список легальних ходів вибраної фігури.
-function BoardView:showSelection(sq, moves)
-	local folder = self.markFolders.selection
-	folder:ClearAllChildren()
-	if not sq then
+-- Піднімає вибрану фігуру, а попередню ставить на місце, якщо вона ще там.
+function BoardView:hover(sq)
+	local last = self.hovering
+	if last and last.sq == sq and last.record == self.pieces[sq] then
 		return
 	end
-	self:mark(folder, sq, "selected")
-	local seen = {}
-	for _, move in ipairs(moves) do
+	self.hovering = nil
+	if last and self.pieces[last.sq] == last.record then
+		Motions.play(last.record, Motions.HOVER, Motions.hover(self:pieceCFrame(last.sq, last.record.piece), HOVER_HEIGHT, 0))
+	end
+	local record = sq and self.pieces[sq]
+	if record then
+		self.hovering = { sq = sq, record = record }
+		Motions.play(record, Motions.HOVER, Motions.hover(self:pieceCFrame(sq, record.piece), 0, HOVER_HEIGHT))
+	end
+end
+
+-- moves: список ходів вибраної фігури. planned: це ходи наперед, а не легальні ходи цієї миті.
+function BoardView:showSelection(sq, moves, planned)
+	local folder = self.markFolders.selection
+	folder:ClearAllChildren()
+	self:hover(sq)
+	local targets, seen = {}, {}
+	for _, move in ipairs(if sq then moves else {}) do
 		local _, to = Chess.decode(move)
 		if not seen[to] then -- перетворення дає чотири ходи на одну клітинку
 			seen[to] = true
 			local takes = self.state.board[to] ~= 0
 				or (to == self.state.ep and math.abs(self.state.board[sq]) == Chess.PAWN)
-			self:mark(folder, to, if takes then "capture" else "move")
+			targets[#targets + 1] = { to = to, takes = takes, planned = planned }
 		end
+	end
+	if sq then
+		self:mark(folder, sq, "selected")
+		for _, target in ipairs(targets) do
+			local style = if planned
+				then (if target.takes then "planCapture" else "plan")
+				else (if target.takes then "capture" else "move")
+			Effects.grow(self:mark(folder, target.to, style))
+		end
+	end
+	if self.flat then
+		self.flat:showSelection(sq, targets)
 	end
 end
 
--- Фіолетові клітинки режиму «Зрадник»: кого можна вибрати або де стоїть твій зрадник.
+-- Хід наперед, що чекає своєї черги: { from, to } або nil.
+function BoardView:showPremove(planned)
+	local folder = self.markFolders.premove
+	folder:ClearAllChildren()
+	if planned then
+		self:mark(folder, planned.from, "premove")
+		self:mark(folder, planned.to, "premove")
+	end
+	if self.flat then
+		self.flat:showPremove(planned)
+	end
+end
+
+-- Фіолетові клітинки режиму «Зрадник»: кого можна вибрати, де стоїть твій зрадник,
+-- а після партії — де ховалися обидва.
 -- Їх бачить лише власник цього екрана.
 function BoardView:showTraitors(squares)
+	local signature = table.concat(squares, " ")
+	if signature == self.traitorSignature then
+		return
+	end
+	self.traitorSignature = signature
 	local folder = self.markFolders.traitor
 	folder:ClearAllChildren()
-	for _, sq in ipairs(squares) do
-		self:mark(folder, sq, "traitor")
+	for order, sq in ipairs(squares) do
+		local part = self:mark(folder, sq, "traitor")
+		if #squares > 1 then -- кілька клітинок спалахують по черзі, разом із картками у вікні
+			Effects.appear(part, 0.23 + order * 0.12)
+		end
+	end
+	if self.flat then
+		self.flat:showTraitors(squares)
 	end
 end
 
 -- Застосовує позицію із сервера. Повертає true, якщо вона змінилася.
-function BoardView:apply(position)
+-- joined: під час розбору партії — які фігури на цю мить уже зрадили (див. showTray).
+-- Зраду в розборі показуємо без сцени: фігура просто міняє колір.
+function BoardView:apply(position, joined)
 	if not position or position == self.position then
 		return false
 	end
@@ -357,10 +438,13 @@ function BoardView:apply(position)
 	local state = Chess.fromFen(fields[5])
 	local board = state.board
 
-	local animated = gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] ~= nil
+	local animated = gameId == self.gameId
+		and ply == self.ply + 1
+		and self.pieces[from] ~= nil
+		and not (joined and from == to)
 	if animated then
 		if from == to then
-			self:animateDefection(to, board)
+			self:animateDefection(to, state)
 		else
 			self:animateMove(from, to, board, function()
 				-- Якщо позиція вже інша, то шах минув.
@@ -373,7 +457,8 @@ function BoardView:apply(position)
 		self:rebuild(board)
 	end
 	self.gameId, self.ply, self.state = gameId, ply, state
-	self:showTray(board)
+	self.from, self.to = from, to
+	self:showTray(board, joined)
 
 	local folder = self.markFolders.position
 	folder:ClearAllChildren()
@@ -387,12 +472,18 @@ function BoardView:apply(position)
 	if self.inCheck and not (animated and from ~= to) then -- після ходу підсвітку вмикає alarmKing
 		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
 	end
+	if self.flat then
+		self.flat:apply(self, animated)
+	end
 	self:showSelection(nil)
 	return true
 end
 
 -- Яка клітинка під точкою екрана: можна тицяти і в клітинку, і в саму фігуру.
 function BoardView:pick(screenPosition)
+	if self.flat and self.flat.visible then
+		return self.flat:pick(screenPosition)
+	end
 	local camera = workspace.CurrentCamera
 	local ray = camera:ScreenPointToRay(screenPosition.X, screenPosition.Y)
 	local params = RaycastParams.new()
