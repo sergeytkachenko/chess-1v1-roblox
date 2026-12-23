@@ -34,6 +34,7 @@ local sentAt -- коли відправили хід, на який сервер
 local premove -- { from, to }: хід наперед; зіграється сам, щойно настане наша черга
 local pressed -- { sq, wasSelected }: своя фігура, на якій зараз тримають палець чи кнопку миші
 local heardPhase -- для якої фази своєї партії вже програно звук
+local rushed = false
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає), і яка це фігура
 
 local scene -- сцена зради на моїй дошці, поки вона триває
@@ -41,6 +42,7 @@ local learned: { [string]: boolean } = {} -- що гравець уже роби
 local reviewed: { key: string?, game: any } = {} -- розбір партії на моїй дошці: { key, game }, щоб не читати атрибути щоразу заново
 local replaying = false -- моя дошка показує не кінець партії, а якийсь хід із розбору
 
+local MATE_PAUSE = Motions.MOVE + Motions.MATE_TOUCH + 1
 local PREFIX = { w = "White", b = "Black" }
 local OTHER = { w = "b", b = "w" }
 local EASIER = { hard = "medium", medium = "easy" }
@@ -418,10 +420,21 @@ local function playPhaseSound()
 	end
 	heardPhase = phase
 	if phase == "playing" then
+		rushed = false
 		Sounds.play("start")
 	elseif phase == "over" then
 		local winner = mine.model:GetAttribute("Winner")
-		Sounds.play(if winner == side then "win" elseif winner == "draw" then "draw" else "lose")
+		local ending = if winner == side then "win" elseif winner == "draw" then "draw" else "lose"
+		if mine.inCheck and #Chess.legalMoves(Chess.clone(mine.state)) == 0 then
+			local board, gameId = mine, mine.gameId
+			task.delay(MATE_PAUSE, function()
+				if mine == board and board.gameId == gameId and heardPhase == "over" then
+					Sounds.play(ending)
+				end
+			end)
+		else
+			Sounds.play(ending)
+		end
 	end
 end
 
@@ -551,6 +564,7 @@ local function go(from, to)
 		end
 		select(nil)
 		setPremove({ from = from, to = to })
+		Sounds.play("premove")
 		return "planned"
 	end
 	local promotion = findMove(from, to)
@@ -612,6 +626,9 @@ local function onPress(position)
 
 	local own = mine.state.board[sq] * (if side == "w" then Chess.WHITE else Chess.BLACK) > 0
 	if not own then
+		if selected then
+			Sounds.play("illegal")
+		end
 		select(nil)
 	elseif flat.visible then
 		-- На плоскій дошці фігуру беруть: вона поїде за вказівником, а що з нею робити, вирішить відпускання.
@@ -633,7 +650,11 @@ local function onRelease(position)
 	end
 	local from = flat:carrying()
 	local to = if from and mine then mine:pick(position) else nil
-	local result = if to and to ~= from and selected == from then go(from, to) else nil
+	local aimed = to and to ~= from and selected == from
+	local result = if aimed then go(from, to) else nil
+	if aimed and not result then
+		Sounds.play("illegal")
+	end
 	-- Після відправленого ходу фігура лишається там, куди її поставили; інакше вертається.
 	flat:endDrag(if result == "sent" then to else nil)
 	-- Удруге клацнули ту саму фігуру або винесли її за дошку: вибір знято.
@@ -758,6 +779,11 @@ RunService.Heartbeat:Connect(function()
 		return seconds
 	end
 	local white, black = remaining("WhiteClock", "w"), remaining("BlackClock", "b")
+	local left = if side == "w" then white else black
+	if not rushed and model:GetAttribute("Phase") == "playing" and left >= 0 and left < Config.LOW_CLOCK_SECONDS then
+		rushed = true
+		Sounds.play("lowtime")
+	end
 	if side == "w" then
 		hud:setClocks(white, black)
 	else

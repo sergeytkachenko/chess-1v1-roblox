@@ -122,6 +122,7 @@ function BoardView:animateMove(from, to, board, onLand)
 		victimSquare = to - 8 * math.sign(mover.piece) -- взяття на проході
 	end
 	local victim = self.pieces[victimSquare]
+	local castling = kind == Chess.KING and math.abs(to - from) == 2
 	if victim then
 		self.pieces[victimSquare] = nil
 		self:knockAway(victim, victimSquare, (landing - start).Unit)
@@ -145,7 +146,7 @@ function BoardView:animateMove(from, to, board, onLand)
 				Effects.dust(landing)
 			end
 			if self.audible then
-				Sounds.play(if victim then "capture" else "move")
+				Sounds.play(if victim then "capture" elseif castling then "castle" else "move")
 			end
 			onLand()
 		end },
@@ -154,6 +155,9 @@ function BoardView:animateMove(from, to, board, onLand)
 		table.insert(cues, { Motions.PROMOTE, function()
 			self:swapModel(mover)
 			Effects.promotion(landing, mover.model)
+			if self.audible then
+				Sounds.play("promote")
+			end
 		end })
 		Motions.play(mover, Motions.PROMOTE_END, Motions.promote(start, goal, arc), cues)
 	else
@@ -161,7 +165,7 @@ function BoardView:animateMove(from, to, board, onLand)
 	end
 	mover.piece = board[to]
 
-	if kind == Chess.KING and math.abs(to - from) == 2 then
+	if castling then
 		local rookFrom = if to > from then from + 3 else from - 4
 		local rookTo = (from + to) // 2
 		local rook = self.pieces[rookFrom]
@@ -244,7 +248,12 @@ function BoardView:alarmKing(sq, mated)
 		self:mark(self.markFolders.position, sq, "check")
 		local direction = self.origin.RightVector * (if Chess.fileOf(sq) <= 4 then 1 else -1)
 		Motions.play(record, Motions.TOPPLE_END, Motions.topple(rest, direction), {
-			{ Motions.MATE_TOUCH, function() Effects.mate(position, direction) end },
+			{ Motions.MATE_TOUCH, function()
+				Effects.mate(position, direction)
+				if self.audible then
+					Sounds.play("mate")
+				end
+			end },
 		})
 	else
 		Effects.check(position)

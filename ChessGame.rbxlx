@@ -717,12 +717,19 @@ local Config = {
 	-- Годинник у партіях між гравцями: секунди на партію та додаток за кожен хід.
 	CLOCK_SECONDS = 600,
 	CLOCK_INCREMENT = 5,
+	LOW_CLOCK_SECONDS = 30,
 
 	-- Звуки: id — номер завантаженого в Roblox файлу з папки sounds (0 — ще немає), volume — гучність.
 	SOUNDS = {
-		move = { id = 121736026135087, volume = 0.6 },
-		capture = { id = 100746255649420, volume = 0.8 },
-		check = { id = 120543672470980, volume = 0.6 },
+		move = { id = 128010262812758, volume = 0.5 },
+		capture = { id = 116429377601975, volume = 0.8 },
+		check = { id = 126664300567460, volume = 0.5 },
+		castle = { id = 90225044086992, volume = 0.6 },
+		promote = { id = 129290883369346, volume = 0.5 },
+		mate = { id = 86637305636731, volume = 0.7 },
+		premove = { id = 94973109072686, volume = 0.3 },
+		illegal = { id = 90251763103385, volume = 0.35 },
+		lowtime = { id = 122243776868929, volume = 0.5 },
 		choose = { id = 76265634434774, volume = 0.6 },
 		betrayal = { id = 120354408487073, volume = 1 },
 		start = { id = 135848951433508, volume = 0.6 },
@@ -3119,6 +3126,7 @@ local sentAt -- коли відправили хід, на який сервер
 local premove -- { from, to }: хід наперед; зіграється сам, щойно настане наша черга
 local pressed -- { sq, wasSelected }: своя фігура, на якій зараз тримають палець чи кнопку миші
 local heardPhase -- для якої фази своєї партії вже програно звук
+local rushed = false
 local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій партії й де стоїть (0 — уже немає), і яка це фігура
 
 local scene -- сцена зради на моїй дошці, поки вона триває
@@ -3126,6 +3134,7 @@ local learned: { [string]: boolean } = {} -- що гравець уже роби
 local reviewed: { key: string?, game: any } = {} -- розбір партії на моїй дошці: { key, game }, щоб не читати атрибути щоразу заново
 local replaying = false -- моя дошка показує не кінець партії, а якийсь хід із розбору
 
+local MATE_PAUSE = Motions.MOVE + Motions.MATE_TOUCH + 1
 local PREFIX = { w = "White", b = "Black" }
 local OTHER = { w = "b", b = "w" }
 local EASIER = { hard = "medium", medium = "easy" }
@@ -3503,10 +3512,21 @@ local function playPhaseSound()
 	end
 	heardPhase = phase
 	if phase == "playing" then
+		rushed = false
 		Sounds.play("start")
 	elseif phase == "over" then
 		local winner = mine.model:GetAttribute("Winner")
-		Sounds.play(if winner == side then "win" elseif winner == "draw" then "draw" else "lose")
+		local ending = if winner == side then "win" elseif winner == "draw" then "draw" else "lose"
+		if mine.inCheck and #Chess.legalMoves(Chess.clone(mine.state)) == 0 then
+			local board, gameId = mine, mine.gameId
+			task.delay(MATE_PAUSE, function()
+				if mine == board and board.gameId == gameId and heardPhase == "over" then
+					Sounds.play(ending)
+				end
+			end)
+		else
+			Sounds.play(ending)
+		end
 	end
 end
 
@@ -3636,6 +3656,7 @@ local function go(from, to)
 		end
 		select(nil)
 		setPremove({ from = from, to = to })
+		Sounds.play("premove")
 		return "planned"
 	end
 	local promotion = findMove(from, to)
@@ -3697,6 +3718,9 @@ local function onPress(position)
 
 	local own = mine.state.board[sq] * (if side == "w" then Chess.WHITE else Chess.BLACK) > 0
 	if not own then
+		if selected then
+			Sounds.play("illegal")
+		end
 		select(nil)
 	elseif flat.visible then
 		-- На плоскій дошці фігуру беруть: вона поїде за вказівником, а що з нею робити, вирішить відпускання.
@@ -3718,7 +3742,11 @@ local function onRelease(position)
 	end
 	local from = flat:carrying()
 	local to = if from and mine then mine:pick(position) else nil
-	local result = if to and to ~= from and selected == from then go(from, to) else nil
+	local aimed = to and to ~= from and selected == from
+	local result = if aimed then go(from, to) else nil
+	if aimed and not result then
+		Sounds.play("illegal")
+	end
 	-- Після відправленого ходу фігура лишається там, куди її поставили; інакше вертається.
 	flat:endDrag(if result == "sent" then to else nil)
 	-- Удруге клацнули ту саму фігуру або винесли її за дошку: вибір знято.
@@ -3843,6 +3871,11 @@ RunService.Heartbeat:Connect(function()
 		return seconds
 	end
 	local white, black = remaining("WhiteClock", "w"), remaining("BlackClock", "b")
+	local left = if side == "w" then white else black
+	if not rushed and model:GetAttribute("Phase") == "playing" and left >= 0 and left < Config.LOW_CLOCK_SECONDS then
+		rushed = true
+		Sounds.play("lowtime")
+	end
 	if side == "w" then
 		hud:setClocks(white, black)
 	else
@@ -4785,6 +4818,7 @@ function BoardView:animateMove(from, to, board, onLand)
 		victimSquare = to - 8 * math.sign(mover.piece) -- взяття на проході
 	end
 	local victim = self.pieces[victimSquare]
+	local castling = kind == Chess.KING and math.abs(to - from) == 2
 	if victim then
 		self.pieces[victimSquare] = nil
 		self:knockAway(victim, victimSquare, (landing - start).Unit)
@@ -4808,7 +4842,7 @@ function BoardView:animateMove(from, to, board, onLand)
 				Effects.dust(landing)
 			end
 			if self.audible then
-				Sounds.play(if victim then "capture" else "move")
+				Sounds.play(if victim then "capture" elseif castling then "castle" else "move")
 			end
 			onLand()
 		end },
@@ -4817,6 +4851,9 @@ function BoardView:animateMove(from, to, board, onLand)
 		table.insert(cues, { Motions.PROMOTE, function()
 			self:swapModel(mover)
 			Effects.promotion(landing, mover.model)
+			if self.audible then
+				Sounds.play("promote")
+			end
 		end })
 		Motions.play(mover, Motions.PROMOTE_END, Motions.promote(start, goal, arc), cues)
 	else
@@ -4824,7 +4861,7 @@ function BoardView:animateMove(from, to, board, onLand)
 	end
 	mover.piece = board[to]
 
-	if kind == Chess.KING and math.abs(to - from) == 2 then
+	if castling then
 		local rookFrom = if to > from then from + 3 else from - 4
 		local rookTo = (from + to) // 2
 		local rook = self.pieces[rookFrom]
@@ -4907,7 +4944,12 @@ function BoardView:alarmKing(sq, mated)
 		self:mark(self.markFolders.position, sq, "check")
 		local direction = self.origin.RightVector * (if Chess.fileOf(sq) <= 4 then 1 else -1)
 		Motions.play(record, Motions.TOPPLE_END, Motions.topple(rest, direction), {
-			{ Motions.MATE_TOUCH, function() Effects.mate(position, direction) end },
+			{ Motions.MATE_TOUCH, function()
+				Effects.mate(position, direction)
+				if self.audible then
+					Sounds.play("mate")
+				end
+			end },
 		})
 	else
 		Effects.check(position)
@@ -7084,7 +7126,7 @@ end
 function Hud:setClocks(mine, theirs)
 	self.clocks = { mine, theirs }
 	for card, seconds in pairs({ [self.me] = mine, [self.opponent] = theirs, [self.opponentFace] = theirs }) do
-		local low = seconds >= 0 and seconds < 30
+		local low = seconds >= 0 and seconds < Config.LOW_CLOCK_SECONDS
 		card.clock.Text = formatClock(seconds)
 		card.clock.TextColor3 = if card.active
 			then (if low then colors.lowClockOnGold else colors.ink)

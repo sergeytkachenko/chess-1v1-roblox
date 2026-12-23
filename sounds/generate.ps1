@@ -23,7 +23,7 @@ foreach ($prompt in $prompts) {
     $body = @{
         text = $prompt.text
         duration_seconds = $prompt.seconds
-        prompt_influence = 0.5
+        prompt_influence = 0.6
         model_id = 'eleven_text_to_sound_v3'
     } | ConvertTo-Json
     try {
