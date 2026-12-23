@@ -1,5 +1,5 @@
-# Makes the game sounds with ElevenLabs from prompts.json and saves them here as mp3 files.
-# The key is read from the ELEVENLABS_API_KEY environment variable and is never printed or saved.
+# Makes the game sounds with ElevenLabs from prompts.json and saves them here as wav files.
+# The key is read from the ELEVENLABS_API_KEY environment variable (see op.env for 1Password) and is never printed or saved.
 #   sounds\generate.ps1                       makes only the missing files
 #   sounds\generate.ps1 -Only betrayal -Force makes one sound again
 param([string[]]$Only, [switch]$Force)
@@ -16,7 +16,7 @@ foreach ($name in $Only) {
     if ($prompts.name -notcontains $name) { throw "Unknown sound: $name" }
 }
 foreach ($prompt in $prompts) {
-    $file = "$PSScriptRoot\$($prompt.name).mp3"
+    $file = "$PSScriptRoot\$($prompt.name).wav"
     if ($Only -and $Only -notcontains $prompt.name) { continue }
     if ((Test-Path $file) -and -not $Force) { "$($prompt.name): already exists"; continue }
 
@@ -27,7 +27,7 @@ foreach ($prompt in $prompts) {
         model_id = 'eleven_text_to_sound_v3'
     } | ConvertTo-Json
     try {
-        $response = Invoke-WebRequest 'https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128' `
+        $response = Invoke-WebRequest 'https://api.elevenlabs.io/v1/sound-generation?output_format=wav_44100' `
             -Method Post -Headers @{ 'xi-api-key' = $key } -ContentType 'application/json' `
             -Body $utf8.GetBytes($body) -UseBasicParsing
     } catch {

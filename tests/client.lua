@@ -308,7 +308,7 @@ for name, own in Config.SOUNDS do
 	check(name .. " has a sound", (Sounds.resolve(name)), string.format("rbxassetid://%d", own.id))
 	check(name .. " id is set", own.id > 0, true)
 end
-check("own sound", table.concat({ Sounds.resolve("win") }, " "), "rbxassetid://94652808598770 1 0.8")
+check("own sound", table.concat({ Sounds.resolve("win") }, " "), "rbxassetid://112346727554774 1 0.8")
 -- Без номера ходи грають вбудований звук, решта мовчить.
 Config.SOUNDS.move.id = 0
 Config.SOUNDS.win.id = 0
