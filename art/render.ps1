@@ -1,4 +1,5 @@
 # Renders art/poster.html to poster.png (1920x1080) with the installed Chrome or Edge.
+# Careful: it overwrites the Nano Banana poster, which has the same file name.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $browser = @(
