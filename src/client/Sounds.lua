@@ -43,4 +43,25 @@ function Sounds.play(name, loudness)
 	task.delay(10, sound.Destroy, sound)
 end
 
+-- Голос тренера: одна репліка за раз, нова обриває попередню. name: nil — замовкнути.
+-- Повертає true, якщо для репліки є завантажений файл (див. Config.VOICE).
+local speaking
+function Sounds.speak(name)
+	if speaking then
+		speaking:Destroy()
+		speaking = nil
+	end
+	local id = name and Config.VOICE.lines[name]
+	if not id or id == 0 then
+		return false
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxassetid://" .. id
+	sound.Volume = Config.VOICE.volume
+	sound.Parent = SoundService
+	SoundService:PlayLocalSound(sound)
+	speaking = sound
+	return true
+end
+
 return Sounds

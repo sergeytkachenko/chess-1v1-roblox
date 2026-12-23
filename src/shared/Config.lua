@@ -16,6 +16,11 @@ local Config = {
 	},
 
 	MODE_NAMES = { classic = "Classic", traitor = "Traitor" },
+	-- Режим дошки може змінити той, хто сів першим, поки чекає суперника. Тут пояснення для нього.
+	MODE_TEXTS = {
+		traitor = "<b>Traitor mode.</b> One enemy knight or bishop secretly works for you. And one of yours works for them!",
+		classic = "<b>Classic mode.</b> No traitors and no surprises. Just you, your opponent and the board.",
+	},
 
 	-- Режим «Зрадник»: скільки секунд вибирати зрадника, з якого ходу він може зрадити,
 	-- на скільки ходів найбільше бот відкладає зраду, щоб вона не була передбачуваною,
@@ -59,6 +64,39 @@ local Config = {
 		easy = "Bot · Easy",
 		medium = "Bot · Medium",
 		hard = "Bot · Hard",
+	},
+	-- Яке звірятко грає за бота кожного рівня (малює client/Animals).
+	BOT_ANIMALS = { easy = "hedgehog", medium = "fox", hard = "wolf" },
+	-- Що бот каже у хмаринці над своєю карткою: коли думає, коли йому добре, коли погано й після партії.
+	BOT_LINES = { thinking = "Hmm…", happy = "Got it!", sad = "Ouch!", over = "Good game!" },
+
+	-- Голос тренера в розборі партії. Назви реплік — із shared/Review (LINES), число — номер
+	-- завантаженого в Roblox аудіо. 0 — файлу ще немає: тренер показує текст і мовчить.
+	-- Окремо від SOUNDS, бо звуки гри обов'язкові, а голос — ні.
+	VOICE = {
+		volume = 0.9,
+		lines = {
+			wait = 0,
+			intro_w = 0,
+			intro_b = 0,
+			intro_draw = 0,
+			start = 0,
+			x_w = 0,
+			x_b = 0,
+			m_w = 0,
+			m_b = 0,
+			i_w = 0,
+			i_b = 0,
+			b_w = 0,
+			b_b = 0,
+			t_w = 0,
+			t_b = 0,
+			mate_w = 0,
+			mate_b = 0,
+			check = 0,
+			capture = 0,
+			quiet = 0,
+		},
 	},
 
 	-- Позначення фігур у записі ходів: пішак, кінь, слон, тура, ферзь, король.

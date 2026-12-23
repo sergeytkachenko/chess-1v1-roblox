@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local Review = require(ReplicatedStorage.Shared:WaitForChild("Review"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
@@ -34,6 +35,8 @@ local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій па
 
 local scene -- сцена зради на моїй дошці, поки вона триває
 local learned = {} -- що гравець уже робив у цьому сеансі, тож підказувати не треба: move, betray
+local reviewed = {} -- розбір партії на моїй дошці: { key, game }, щоб не читати атрибути щоразу заново
+local replaying = false -- моя дошка показує не кінець партії, а якийсь хід із розбору
 
 local PREFIX = { w = "White", b = "Black" }
 local OTHER = { w = "b", b = "w" }
@@ -49,6 +52,15 @@ hud = Hud.new({
 	resign = function() action:FireServer("resign") end,
 	draw = function() action:FireServer("draw") end,
 	rematch = function(level) action:FireServer("rematch", level) end,
+	mode = function(mode) action:FireServer("setMode", mode) end,
+	review = function() action:FireServer("openReview") end,
+	reviewJoin = function() action:FireServer("joinReview") end,
+	reviewDecline = function() action:FireServer("declineReview") end,
+	reviewStep = function(to) action:FireServer("stepReview", to) end,
+	reviewLead = function() action:FireServer("swapLead") end,
+	reviewSolo = function() action:FireServer("soloReview") end,
+	reviewCall = function() action:FireServer("callReview") end,
+	voice = function(line) return Sounds.speak(line) end,
 	camera = function() hud:showToast(CAMERA_NAMES[CameraRig.nextMode()], Chess.ROOK) end,
 	reserve = CameraRig.reserveRight,
 })
@@ -226,6 +238,107 @@ local function easierBot(outcome)
 	return nil
 end
 
+---------------------------------------------------------------------------
+-- Обличчя суперника й розбір партії
+---------------------------------------------------------------------------
+
+-- Портрет гравця або звірятко бота з настроєм і реплікою; nil, поки суперника немає.
+local function rivalFace(model, phase, winner, moves)
+	local rival = PREFIX[OTHER[side]]
+	local level, id = model:GetAttribute(rival .. "Bot") or "", model:GetAttribute(rival .. "Id")
+	if level == "" then
+		return if id ~= 0 then { userId = id, mood = "idle" } else nil
+	end
+	local lines = Config.BOT_LINES
+	local face = { animal = Config.BOT_ANIMALS[level], mood = "idle" }
+	if phase == "over" then
+		face.mood = if winner == OTHER[side] then "happy" elseif winner == side then "sad" else "idle"
+		face.line = lines.over
+	elseif phase == "playing" then
+		local myTurn = turnSide(mine) == side
+		if not myTurn then
+			face.mood, face.line = "thinking", lines.thinking
+		end
+		local sans = if moves == "" then {} else string.split(moves, " ")
+		local last = sans[#sans]
+		local betrayed = last ~= nil and string.sub(last, 1, 9) == "Betrayal:"
+		if last and (betrayed or string.find(last, "[x+#]")) then
+			-- Якщо тепер мій хід, то взяв, оголосив шах чи зрадив бот, і він радіє. Інакше дісталося йому.
+			face.event = {
+				key = mine.gameId .. ":" .. #sans,
+				mood = if myTurn then "happy" elseif betrayed then "surprised" else "sad",
+				line = if myTurn then lines.happy else lines.sad,
+			}
+		end
+	end
+	return face
+end
+
+-- Розбір партії на моїй дошці або nil, якщо його ще ніхто не відкривав.
+local function readReview()
+	local model = mine.model
+	if model:GetAttribute("Phase") ~= "over" or (model:GetAttribute("Review") or "") == "" then
+		return nil
+	end
+	local plies, marks = model:GetAttribute("ReviewPlies"), model:GetAttribute("ReviewMarks")
+	local evals, better = model:GetAttribute("ReviewEvals"), model:GetAttribute("ReviewBetter")
+	local key = table.concat({ plies, marks, evals, better }, "|")
+	if key ~= reviewed.key then
+		local game = Review.read(plies, model:GetAttribute("Moves"), marks, evals, better)
+		game.positions = Review.positions(game.plies)
+		reviewed = { key = key, game = game }
+	end
+	return reviewed.game
+end
+
+-- Що показує моя дошка під час розбору: позиція для BoardView, хто на цю мить уже зрадив
+-- і чи це ще не кінець партії. nil — дошка показує саму партію.
+local function replay()
+	if not mine then
+		return nil
+	end
+	local model, prefix = mine.model, PREFIX[side]
+	local game = readReview()
+	if not game or not game.ready or model:GetAttribute(prefix .. "Review") == "" then
+		return nil
+	end
+	local at = model:GetAttribute(prefix .. "ReviewAt")
+	local entry = game.positions[at]
+	if not entry then
+		return nil
+	end
+	local gameId = string.match(model:GetAttribute("Position"), "^%d+")
+	return table.concat({ gameId, at, entry.from, entry.to, entry.fen }, ";"), entry.joined, at < game.count
+end
+
+-- Мій розбір для вікна (див. HudReview) або nil, якщо я його не відкривав.
+local function describeReview(model, winner)
+	local game = readReview()
+	local role = model:GetAttribute(PREFIX[side] .. "Review")
+	if not game or role == "" then
+		return nil
+	end
+	local rival = OTHER[side]
+	local rivalId = model:GetAttribute(PREFIX[rival] .. "Id")
+	local invite = model:GetAttribute("ReviewInvite")
+	return {
+		role = role,
+		at = model:GetAttribute(PREFIX[side] .. "ReviewAt"),
+		progress = model:GetAttribute("ReviewProgress"),
+		game = game,
+		winner = winner,
+		invite = if invite == side then "me" elseif invite == rival then "them" else nil,
+		partner = if rivalId ~= 0
+			then {
+				name = model:GetAttribute(PREFIX[rival] .. "Name"),
+				userId = rivalId,
+				role = model:GetAttribute(PREFIX[rival] .. "Review"),
+				at = model:GetAttribute(PREFIX[rival] .. "ReviewAt"),
+			}
+			else nil,
+	}
+end
+
 local function refreshHud()
 	if not mine then
 		hud:render(nil)
@@ -237,12 +350,17 @@ local function refreshHud()
 	local offer = model:GetAttribute("DrawOffer")
 	local outcome = if winner == side then "win" elseif winner == "draw" then "draw" else "lose"
 	local over = phase == "over"
+	local rivalName = model:GetAttribute(if side == "w" then "BlackName" else "WhiteName")
 
 	hud:render({
 		phase = phase,
 		side = side,
-		traitorMode = model:GetAttribute("Mode") == "traitor",
-		rival = model:GetAttribute(if side == "w" then "BlackName" else "WhiteName"),
+		mode = model:GetAttribute("Mode"),
+		rival = rivalName,
+		face = rivalFace(model, phase, winner, model:GetAttribute("Moves")),
+		canReview = over and model:GetAttribute("Moves") ~= "",
+		review = if over then describeReview(model, winner) else nil,
+		call = if over and model:GetAttribute("ReviewInvite") == side then rivalName else nil,
 		turn = turnSide(mine),
 		inCheck = mine.inCheck,
 		moves = model:GetAttribute("Moves"),
@@ -297,8 +415,16 @@ local function hiddenTraitors()
 end
 
 local function refresh()
+	replaying = false
 	for _, view in ipairs(views) do
-		local changed = view:apply(view.model:GetAttribute("Position"))
+		local position, joined = view.model:GetAttribute("Position"), nil
+		if view == mine then
+			local shown, was, earlier = replay()
+			if shown then
+				position, joined, replaying = shown, was, earlier
+			end
+		end
+		local changed = view:apply(position, joined)
 		if changed and view == mine then
 			selected, sentAt = nil, nil
 			hud:hidePromotion()
@@ -340,10 +466,12 @@ local function refresh()
 		select(nil)
 	end
 	if mine then
+		-- У розборі зрадників показуємо лише в кінцевій позиції: раніше вони стояли деінде.
 		mine:showTraitors(if canChoose()
 			then candidates()
-			elseif mine.model:GetAttribute("Phase") == "over" then hiddenTraitors()
-			else { mySecret() })
+			elseif mine.model:GetAttribute("Phase") ~= "over" then { mySecret() }
+			elseif replaying then {}
+			else hiddenTraitors())
 	end
 	playPhaseSound()
 	refreshHud()

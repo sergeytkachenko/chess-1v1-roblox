@@ -88,6 +88,21 @@ local function traitorMarks()
 	local folder = WORKSPACE_CHILDREN.ChessPieces:GetChildren()[1]
 	return #folder:FindFirstChild("TraitorMarks"):GetChildren()
 end
+-- Адреса портрета суперника, якщо його зараз видно.
+local function portrait()
+	for _, item in ipairs(gui:GetDescendants()) do
+		local image = rawget(item, "properties").Image
+		if type(image) == "string" and visible(item) then
+			return image
+		end
+	end
+	return nil
+end
+local function press(caption)
+	shown(caption).Activated:Fire()
+	FLUSH()
+	STEP()
+end
 
 CLIENT_MAIN()
 FLUSH()
@@ -109,6 +124,12 @@ FLUSH()
 STEP()
 check("mode is explained while waiting", shown("<b>Traitor mode") ~= nil, true)
 check("bots are offered", shown("Easy bot") ~= nil and shown("Medium bot") ~= nil and shown("Hard bot") ~= nil, true)
+-- Хто втомився від зрадників, перемикає дошку на звичайні шахи.
+press("Classic")
+check("classic is chosen", model:GetAttribute("Mode"), "classic")
+check("classic is explained", shown("<b>Classic mode") ~= nil and shown("<b>Traitor mode"), nil)
+press("Traitor")
+check("traitor mode is back", model:GetAttribute("Mode") == "traitor" and shown("<b>Traitor mode") ~= nil and shown("<b>Classic mode"), nil)
 check("board makes room for the windows", RESERVED.pixels > 300, true)
 
 seats.b.prompt.Triggered:Fire(rival)
@@ -133,6 +154,12 @@ FLUSH()
 check("game begins", shown("Your turn") ~= nil, true)
 check("start sound", sounds(), "start")
 check("rival has a name", shown("Суперник") ~= nil and shown("Black") ~= nil, true)
+check("rival has a face", portrait(), "rbxthumb://type=AvatarHeadShot&id=2&w=150&h=150")
+press("Faces: on")
+check("faces can be turned off", shown("Faces: off") ~= nil and portrait(), nil)
+check("rival keeps the name without a face", shown("Суперник") ~= nil and shown("Black") ~= nil, true)
+press("Faces: off")
+check("faces are back", shown("Faces: on") ~= nil and portrait() ~= nil, true)
 check("traitor is named", shown("Knight on b8") ~= nil, true)
 check("first move is explained", shown("Your move! Tap one of your pieces.") ~= nil, true)
 tapped = sq("e2")
@@ -251,6 +278,64 @@ check("turning the phone keeps the cards open", shown("Your traitor: Knight b8")
 gui.AbsoluteSize = { X = 1280, Y = 720 }
 gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
 check("victory sound", sounds(), "win")
+
+-- Розбір партії з тренером: спершу сам, потім разом із суперником.
+check("review is offered", shown("Review the game") ~= nil, true)
+press("Review the game")
+check("coach has looked at every move", model:GetAttribute("Review") .. " " .. model:GetAttribute("ReviewProgress"), "ready 13/13")
+check("coach greets", shown("Good game! White won this one.") ~= nil, true)
+check("summary counts the moves", shown("Blunders") ~= nil and shown("Show the big moments") ~= nil, true)
+check("review replaces the result", shown("Victory!"), nil)
+check("rival is invited", shown("Invited Суперник…") ~= nil and model:GetAttribute("ReviewInvite"), "b")
+press("Go move by move")
+check("first move is explained", shown("1. e4") ~= nil and model:GetAttribute("WhiteReviewAt"), 1)
+check("no traitor marks on an old position", traitorMarks(), 0)
+press("›")
+check("step forward", shown("1… e5") ~= nil and model:GetAttribute("WhiteReviewAt"), 2)
+press("‹")
+check("step back", shown("1. e4") ~= nil and model:GetAttribute("WhiteReviewAt"), 1)
+press("Next big moment")
+check("next big moment is further on", model:GetAttribute("WhiteReviewAt") > 1, true)
+press("Betrayal")
+check("coach explains the betrayal", shown("5. Betrayal") ~= nil and shown("The betrayal! One of Black's pieces switches sides.") ~= nil, true)
+check("replayed betrayal has no scene", shown("Betrayal!"), nil)
+press("«")
+check("back to the first position", shown("The starting position.") ~= nil and model:GetAttribute("WhiteReviewAt"), 0)
+press("Voice on")
+check("coach can be muted", shown("Voice off") ~= nil, true)
+press("Voice off")
+
+match:openReview(rival) -- його якраз кликали
+FLUSH()
+check("rival watches me", shown("You lead") ~= nil and shown("Суперник is watching") ~= nil, true)
+press("Pass the lead")
+check("rival leads now", shown("Суперник leads") ~= nil and shown("You are watching") ~= nil, true)
+match:stepReview(rival, 4)
+FLUSH()
+STEP()
+check("watcher follows the leader", shown("2… Nc6") ~= nil, true)
+press("›")
+check("watcher cannot step", model:GetAttribute("WhiteReviewAt"), 4)
+press("Go solo")
+check("on my own again", shown("On your own") ~= nil and shown("Суперник is on move 2") ~= nil, true)
+match:stepReview(me, 13)
+FLUSH()
+STEP()
+check("last position shows the hidden traitor again", traitorMarks(), 1)
+press("›")
+check("after the last move comes the summary", shown("Show the big moments") ~= nil and model:GetAttribute("WhiteReviewAt"), -1)
+gui.AbsoluteSize = { X = 844, Y = 390 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+check("phone shows the review too", shown("Big moments") ~= nil and shown("Good game! White won this one.") ~= nil, true)
+gui.AbsoluteSize = { X = 1280, Y = 720 }
+gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+match:callReview(rival)
+FLUSH()
+check("rival calls me over", shown("Review together?") ~= nil and shown("Суперник is looking at the game") ~= nil, true)
+press("Not now")
+check("invitation is declined", shown("Review together?") == nil and model:GetAttribute("ReviewInvite"), "")
+sounds()
+
 shown("Play again").Activated:Fire()
 match:askRematch(rival)
 FLUSH()
@@ -283,6 +368,7 @@ for _, pair in ipairs({ { "g1", "f3" }, { "f3", "g1" }, { "g1", "f3" }, { "f3", 
 end
 tap("d2")
 tap("d4")
+check("bot thinks aloud", shown("Hmm…") ~= nil and portrait(), nil)
 match:defect()
 FLUSH()
 LATER(Motions.SLAM)

@@ -2,8 +2,8 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX30"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
-<Item class="ReplicatedStorage" referent="RBX8"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
+<Item class="Lighting" referent="RBX34"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
+<Item class="ReplicatedStorage" referent="RBX9"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX8"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
 --
@@ -658,6 +658,11 @@ local Config = {
 	},
 
 	MODE_NAMES = { classic = "Classic", traitor = "Traitor" },
+	-- Режим дошки може змінити той, хто сів першим, поки чекає суперника. Тут пояснення для нього.
+	MODE_TEXTS = {
+		traitor = "<b>Traitor mode.</b> One enemy knight or bishop secretly works for you. And one of yours works for them!",
+		classic = "<b>Classic mode.</b> No traitors and no surprises. Just you, your opponent and the board.",
+	},
 
 	-- Режим «Зрадник»: скільки секунд вибирати зрадника, з якого ходу він може зрадити,
 	-- на скільки ходів найбільше бот відкладає зраду, щоб вона не була передбачуваною,
@@ -701,6 +706,39 @@ local Config = {
 		easy = "Bot · Easy",
 		medium = "Bot · Medium",
 		hard = "Bot · Hard",
+	},
+	-- Яке звірятко грає за бота кожного рівня (малює client/Animals).
+	BOT_ANIMALS = { easy = "hedgehog", medium = "fox", hard = "wolf" },
+	-- Що бот каже у хмаринці над своєю карткою: коли думає, коли йому добре, коли погано й після партії.
+	BOT_LINES = { thinking = "Hmm…", happy = "Got it!", sad = "Ouch!", over = "Good game!" },
+
+	-- Голос тренера в розборі партії. Назви реплік — із shared/Review (LINES), число — номер
+	-- завантаженого в Roblox аудіо. 0 — файлу ще немає: тренер показує текст і мовчить.
+	-- Окремо від SOUNDS, бо звуки гри обов'язкові, а голос — ні.
+	VOICE = {
+		volume = 0.9,
+		lines = {
+			wait = 0,
+			intro_w = 0,
+			intro_b = 0,
+			intro_draw = 0,
+			start = 0,
+			x_w = 0,
+			x_b = 0,
+			m_w = 0,
+			m_b = 0,
+			i_w = 0,
+			i_b = 0,
+			b_w = 0,
+			b_b = 0,
+			t_w = 0,
+			t_b = 0,
+			mate_w = 0,
+			mate_b = 0,
+			check = 0,
+			capture = 0,
+			quiet = 0,
+		},
 	},
 
 	-- Позначення фігур у записі ходів: пішак, кінь, слон, тура, ферзь, король.
@@ -857,9 +895,244 @@ end
 
 return PieceBuilder
 ]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Review</string><ProtectedString name="Source"><![CDATA[-- Розбір партії після гри: запис півходів, позначки, підсумок і репліки тренера.
+-- Чиста логіка без Roblox API. Оцінки рахує сервер (server/Coach), клієнт лише показує.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Chess = require(ReplicatedStorage.Shared.Chess)
+
+local Review = {}
+
+-- Оцінка мату в сотих пішака: така сама, як у бота (ChessAI.MATE).
+Review.MATE = 100000
+
+-- Скільки сотих пішака треба втратити ходом, щоб він дістав позначку.
+local INACCURACY, MISTAKE, BLUNDER = 50, 150, 300
+-- Понад десять пішаків перевага вже вирішальна: далі втрати не рахуємо.
+local DECIDED = 1000
+-- Скільки важливих митей показує кнопка «Next big moment».
+local MOMENTS = 6
+
+-- Позначки ходів. Код — одна літера в атрибуті ReviewMarks, "-" — хід без позначки.
+Review.MARKS = {
+	b = { name = "Best moves", sign = "!" },
+	i = { name = "Inaccuracies", sign = "?!" },
+	m = { name = "Mistakes", sign = "?" },
+	x = { name = "Blunders", sign = "??" },
+	t = { name = "Betrayal", sign = "" },
+}
+Review.SUMMARY = { "b", "i", "m", "x" } -- рядки підсумку згори донизу
+
+-- Репліки тренера. Кожна — готове речення без підстановок, щоб її можна було озвучити наперед:
+-- номери аудіо стоять у Config.VOICE під тими самими назвами.
+-- Тренер каже «White» і «Black», а не «ти», бо розбір можуть дивитися обидва гравці; клітинок уголос не називає.
+Review.LINES = {
+	wait = "Give me a moment. I'm looking at your game…",
+	intro_w = "Good game! White won this one. Let's look at it together.",
+	intro_b = "Good game! Black won this one. Let's look at it together.",
+	intro_draw = "Good game! Nobody won this time. Let's look at it together.",
+	start = "The starting position. Step forward to begin.",
+	x_w = "Blunder. White gives away too much here.",
+	x_b = "Blunder. Black gives away too much here.",
+	m_w = "Mistake. White had a stronger move.",
+	m_b = "Mistake. Black had a stronger move.",
+	i_w = "Not quite. White had a better move here.",
+	i_b = "Not quite. Black had a better move here.",
+	b_w = "Best move! White finds the strongest idea.",
+	b_b = "Best move! Black finds the strongest idea.",
+	t_w = "The betrayal! One of Black's pieces switches sides.",
+	t_b = "The betrayal! One of White's pieces switches sides.",
+	mate_w = "Checkmate! White wins the game.",
+	mate_b = "Checkmate! Black wins the game.",
+	check = "Check! The king has to react.",
+	capture = "A capture. One piece leaves the board.",
+	quiet = "A calm move. Nothing is lost here.",
+}
+
+---------------------------------------------------------------------------
+-- Запис партії: "m<хід>" — звичайний хід, "d<клітинка>" — зрада
+---------------------------------------------------------------------------
+
+-- Звичайний хід цього півходу або nil, якщо це зрада.
+function Review.moveOf(ply)
+	return if string.sub(ply, 1, 1) == "m" then tonumber(string.sub(ply, 2)) else nil
+end
+
+-- Робить півхід на позиції. Повертає, звідки й куди пішла фігура; для зради це та сама клітинка.
+function Review.apply(state, ply)
+	local number = tonumber(string.sub(ply, 2))
+	if string.sub(ply, 1, 1) == "d" then
+		Chess.defect(state, number)
+		return number, number
+	end
+	local from, to = Chess.decode(number)
+	Chess.make(state, number)
+	return from, to
+end
+
+-- Позиції партії: [0] — початкова, [n] — після n-го півходу.
+-- Кожна: { fen, from, to, joined = { [колір] = тип фігури, що вже перейшла до цього кольору } }.
+function Review.positions(plies)
+	local state = Chess.new()
+	local joined = {}
+	local list = { [0] = { fen = Chess.toFen(state), from = 0, to = 0, joined = joined } }
+	for index, ply in ipairs(plies) do
+		if not Review.moveOf(ply) then
+			joined = table.clone(joined)
+			joined[state.turn] = math.abs(state.board[tonumber(string.sub(ply, 2))])
+		end
+		local from, to = Review.apply(state, ply)
+		list[index] = { fen = Chess.toFen(state), from = from, to = to, joined = joined }
+	end
+	return list
+end
+
+---------------------------------------------------------------------------
+-- Позначки
+---------------------------------------------------------------------------
+
+-- before — на що міг розраховувати той, хто ходив; after — що він дістав. Обидві оцінки з його боку.
+function Review.grade(before, after)
+	local loss = math.clamp(before, -DECIDED, DECIDED) - math.clamp(after, -DECIDED, DECIDED)
+	if loss >= BLUNDER then
+		return "x"
+	elseif loss >= MISTAKE then
+		return "m"
+	elseif loss >= INACCURACY then
+		return "i"
+	end
+	return "-"
+end
+
+local function sideOf(index)
+	return if index % 2 == 1 then "w" else "b"
+end
+
+-- Скільки яких позначок у кожної сторони: { w = { b = 0, i = 0, m = 0, x = 0 }, b = … }.
+function Review.summary(marks)
+	local counts = { w = { b = 0, i = 0, m = 0, x = 0 }, b = { b = 0, i = 0, m = 0, x = 0 } }
+	for index, mark in ipairs(marks) do
+		local row = counts[sideOf(index)]
+		if row[mark] then
+			row[mark] += 1
+		end
+	end
+	return counts
+end
+
+-- Важливі миті: зради й грубі промахи, а якщо їх мало — ще й помилки. Номери півходів за порядком.
+function Review.moments(marks)
+	local list = {}
+	for _, wanted in ipairs({ "xt", "m" }) do
+		for index, mark in ipairs(marks) do
+			if #list < MOMENTS and string.find(wanted, mark, 1, true) then
+				list[#list + 1] = index
+			end
+		end
+	end
+	table.sort(list)
+	return list
+end
+
+-- Найближча важлива мить після півходу at або nil.
+function Review.nextMoment(moments, at)
+	for _, index in ipairs(moments) do
+		if index > at then
+			return index
+		end
+	end
+	return nil
+end
+
+---------------------------------------------------------------------------
+-- Що показати
+---------------------------------------------------------------------------
+
+-- Заголовок ходу: "4. Nxe5" для білих, "4… Qg5" для чорних, "9. Betrayal" для зради.
+function Review.title(index, san)
+	local text = if string.sub(san, 1, 9) == "Betrayal:" then "Betrayal" else san
+	return (index + 1) // 2 .. (if index % 2 == 1 then ". " else "… ") .. text
+end
+
+-- value: оцінка з боку білих у сотих пішака.
+-- Повертає напис, число та частку білих на смужці оцінки (0..1).
+function Review.describe(value)
+	local size, white = math.abs(value), value > 0
+	local who = if white then "White" else "Black"
+	if size >= Review.MATE - 1000 then
+		local moves = (Review.MATE - size + 1) // 2
+		if moves == 0 then
+			return "Checkmate", "#", if white then 1 else 0
+		end
+		return who .. " mates in " .. moves, "M" .. moves, if white then 1 else 0
+	elseif size < INACCURACY then
+		return "Even", "0.0", 0.5
+	end
+	local number = string.format("%.1f", size / 100)
+	return who .. " is ahead", (if white then "+" else "−") .. number, math.clamp(0.5 + value / 2000, 0.05, 0.95)
+end
+
+-- Яку репліку каже тренер на півході at (-1 — підсумок, 0 — початкова позиція).
+-- winner: w, b або draw. Повертає назву з Review.LINES.
+function Review.lineFor(game, at, winner)
+	if not game.ready then
+		return "wait"
+	elseif at < 0 then
+		return "intro_" .. (if winner == "w" or winner == "b" then winner else "draw")
+	elseif at == 0 then
+		return "start"
+	end
+	local side, mark, san = sideOf(at), game.marks[at], game.sans[at] or ""
+	if mark == "t" then
+		return "t_" .. side
+	elseif mark == "i" or mark == "m" or mark == "x" then
+		return mark .. "_" .. side
+	elseif string.sub(san, -1) == "#" then
+		return "mate_" .. side
+	elseif mark == "b" then
+		return "b_" .. side
+	elseif string.sub(san, -1) == "+" then
+		return "check"
+	elseif string.find(san, "x", 1, true) then
+		return "capture"
+	end
+	return "quiet"
+end
+
+local function words(text)
+	return if text == "" then {} else string.split(text, " ")
+end
+
+-- Збирає розбір з того, що сервер поклав в атрибути дошки.
+-- plies, sans, better — слова через пробіл; marks — по літері на півхід; evals — числа через кому,
+-- перше — оцінка початкової позиції. Поки тренер рахує, marks порожній і ready = false.
+function Review.read(plies, sans, marks, evals, better)
+	local game = {
+		plies = words(plies),
+		sans = words(sans),
+		ready = marks ~= "",
+		marks = {},
+		evals = {},
+		better = words(better),
+	}
+	game.count = #game.plies
+	for index = 1, #marks do
+		game.marks[index] = string.sub(marks, index, index)
+	end
+	for index, value in ipairs(if evals == "" then {} else string.split(evals, ",")) do
+		game.evals[index - 1] = tonumber(value)
+	end
+	game.summary = Review.summary(game.marks)
+	game.moments = Review.moments(game.marks)
+	return game
+end
+
+return Review
+]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX16"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX15"><Properties><string name="Name">ChessServer</string></Properties><Item class="Script" referent="RBX9"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу сервера: будує карту, створює партії та приймає команди гравців.
+<Item class="ServerScriptService" referent="RBX18"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX17"><Properties><string name="Name">ChessServer</string></Properties><Item class="Script" referent="RBX10"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу сервера: будує карту, створює партії та приймає команди гравців.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -941,6 +1214,36 @@ local ACTIONS = {
 	leave = function(match, player)
 		match:leave(player)
 	end,
+	setMode = function(match, player, mode)
+		if type(mode) == "string" then
+			match:setMode(player, mode)
+		end
+	end,
+	-- Розбір партії: відкрити, приєднатися до суперника, відмовитися, гортати,
+	-- помінятися ролями, дивитися окремо, покликати суперника.
+	openReview = function(match, player)
+		match:openReview(player)
+	end,
+	joinReview = function(match, player)
+		match:joinReview(player)
+	end,
+	declineReview = function(match, player)
+		match:declineReview(player)
+	end,
+	stepReview = function(match, player, to)
+		if isInteger(to, -1, 10000) then
+			match:stepReview(player, to)
+		end
+	end,
+	swapLead = function(match, player)
+		match:swapLead(player)
+	end,
+	soloReview = function(match, player)
+		match:soloReview(player)
+	end,
+	callReview = function(match, player)
+		match:callReview(player)
+	end,
 }
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)
@@ -990,7 +1293,7 @@ while true do
 	end
 end
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Match</string><ProtectedString name="Source"><![CDATA[-- Одна дошка: місця гравців, партія, годинник, бот. Усі ходи перевіряє сервер.
+<Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Match</string><ProtectedString name="Source"><![CDATA[-- Одна дошка: місця гравців, партія, годинник, бот. Усі ходи перевіряє сервер.
 --
 -- Стан партії лежить в атрибутах моделі дошки, тож його бачать усі клієнти, зокрема глядачі
 -- й ті, хто зайшов посеред партії. Тому вибір зрадника туди не потрапляє: його через tellTraitor
@@ -1001,6 +1304,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
 local ChessAI = require(script.Parent.ChessAI)
+local Coach = require(script.Parent.Coach)
 local Funnel = require(script.Parent.Funnel)
 local Stats = require(script.Parent.Stats)
 
@@ -1093,6 +1397,7 @@ function Match:publish()
 		local seat = seats[side]
 		model:SetAttribute(prefix .. "Id", if seat and seat.player then seat.player.UserId else 0)
 		model:SetAttribute(prefix .. "Name", if seat then seat.name else "")
+		model:SetAttribute(prefix .. "Bot", if seat and seat.bot then seat.bot else "") -- рівень бота: за ним клієнт вибирає звірятко
 		model:SetAttribute(prefix .. "Clock", if self.timed then self.clock[side] else -1)
 		-- Режим «Зрадник»: чи вже вибрано зрадника і яка фігура зрадила на користь цієї сторони (0 — ще жодна).
 		model:SetAttribute(prefix .. "Chosen", self.chosen[side] == true)
@@ -1106,12 +1411,14 @@ function Match:publish()
 	model:SetAttribute("Result", self.result or "")
 	model:SetAttribute("Winner", self.winner or "")
 	model:SetAttribute("Moves", table.concat(self.sans, " "))
+	model:SetAttribute("Mode", self.mode)
 	model:SetAttribute("Phase", self.phase)
 	-- Номер партії; номер ходу; звідки; куди; позиція.
 	model:SetAttribute(
 		"Position",
 		table.concat({ self.gameId, #self.sans, self.lastFrom, self.lastTo, Chess.toFen(self.state) }, ";")
 	)
+	self:publishReview()
 
 	local white, black = seats.w and seats.w.name, seats.b and seats.b.name
 	local status
@@ -1132,6 +1439,8 @@ function Match:resetBoard()
 	self.state = Chess.new()
 	self.counts = { [Chess.key(self.state)] = 1 }
 	self.sans = {}
+	self.plies = {} -- запис партії для розбору: "m<хід>" або "d<клітинка зради>" (див. shared/Review)
+	self.review = nil -- розбір живе, доки на дошці стоїть зіграна партія
 	self.lastFrom, self.lastTo = 0, 0
 	self.result, self.winner, self.drawOffer = nil, nil, nil
 	self.timed = false
@@ -1205,6 +1514,27 @@ function Match:addBot(player, level)
 	self:start()
 end
 
+-- Режим дошки видно на табличці над нею й у підказках біля місць.
+function Match:applyMode(mode)
+	self.mode = mode
+	local title = "Board " .. self.site.index .. " · " .. Config.MODE_NAMES[mode]
+	if self.site.title then
+		self.site.title.Text = title
+	end
+	for _, seat in pairs(self.site.seats) do
+		seat.prompt.ObjectText = title
+	end
+end
+
+-- Режим міняє той, хто сів першим, поки чекає на суперника.
+function Match:setMode(player, mode)
+	if self.phase ~= "waiting" or not self:sideOf(player) or not Config.MODE_NAMES[mode] or mode == self.mode then
+		return
+	end
+	self:applyMode(mode)
+	self:publish()
+end
+
 function Match:leave(player)
 	local side = self:sideOf(player)
 	if not side then
@@ -1213,6 +1543,7 @@ function Match:leave(player)
 	if self.phase == "playing" then
 		self:finish(OTHER[side], player.DisplayName .. " left the game. " .. WINNERS[OTHER[side]], player)
 	end
+	self:quitReview(side, player.DisplayName)
 	self.seats[side] = nil
 	byPlayer[player] = nil
 	releaseCharacter(player)
@@ -1225,6 +1556,7 @@ function Match:leave(player)
 	if not other then
 		self.phase = "idle"
 		self:resetBoard()
+		self:applyMode(self.site.mode or "classic") -- вільна дошка повертається до свого режиму
 	elseif self.phase == "choosing" then
 		-- Партія ще не почалася, тож поразки немає: суперник просто чекає далі.
 		self.phase = "waiting"
@@ -1307,6 +1639,7 @@ function Match:play(move)
 	local from, to = Chess.decode(move)
 	local number = self.state.full
 	self.sans[#self.sans + 1] = Chess.san(self.state, move, Config.LETTERS)
+	self.plies[#self.plies + 1] = "m" .. move
 	self.lastFrom, self.lastTo = from, to
 	Chess.make(self.state, move)
 
@@ -1435,6 +1768,7 @@ function Match:defect()
 	local kind = math.abs(self.state.board[sq])
 	local square = Chess.squareName(sq)
 	self.sans[#self.sans + 1] = "Betrayal:" .. Config.LETTERS[kind] .. square
+	self.plies[#self.plies + 1] = "d" .. sq
 	self.lastFrom, self.lastTo = sq, sq
 	self.betrayed[side] = kind
 	self.hired[side].fate, self.hired[side].move = "betrayed", self.state.full
@@ -1585,9 +1919,186 @@ function Match:checkClock()
 	end
 end
 
+---------------------------------------------------------------------------
+-- Розбір партії з тренером
+---------------------------------------------------------------------------
+--
+-- Після партії кожен гравець може відкрити розбір. Ролі: solo — дивиться сам, lead — веде спільний
+-- розбір, watch — дивиться за тим, хто веде. Позначки ходів рахує Coach, один раз на партію.
+
+function Match:publishReview()
+	local model, review = self.model, self.review
+	model:SetAttribute("Review", if not review then "" elseif review.ready then "ready" else "thinking")
+	model:SetAttribute("ReviewProgress", if review then review.progress else "")
+	model:SetAttribute("ReviewPlies", if review then review.plies else "")
+	model:SetAttribute("ReviewMarks", if review then review.marks else "")
+	model:SetAttribute("ReviewEvals", if review then review.evals else "")
+	model:SetAttribute("ReviewBetter", if review then review.better else "")
+	model:SetAttribute("ReviewInvite", if review then review.invite or "" else "") -- кого кличуть дивитися разом
+	for side, prefix in pairs({ w = "White", b = "Black" }) do
+		model:SetAttribute(prefix .. "Review", if review then review.roles[side] or "" else "")
+		model:SetAttribute(prefix .. "ReviewAt", if review then review.at[side] else -1) -- -1: підсумок, далі номер півходу
+	end
+end
+
+-- Тренер рахує у фоні; якщо партію тим часом прибрали з дошки, результат нікому не потрібен.
+function Match:analyse(review)
+	local plies = self.plies
+	local function cancelled()
+		return self.review ~= review
+	end
+	task.spawn(function()
+		local result = Coach.analyse(plies, {
+			letters = Config.LETTERS,
+			cancelled = cancelled,
+			pause = function()
+				task.wait()
+			end,
+			progress = function(done, total)
+				review.progress = done .. "/" .. total
+				if not cancelled() then
+					self.model:SetAttribute("ReviewProgress", review.progress)
+				end
+			end,
+		})
+		if result and not cancelled() then
+			review.ready = true
+			review.marks, review.evals, review.better = result.marks, result.evals, result.better
+			self:publish()
+		end
+	end)
+end
+
+-- Розбір і сторона гравця, якщо він зараз може щось у ньому робити.
+function Match:reviewOf(player)
+	local side = self:sideOf(player)
+	if self.phase == "over" and side and self.review then
+		return self.review, side
+	end
+	return nil, nil
+end
+
+function Match:openReview(player)
+	local side = self:sideOf(player)
+	if self.phase ~= "over" or not side or #self.plies == 0 then
+		return
+	end
+	local review = self.review
+	if not review then
+		review = {
+			ready = false,
+			progress = "0/" .. #self.plies,
+			plies = table.concat(self.plies, " "),
+			marks = "",
+			evals = "",
+			better = "",
+			roles = {},
+			at = { w = -1, b = -1 },
+			asked = {}, -- кого вже кликали: сам розбір кличе суперника лише раз
+		}
+		self.review = review
+		self:analyse(review)
+	end
+	if review.roles[side] then
+		return
+	elseif review.invite == side then
+		self:joinReview(player) -- мене якраз кликали
+		return
+	end
+	review.roles[side] = "solo"
+	local rival = self.seats[OTHER[side]]
+	if rival and rival.player and not review.roles[OTHER[side]] and not review.asked[OTHER[side]] then
+		review.invite, review.asked[OTHER[side]] = OTHER[side], true
+	end
+	self:publish()
+end
+
+-- Приєднатися до суперника: він веде, я дивлюся з того самого місця.
+function Match:joinReview(player)
+	local review, side = self:reviewOf(player)
+	if not review or not review.roles[OTHER[side]] or review.roles[side] == "lead" or review.roles[side] == "watch" then
+		return
+	end
+	review.roles[side], review.roles[OTHER[side]] = "watch", "lead"
+	review.at[side] = review.at[OTHER[side]]
+	review.invite = nil
+	self:publish()
+end
+
+function Match:declineReview(player)
+	local review, side = self:reviewOf(player)
+	if not review or review.invite ~= side then
+		return
+	end
+	review.invite = nil
+	self.notify(self.seats[OTHER[side]].player, player.DisplayName .. " is not joining right now")
+	self:publish()
+end
+
+-- to: номер півходу, 0 — початкова позиція, -1 — підсумок. Хто веде, той гортає за обох.
+function Match:stepReview(player, to)
+	local review, side = self:reviewOf(player)
+	local role = review and review.roles[side]
+	if not review or not review.ready or to > #self.plies or (role ~= "solo" and role ~= "lead") then
+		return
+	end
+	review.at[side] = to
+	if role == "lead" then
+		review.at[OTHER[side]] = to
+	end
+	self:publish()
+end
+
+-- Той, хто веде, і той, хто дивиться, міняються ролями.
+function Match:swapLead(player)
+	local review, side = self:reviewOf(player)
+	local role = review and review.roles[side]
+	if role == "lead" or role == "watch" then
+		review.roles[side], review.roles[OTHER[side]] = review.roles[OTHER[side]], role
+		self:publish()
+	end
+end
+
+-- Далі кожен дивиться сам.
+function Match:soloReview(player)
+	local review, side = self:reviewOf(player)
+	local role = review and review.roles[side]
+	if role == "lead" or role == "watch" then
+		review.roles[side], review.roles[OTHER[side]] = "solo", "solo"
+		self.notify(self.seats[OTHER[side]].player, player.DisplayName .. " went solo")
+		self:publish()
+	end
+end
+
+-- Покликати суперника дивитися разом.
+function Match:callReview(player)
+	local review, side = self:reviewOf(player)
+	local rival = side and self.seats[OTHER[side]]
+	if review and review.roles[side] == "solo" and rival and rival.player and not review.invite then
+		review.invite, review.asked[OTHER[side]] = OTHER[side], true
+		self:publish()
+	end
+end
+
+-- Гравець встає з-за дошки: напарник далі дивиться сам. Викликається перед тим, як місце звільниться.
+function Match:quitReview(side, name)
+	local review = self.review
+	if not review then
+		return
+	end
+	local rival = OTHER[side]
+	if review.roles[side] and review.roles[rival] then
+		self.notify(self.seats[rival].player, name .. " left the review")
+	end
+	if review.roles[rival] then
+		review.roles[rival] = "solo"
+	end
+	review.roles[side], review.invite = nil, nil
+end
+
 return Match
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">ChessAI</string><ProtectedString name="Source"><![CDATA[--!native
+<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">ChessAI</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Бот: перебір ходів з альфа-бета відсіканням і оцінкою матеріалу та розташування фігур.
 
@@ -1605,11 +2116,15 @@ local SLICE = 0.006 -- скільки секунд рахувати за оди�
 
 -- depth: глибина в півходах; noise: випадкова похибка оцінки; random: шанс випадкового ходу;
 -- budget: секунди обчислень для поступового поглиблення.
+-- review — рівень тренера: без випадковості, щоб розбір тієї самої партії завжди був однаковий.
 local LEVELS = {
 	easy = { depth = 0, noise = 60, random = 0.12 },
 	medium = { depth = 2, noise = 25, random = 0 },
 	hard = { budget = 1.2 },
+	review = { depth = 2, noise = 0 },
 }
+
+ChessAI.MATE = MATE
 
 ---------------------------------------------------------------------------
 -- Оцінка: вартість фігури плюс бонус за клітинку (таблиці з боку білих, перший рядок — 8-ма горизонталь)
@@ -2022,7 +2537,87 @@ end
 
 return ChessAI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Funnel</string><ProtectedString name="Source"><![CDATA[-- Лічильник кроків новачка: видно, де саме люди кидають гру.
+<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Coach</string><ProtectedString name="Source"><![CDATA[-- Тренер: перечитує зіграну партію й оцінює кожен хід тим самим пошуком, що й бот.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Chess = require(ReplicatedStorage.Shared.Chess)
+local Review = require(ReplicatedStorage.Shared.Review)
+local ChessAI = require(script.Parent.ChessAI)
+
+local Coach = {}
+
+-- На стільки сотих пішака найкращий хід має поліпшити позицію, щоб його варто було відзначити.
+local GAIN = 150
+
+-- Оцінка позиції для того, чий хід, і його найкращий хід. Без оцінки — розбір скасовано.
+local function judge(state, options)
+	if #Chess.legalMoves(state) == 0 then
+		return if Chess.inCheck(state) then -Review.MATE else 0
+	end
+	local move, info = ChessAI.choose(Chess.clone(state), "review", options)
+	if not info then
+		return nil
+	end
+	return info.score, move
+end
+
+-- plies: півходи партії, як їх записує Match (див. shared/Review).
+-- options: letters — позначення фігур, pause() — між порціями обчислень, cancelled() — чи розбір уже не потрібен,
+-- progress(done, total) — після кожного півходу.
+-- Повертає рядки для атрибутів дошки { marks, evals, better } або nil, якщо розбір скасовано.
+function Coach.analyse(plies, options)
+	local state = Chess.new()
+	local marks, evals, better = {}, {}, {}
+	local score, best = judge(state, options)
+	local lastCapture -- куди щойно били: відповідь на тій самій клітинці — звичайний розмін, а не знахідка
+	for index, ply in ipairs(plies) do
+		if not score then
+			return nil
+		end
+		local before, wanted = score, best
+		local move = Review.moveOf(ply)
+		local calm = ChessAI.evaluate(state)
+		local wantedSan = if wanted then Chess.san(state, wanted, options.letters) else "-"
+		local target = if move then select(2, Chess.decode(move)) else 0
+		local takes = move ~= nil and state.board[target] ~= 0
+		evals[index] = math.round(before * state.turn)
+
+		Review.apply(state, ply)
+		score, best = judge(state, options)
+		if not score then
+			return nil
+		end
+
+		local mark = "-"
+		if not move then
+			mark = "t"
+		elseif move ~= wanted then
+			mark = Review.grade(before, -score)
+		elseif score == -Review.MATE or (before - calm >= GAIN and target ~= lastCapture) then
+			mark = "b"
+		end
+		marks[index] = mark
+		better[index] = if mark == "i" or mark == "m" or mark == "x" then wantedSan else "-"
+		lastCapture = if takes then target else nil
+		if options.progress then
+			options.progress(index, #plies)
+		end
+	end
+	if not score then
+		return nil
+	end
+	evals[#plies + 1] = math.round(score * state.turn)
+	return {
+		marks = table.concat(marks),
+		evals = table.concat(evals, ","),
+		better = table.concat(better, " "),
+	}
+end
+
+return Coach
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Funnel</string><ProtectedString name="Source"><![CDATA[-- Лічильник кроків новачка: видно, де саме люди кидають гру.
 -- Цифри з'являються на сторінці гри в Creator Hub (Analytics → Funnel). У Studio Roblox їх не записує.
 
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -2066,7 +2661,7 @@ end
 
 return Funnel
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує карту: дошки з місцями для гравців, доріжки, дерева, ліхтарі та світло.
+<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує карту: дошки з місцями для гравців, доріжки, дерева, ліхтарі та світло.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2242,7 +2837,7 @@ local function buildBoard(parent, index, position, mode)
 	model:SetAttribute("Origin", CFrame.new(origin))
 	model:SetAttribute("Mode", mode)
 	model.Parent = parent
-	return { model = model, seats = seats, status = status, index = index, mode = mode }
+	return { model = model, seats = seats, status = status, title = heading, index = index, mode = mode }
 end
 
 ---------------------------------------------------------------------------
@@ -2377,7 +2972,7 @@ end
 
 return MapBuilder
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Stats</string><ProtectedString name="Source"><![CDATA[-- Перемоги гравців: таблиця лідерів і збереження між сесіями.
+<Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Stats</string><ProtectedString name="Source"><![CDATA[-- Перемоги гравців: таблиця лідерів і збереження між сесіями.
 -- Збереження працює лише в опублікованій грі; у звичайному тесті в Studio лічильник починається з нуля.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -2430,7 +3025,7 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX29"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX28"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX27"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX17"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX33"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX32"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX31"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -2441,6 +3036,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local Review = require(ReplicatedStorage.Shared:WaitForChild("Review"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
@@ -2466,6 +3062,8 @@ local secret = { gameId = 0, sq = 0 } -- мій зрадник: у якій па
 
 local scene -- сцена зради на моїй дошці, поки вона триває
 local learned = {} -- що гравець уже робив у цьому сеансі, тож підказувати не треба: move, betray
+local reviewed = {} -- розбір партії на моїй дошці: { key, game }, щоб не читати атрибути щоразу заново
+local replaying = false -- моя дошка показує не кінець партії, а якийсь хід із розбору
 
 local PREFIX = { w = "White", b = "Black" }
 local OTHER = { w = "b", b = "w" }
@@ -2481,6 +3079,15 @@ hud = Hud.new({
 	resign = function() action:FireServer("resign") end,
 	draw = function() action:FireServer("draw") end,
 	rematch = function(level) action:FireServer("rematch", level) end,
+	mode = function(mode) action:FireServer("setMode", mode) end,
+	review = function() action:FireServer("openReview") end,
+	reviewJoin = function() action:FireServer("joinReview") end,
+	reviewDecline = function() action:FireServer("declineReview") end,
+	reviewStep = function(to) action:FireServer("stepReview", to) end,
+	reviewLead = function() action:FireServer("swapLead") end,
+	reviewSolo = function() action:FireServer("soloReview") end,
+	reviewCall = function() action:FireServer("callReview") end,
+	voice = function(line) return Sounds.speak(line) end,
 	camera = function() hud:showToast(CAMERA_NAMES[CameraRig.nextMode()], Chess.ROOK) end,
 	reserve = CameraRig.reserveRight,
 })
@@ -2658,6 +3265,107 @@ local function easierBot(outcome)
 	return nil
 end
 
+---------------------------------------------------------------------------
+-- Обличчя суперника й розбір партії
+---------------------------------------------------------------------------
+
+-- Портрет гравця або звірятко бота з настроєм і реплікою; nil, поки суперника немає.
+local function rivalFace(model, phase, winner, moves)
+	local rival = PREFIX[OTHER[side]]
+	local level, id = model:GetAttribute(rival .. "Bot") or "", model:GetAttribute(rival .. "Id")
+	if level == "" then
+		return if id ~= 0 then { userId = id, mood = "idle" } else nil
+	end
+	local lines = Config.BOT_LINES
+	local face = { animal = Config.BOT_ANIMALS[level], mood = "idle" }
+	if phase == "over" then
+		face.mood = if winner == OTHER[side] then "happy" elseif winner == side then "sad" else "idle"
+		face.line = lines.over
+	elseif phase == "playing" then
+		local myTurn = turnSide(mine) == side
+		if not myTurn then
+			face.mood, face.line = "thinking", lines.thinking
+		end
+		local sans = if moves == "" then {} else string.split(moves, " ")
+		local last = sans[#sans]
+		local betrayed = last ~= nil and string.sub(last, 1, 9) == "Betrayal:"
+		if last and (betrayed or string.find(last, "[x+#]")) then
+			-- Якщо тепер мій хід, то взяв, оголосив шах чи зрадив бот, і він радіє. Інакше дісталося йому.
+			face.event = {
+				key = mine.gameId .. ":" .. #sans,
+				mood = if myTurn then "happy" elseif betrayed then "surprised" else "sad",
+				line = if myTurn then lines.happy else lines.sad,
+			}
+		end
+	end
+	return face
+end
+
+-- Розбір партії на моїй дошці або nil, якщо його ще ніхто не відкривав.
+local function readReview()
+	local model = mine.model
+	if model:GetAttribute("Phase") ~= "over" or (model:GetAttribute("Review") or "") == "" then
+		return nil
+	end
+	local plies, marks = model:GetAttribute("ReviewPlies"), model:GetAttribute("ReviewMarks")
+	local evals, better = model:GetAttribute("ReviewEvals"), model:GetAttribute("ReviewBetter")
+	local key = table.concat({ plies, marks, evals, better }, "|")
+	if key ~= reviewed.key then
+		local game = Review.read(plies, model:GetAttribute("Moves"), marks, evals, better)
+		game.positions = Review.positions(game.plies)
+		reviewed = { key = key, game = game }
+	end
+	return reviewed.game
+end
+
+-- Що показує моя дошка під час розбору: позиція для BoardView, хто на цю мить уже зрадив
+-- і чи це ще не кінець партії. nil — дошка показує саму партію.
+local function replay()
+	if not mine then
+		return nil
+	end
+	local model, prefix = mine.model, PREFIX[side]
+	local game = readReview()
+	if not game or not game.ready or model:GetAttribute(prefix .. "Review") == "" then
+		return nil
+	end
+	local at = model:GetAttribute(prefix .. "ReviewAt")
+	local entry = game.positions[at]
+	if not entry then
+		return nil
+	end
+	local gameId = string.match(model:GetAttribute("Position"), "^%d+")
+	return table.concat({ gameId, at, entry.from, entry.to, entry.fen }, ";"), entry.joined, at < game.count
+end
+
+-- Мій розбір для вікна (див. HudReview) або nil, якщо я його не відкривав.
+local function describeReview(model, winner)
+	local game = readReview()
+	local role = model:GetAttribute(PREFIX[side] .. "Review")
+	if not game or role == "" then
+		return nil
+	end
+	local rival = OTHER[side]
+	local rivalId = model:GetAttribute(PREFIX[rival] .. "Id")
+	local invite = model:GetAttribute("ReviewInvite")
+	return {
+		role = role,
+		at = model:GetAttribute(PREFIX[side] .. "ReviewAt"),
+		progress = model:GetAttribute("ReviewProgress"),
+		game = game,
+		winner = winner,
+		invite = if invite == side then "me" elseif invite == rival then "them" else nil,
+		partner = if rivalId ~= 0
+			then {
+				name = model:GetAttribute(PREFIX[rival] .. "Name"),
+				userId = rivalId,
+				role = model:GetAttribute(PREFIX[rival] .. "Review"),
+				at = model:GetAttribute(PREFIX[rival] .. "ReviewAt"),
+			}
+			else nil,
+	}
+end
+
 local function refreshHud()
 	if not mine then
 		hud:render(nil)
@@ -2669,12 +3377,17 @@ local function refreshHud()
 	local offer = model:GetAttribute("DrawOffer")
 	local outcome = if winner == side then "win" elseif winner == "draw" then "draw" else "lose"
 	local over = phase == "over"
+	local rivalName = model:GetAttribute(if side == "w" then "BlackName" else "WhiteName")
 
 	hud:render({
 		phase = phase,
 		side = side,
-		traitorMode = model:GetAttribute("Mode") == "traitor",
-		rival = model:GetAttribute(if side == "w" then "BlackName" else "WhiteName"),
+		mode = model:GetAttribute("Mode"),
+		rival = rivalName,
+		face = rivalFace(model, phase, winner, model:GetAttribute("Moves")),
+		canReview = over and model:GetAttribute("Moves") ~= "",
+		review = if over then describeReview(model, winner) else nil,
+		call = if over and model:GetAttribute("ReviewInvite") == side then rivalName else nil,
 		turn = turnSide(mine),
 		inCheck = mine.inCheck,
 		moves = model:GetAttribute("Moves"),
@@ -2729,8 +3442,16 @@ local function hiddenTraitors()
 end
 
 local function refresh()
+	replaying = false
 	for _, view in ipairs(views) do
-		local changed = view:apply(view.model:GetAttribute("Position"))
+		local position, joined = view.model:GetAttribute("Position"), nil
+		if view == mine then
+			local shown, was, earlier = replay()
+			if shown then
+				position, joined, replaying = shown, was, earlier
+			end
+		end
+		local changed = view:apply(position, joined)
 		if changed and view == mine then
 			selected, sentAt = nil, nil
 			hud:hidePromotion()
@@ -2772,10 +3493,12 @@ local function refresh()
 		select(nil)
 	end
 	if mine then
+		-- У розборі зрадників показуємо лише в кінцевій позиції: раніше вони стояли деінде.
 		mine:showTraitors(if canChoose()
 			then candidates()
-			elseif mine.model:GetAttribute("Phase") == "over" then hiddenTraitors()
-			else { mySecret() })
+			elseif mine.model:GetAttribute("Phase") ~= "over" then { mySecret() }
+			elseif replaying then {}
+			else hiddenTraitors())
 	end
 	playPhaseSound()
 	refreshHud()
@@ -2958,7 +3681,342 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Animals</string><ProtectedString name="Source"><![CDATA[-- Звірятка: боти (їжак, лис, вовк) і тренер (сова), а ще портрет суперника-людини.
+-- Звірятко складене з округлих прямокутників у сітці 120 x 120, тож підлаштовується
+-- під будь-який розмір і рухається без жодної картинки.
+
+local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
+local Kit = require(script.Parent:WaitForChild("HudKit"))
+
+local Animals = {}
+
+local colors, make = Kit.colors, Kit.make
+local GRID = 120
+
+local FUR = {
+	hedgehog = colors.furHedgehog,
+	fox = colors.furFox,
+	wolf = colors.furWolf,
+	owl = colors.furOwl,
+}
+
+-- Настрій: який рот, куди дивляться очі, як стоять брови, вуха й голова.
+-- mouth: smile, open, flat, sad, oh, talk. look: зсув зіниць. brow: поворот брів. lift: наскільки їх піднято.
+local MOODS = {
+	idle = { mouth = "smile" },
+	thinking = { mouth = "flat", lookX = 2, lookY = -2.5, lift = 3 },
+	happy = { mouth = "open", lift = 2 },
+	sad = { mouth = "sad", brow = 14, ears = 20, turn = 3, drop = 3 },
+	surprised = { mouth = "oh", lift = 4, wide = 1.2 },
+	talking = { mouth = "talk" },
+}
+
+local function wave(t, period)
+	return math.sin(t / period * 2 * math.pi)
+end
+
+-- Туди й назад за відрізок від a до b у межах повторюваного періоду.
+local function beat(t, period, a, b)
+	local phase = t % period
+	return if phase > a and phase < b then math.sin((phase - a) / (b - a) * math.pi) else 0
+end
+
+-- size: сторона квадрата в пікселях. Повертає { frame, set(настрій), start(), stop() }.
+function Animals.new(kind, size)
+	local root = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(size, size) })
+	local fur = FUR[kind]
+	local shade = fur:Lerp(colors.ink, 0.38)
+	local layer = 0
+
+	-- Простір: рамка та зсув, який додається до координат сітки.
+	local function oval(space, color, x, y, width, height, turn, round)
+		layer += 1
+		return make("Frame", {
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale((x + space.x) / GRID, (y + space.y) / GRID),
+			Size = UDim2.fromScale(width / GRID, height / GRID),
+			Rotation = turn or 0,
+			ZIndex = layer,
+			Parent = space.frame,
+		}, { make("UICorner", { CornerRadius = UDim.new(round or 0.5, 0) }) })
+	end
+	-- Група, що повертається довкола точки (x, y): Roblox обертає рамку лише довкола її середини.
+	local function group(space, x, y)
+		layer += 1
+		local frame = make("Frame", {
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale((x + space.x) / GRID, (y + space.y) / GRID),
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = layer,
+			Parent = space.frame,
+		})
+		return { frame = frame, x = GRID / 2 - x, y = GRID / 2 - y, homeX = x + space.x, homeY = y + space.y }
+	end
+	local function pose(part, turn, dx, dy)
+		part.frame.Rotation = turn
+		part.frame.Position = UDim2.fromScale((part.homeX + dx) / GRID, (part.homeY + dy) / GRID)
+	end
+
+	local base = { frame = root, x = 0, y = 0 }
+	local owl = kind == "owl"
+
+	-- Тулуб дихає: росте вгору від нижнього краю.
+	local bodyWidth, bodyHeight = if owl then 66 else 60, if owl then 62 else 54
+	local body = oval(base, fur, 60, 140, bodyWidth, bodyHeight)
+	body.AnchorPoint = Vector2.new(0.5, 1)
+	oval(base, colors.furCream, 60, 124, if owl then 40 else 30, 46)
+
+	local head = group(base, 60, 88)
+	local ears = {}
+	local function ear(x, y, width, height, turn, round, inner)
+		local side = if x < 60 then -1 else 1
+		local part = group(head, x + side * -2, y + height / 2)
+		oval(part, fur, x, y, width, height, turn, round)
+		if inner then
+			oval(part, shade, x, y + 2, width * 0.5, height * 0.55, turn, round)
+		end
+		part.side = side
+		ears[#ears + 1] = part
+	end
+
+	local eyeY, eyeGap, mouthY, muzzle = 58, 14, 80, colors.furCream
+	if kind == "fox" then
+		ear(38, 30, 30, 30, 45, 0.18, true)
+		ear(82, 30, 30, 30, 45, 0.18, true)
+		oval(head, colors.furCream, 29, 70, 17, 17, 45, 0.15) -- білі щоки стирчать з-за голови
+		oval(head, colors.furCream, 91, 70, 17, 17, 45, 0.15)
+		oval(head, fur, 60, 60, 70, 56)
+		oval(head, colors.furCream, 60, 74, 46, 26)
+	elseif kind == "wolf" then
+		ear(43, 31, 24, 24, 45, 0.12, true) -- гострі вуха, ближче одне до одного, ніж у лиса
+		ear(77, 31, 24, 24, 45, 0.12, true)
+		oval(head, fur, 27, 66, 16, 16, 45, 0.15) -- пухнасті щоки
+		oval(head, fur, 93, 66, 16, 16, 45, 0.15)
+		oval(head, fur, 60, 60, 66, 56)
+		oval(head, colors.furCream, 60, 74, 40, 28)
+	elseif kind == "hedgehog" then
+		-- Голки: темна «шапка» з зубцями по краю, обличчя світле.
+		for _, spot in ipairs({ { 25, 62 }, { 28, 46 }, { 37, 33 }, { 51, 26 }, { 69, 26 }, { 83, 33 }, { 92, 46 }, { 95, 62 } }) do
+			oval(head, shade, spot[1], spot[2], 20, 20, 45, 0.12)
+		end
+		oval(head, shade, 60, 56, 70, 60)
+		ear(38, 44, 14, 14, 0, 0.5)
+		ear(82, 44, 14, 14, 0, 0.5)
+		oval(head, fur, 60, 64, 60, 50)
+		oval(head, colors.furCream, 60, 72, 42, 30)
+		eyeY, eyeGap, mouthY = 60, 12, 82
+	else
+		ear(36, 32, 22, 22, 45, 0.15)
+		ear(84, 32, 22, 22, 45, 0.15)
+		oval(head, fur, 60, 56, 78, 62)
+		oval(head, colors.furCream, 44, 56, 34, 34) -- світлі кола довкола очей
+		oval(head, colors.furCream, 76, 56, 34, 34)
+		eyeY, eyeGap = 56, 16
+	end
+
+	local eyes, brows = {}, {}
+	local stern = if kind == "wolf" then 8 else 0 -- найсильніший бот дивиться спідлоба
+	local eyeWidth, eyeHeight = if owl then 12 else 8, if owl then 12 else 10
+	for index, side in ipairs({ -1, 1 }) do
+		local x = 60 + side * eyeGap
+		eyes[index] = { frame = oval(head, colors.ink, x, eyeY, eyeWidth, eyeHeight), x = x }
+		eyes[index].shine = oval(head, colors.white, x + 1.5, eyeY - 2, 3, 3)
+		brows[index] = {
+			frame = oval(head, shade, x, eyeY - (if owl then 19 else 10), if owl then 16 else 12, if owl then 4 else 3, 0, 0.5),
+			x = x,
+			y = eyeY - (if owl then 19 else 10),
+			side = side,
+		}
+	end
+
+	-- Роти лежать один на одному, видно лише потрібний. Усмішка — темний овал, прикритий зверху світлим.
+	local mouths = {}
+	local beak
+	if owl then
+		beak = oval(head, colors.gold, 60, 70, 12, 12, 45, 0.2)
+		-- Краватка-метелик: тренер має бути серйозний.
+		oval(base, colors.gold, 51, 96, 11, 11, 45, 0.2)
+		oval(base, colors.gold, 69, 96, 11, 11, 45, 0.2)
+		oval(base, colors.ink, 60, 96, 7, 7)
+	else
+		oval(head, colors.ink, 60, if kind == "hedgehog" then 70 else 68, 10, 7)
+		local function mouth(name, pieces)
+			layer += 1
+			local frame = make("Frame", {
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = layer,
+				Visible = false,
+				Parent = head.frame,
+			})
+			local space = { frame = frame, x = head.x, y = head.y }
+			for _, piece in ipairs(pieces) do
+				oval(space, piece[1], 60 + (piece[6] or 0), mouthY + piece[2], piece[3], piece[4], 0, piece[5])
+			end
+			mouths[name] = frame
+		end
+		mouth("smile", { { colors.ink, 0, 16, 10 }, { muzzle, -3, 18, 10 } })
+		mouth("sad", { { colors.ink, -1, 16, 8 }, { muzzle, 1.5, 18, 7 } })
+		mouth("flat", { { colors.ink, 0, 12, 2.5 } })
+		mouth("open", { { colors.ink, 1, 16, 12 }, { colors.red, 4, 8, 5 } })
+		mouth("oh", { { colors.ink, 1, 8, 9 } })
+	end
+
+	local mood, started = MOODS.idle, false
+	local function draw(t)
+		body.Size = UDim2.fromScale(bodyWidth / GRID, bodyHeight * (1 + 0.03 * (0.5 + 0.5 * wave(t, 3.6))) / GRID)
+
+		-- Голова: кожен настрій рухає її по-своєму.
+		local turn, dx, dy = mood.turn or 0, 0, mood.drop or 0
+		local twitch = 0
+		if mood == MOODS.idle then
+			turn = 2 * wave(t, 6)
+			twitch = beat(t, 5.2, 4.6, 5)
+		elseif mood == MOODS.thinking then
+			turn = -5.5 + 1.5 * wave(t, 2.8)
+		elseif mood == MOODS.happy then
+			turn, dy = 3 * wave(t, 0.9), -4 * beat(t, 0.9, 0, 0.9)
+			twitch = beat(t, 1.8, 0.2, 0.6)
+		elseif mood == MOODS.surprised then
+			dy = -7 * beat(t, 1.6, 0, 0.4)
+		elseif mood == MOODS.talking then
+			dy = 1.5 * wave(t, 1.2)
+		end
+		pose(head, turn, dx, dy)
+		for _, part in ipairs(ears) do
+			local droop = (mood.ears or 0) * part.side
+			pose(part, droop + (if part.side > 0 then -12 * twitch else 0), 0, 0)
+		end
+
+		-- Очі кліпають раз на кілька секунд.
+		local closed = t % 4.4 > 4.25
+		local wide = mood.wide or 1
+		for _, eye in ipairs(eyes) do
+			local x, y = eye.x + head.x + (mood.lookX or 0), eyeY + head.y + (mood.lookY or 0)
+			eye.frame.Position = UDim2.fromScale(x / GRID, y / GRID)
+			eye.frame.Size = UDim2.fromScale(eyeWidth * wide / GRID, (if closed then 1.5 else eyeHeight * wide) / GRID)
+			eye.shine.Position = UDim2.fromScale((x + 1.5) / GRID, (y - 2) / GRID)
+			eye.shine.Visible = not closed
+		end
+		for _, brow in ipairs(brows) do
+			-- Коли звірятко думає, піднята лише одна брова.
+			local lift = if mood == MOODS.thinking and brow.side < 0 then 0 else mood.lift or 0
+			brow.frame.Position = UDim2.fromScale((brow.x + head.x) / GRID, (brow.y + head.y - lift) / GRID)
+			-- Додатний нахил піднімає внутрішні кінці брів (сум), від'ємний опускає (суворий вовк).
+			brow.frame.Rotation = ((mood.brow or 0) - stern) * brow.side
+				+ (if mood == MOODS.thinking and brow.side > 0 then -8 else 0)
+		end
+
+		local shown = mood.mouth
+		if shown == "talk" then
+			shown = if math.floor(t / 0.18) % 2 == 0 then "open" else "flat"
+		end
+		for name, frame in pairs(mouths) do
+			frame.Visible = name == shown
+		end
+		if beak then
+			local open = if mood.mouth == "talk" and math.floor(t / 0.18) % 2 == 0 then 1.35 else 1
+			beak.Size = UDim2.fromScale(12 / GRID, 12 * open / GRID)
+		end
+	end
+
+	local animal = { frame = root }
+	function animal.set(name)
+		local wanted = MOODS[name] or MOODS.idle
+		if wanted ~= mood then
+			mood = wanted
+			if started then
+				animal.start()
+			else
+				draw(0)
+			end
+		end
+	end
+	-- Рухається лише те звірятко, яке зараз на екрані.
+	function animal.start()
+		started = true
+		HudMotions.loop(animal, 3600, draw)
+	end
+	function animal.stop()
+		started = false
+		HudMotions.stop(animal)
+	end
+	draw(0)
+	return animal
+end
+
+-- Квадратна рамка з обличчям: звірятко бота або портрет гравця з Roblox.
+-- Повертає { frame, show(who, side), set(настрій), start(), stop() }.
+-- who: { animal = "fox" } або { userId = 123 }; side: якими фігурами грає гравець (тло портрета —
+-- клітинка протилежного кольору). Звірятка завжди на світлій клітинці: на темній руде й буре хутро губиться.
+function Animals.face(size, properties)
+	local frame = make("Frame", {
+		BorderSizePixel = 0,
+		BackgroundColor3 = colors.lightSquare,
+		ClipsDescendants = true,
+		Size = UDim2.fromOffset(size, size),
+	}, { Kit.corner(if size > 60 then 8 else 6) })
+	for name, value in pairs(properties or {}) do
+		frame[name] = value
+	end
+	local portrait = make("ImageLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		Parent = frame,
+	}, { Kit.corner(if size > 60 then 8 else 6) })
+
+	local face = { frame = frame }
+	local shown, animal, running = nil, nil, false
+	function face.show(who, side)
+		frame.BackgroundColor3 = if side == "w" and not who.animal then colors.darkSquare else colors.lightSquare
+		local key = if who.animal then who.animal else "user" .. tostring(who.userId)
+		if key == shown then
+			return
+		end
+		shown = key
+		if animal then
+			animal.stop()
+			animal.frame:Destroy()
+			animal = nil
+		end
+		portrait.Visible = who.animal == nil
+		if who.animal then
+			animal = Animals.new(who.animal, size)
+			animal.frame.Parent = frame
+			if running then
+				animal.start()
+			end
+		else
+			portrait.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(who.userId) .. "&w=150&h=150"
+		end
+	end
+	function face.set(mood)
+		if animal then
+			animal.set(mood)
+		end
+	end
+	function face.start()
+		running = true
+		if animal then
+			animal.start()
+		end
+	end
+	function face.stop()
+		running = false
+		if animal then
+			animal.stop()
+		end
+	end
+	return face
+end
+
+return Animals
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
 -- Позицію бере з атрибута Position, який публікує сервер.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -3224,13 +4282,14 @@ function BoardView:reconcile(board)
 end
 
 -- Збиті фігури стоять обабіч дошки.
-function BoardView:showTray(board)
+-- joined: які фігури вже перейшли до білих [1] і чорних [-1]; без нього — як зараз на сервері.
+function BoardView:showTray(board, joined)
 	local present = {}
 	for sq = 1, 64 do
 		present[board[sq]] = (present[board[sq]] or 0) + 1
 	end
 	-- Фігура, що зрадила, не збита: вона просто перейшла до іншого кольору.
-	local joined = { [1] = self.model:GetAttribute("WhiteBetrayed"), [-1] = self.model:GetAttribute("BlackBetrayed") }
+	joined = joined or { [1] = self.model:GetAttribute("WhiteBetrayed"), [-1] = self.model:GetAttribute("BlackBetrayed") }
 	local lost = { [1] = {}, [-1] = {} }
 	for _, color in ipairs({ 1, -1 }) do
 		local promoted = 0
@@ -3354,7 +4413,9 @@ function BoardView:showTraitors(squares)
 end
 
 -- Застосовує позицію із сервера. Повертає true, якщо вона змінилася.
-function BoardView:apply(position)
+-- joined: під час розбору партії — які фігури на цю мить уже зрадили (див. showTray).
+-- Зраду в розборі показуємо без сцени: фігура просто міняє колір.
+function BoardView:apply(position, joined)
 	if not position or position == self.position then
 		return false
 	end
@@ -3365,7 +4426,10 @@ function BoardView:apply(position)
 	local state = Chess.fromFen(fields[5])
 	local board = state.board
 
-	local animated = gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] ~= nil
+	local animated = gameId == self.gameId
+		and ply == self.ply + 1
+		and self.pieces[from] ~= nil
+		and not (joined and from == to)
 	if animated then
 		if from == to then
 			self:animateDefection(to, state)
@@ -3381,7 +4445,7 @@ function BoardView:apply(position)
 		self:rebuild(board)
 	end
 	self.gameId, self.ply, self.state = gameId, ply, state
-	self:showTray(board)
+	self:showTray(board, joined)
 
 	local folder = self.markFolders.position
 	folder:ClearAllChildren()
@@ -3423,7 +4487,7 @@ end
 
 return BoardView
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
+<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
 
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
@@ -3530,7 +4594,7 @@ end
 
 return CameraRig
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Easing</string><ProtectedString name="Source"><![CDATA[-- Плавність рухів: частка шляху 0..1. Ті самі криві, що й у макеті «Анімації Traitor Chess».
+<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Easing</string><ProtectedString name="Source"><![CDATA[-- Плавність рухів: частка шляху 0..1. Ті самі криві, що й у макеті «Анімації Traitor Chess».
 
 local Easing = {}
 
@@ -3570,7 +4634,7 @@ end
 
 return Easing
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
+<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
 -- Кольори, розміри й тривалості взято з макета «Анімації Traitor Chess» у Claude Design.
 
 local Lighting = game:GetService("Lighting")
@@ -3839,8 +4903,8 @@ end
 
 return Effects
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
--- перетворення пішака, повідомлення.
+<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
+-- перетворення пішака, повідомлення. Вікно розбору партії лежить окремо, у HudReview.
 -- Намальовані в Claude Design (сторінка «Вікна»). На телефоні вікна мають власну, компактну розкладку.
 
 local Players = game:GetService("Players")
@@ -3848,12 +4912,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Animals = require(script.Parent:WaitForChild("Animals"))
 local Easing = require(script.Parent:WaitForChild("Easing"))
 local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
+local HudReview = require(script.Parent:WaitForChild("HudReview"))
 local Kit = require(script.Parent:WaitForChild("HudKit"))
 
 local Hud = {}
 Hud.__index = Hud
+for name, method in pairs(HudReview) do
+	Hud[name] = method
+end
 
 local colors, make = Kit.colors, Kit.make
 local PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING = 1, 2, 3, 4, 5, 6
@@ -3871,10 +4940,24 @@ local function sign(side)
 	return if side == "w" then 1 else -1
 end
 
+-- Коротке пояснення режиму для телефона: довге (Config.MODE_TEXTS) там не вміщається.
+local MODE_NOTES = {
+	traitor = "An enemy piece works for you!",
+	classic = "No traitors. Just chess.",
+}
+
 -- handlers: play(), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), betray(),
+-- mode(mode) — інший режим дошки, review() — відкрити розбір партії,
+-- reviewJoin(), reviewDecline(), reviewStep(півхід), reviewLead(), reviewSolo(), reviewCall() — спільний розбір,
+-- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає true, якщо є що грати,
 -- reserve(pixels) — скільки місця праворуч займають вікна, щоб дошка стала лівіше.
 function Hud.new(handlers)
-	local self = setmetatable({ handlers = handlers, clocks = { -1, -1 } }, Hud)
+	local self = setmetatable({
+		handlers = handlers,
+		clocks = { -1, -1 },
+		faces = true, -- чи показувати обличчя суперника
+		voice = true, -- чи озвучувати тренера
+	}, Hud)
 	self.gui = make("ScreenGui", {
 		Name = "ChessHud",
 		ResetOnSpawn = false,
@@ -3909,6 +4992,7 @@ function Hud:fit()
 	local taken = layout.width * scale + layout.margin * 2
 	self.boardMiddle = (screen.X - taken) / 2
 	self.promotion.Position = UDim2.new(0, math.max(self.boardMiddle, 280 * scale + 8), 0.5, 0)
+	self.call.Position = UDim2.new(0, self.boardMiddle, 1, -92 * scale) -- над повідомленнями
 	-- Виріз камери праворуч теж не для дошки.
 	local cutout = workspace.CurrentCamera.ViewportSize.X - self.gui.AbsolutePosition.X - screen.X
 	self.handlers.reserve(taken + math.max(0, cutout))
@@ -3919,13 +5003,17 @@ function Hud:build()
 	HudMotions.instant = true -- гравець ці вікна вже бачив, тож удруге вони не виїжджають
 	self.gui:ClearAllChildren()
 	self.scales, self.rests = {}, {}
+	self.animals = {} -- { face, group }: звірятка рухаються лише у відкритому вікні
 	self.current, self.shownHint, self.inviting = nil, nil, nil
 	self:buildHome()
 	self.about, self.shownPicks, self.pickScales, self.shownMoves, self.shownKings, self.toastToken = nil, nil, nil, nil, nil, nil
+	self.modeNote, self.facesShown = nil, nil
 	self:buildWaiting()
 	self:buildPicking()
 	self:buildMatch()
 	self:buildResult()
+	self:buildReview()
+	self:buildCall()
 	self:buildPromotion()
 	self:buildScene()
 	self:buildToast()
@@ -3986,6 +5074,63 @@ function Hud:band(items)
 		Kit.padding(L.pad, 14).Parent = band
 	end
 	return band
+end
+
+-- Звірятко у вікні group (waiting, match, review) рухається, лише поки це вікно відкрите.
+function Hud:keepAlive(face, group)
+	self.animals[#self.animals + 1] = { face = face, group = group }
+end
+
+-- Картка суперника з обличчям: портрет гравця або звірятко бота, а поруч — що бот каже.
+-- На телефоні обличчя стає на місце короля, а репліка — на місце підпису.
+local function faceCard(L)
+	local small = L.compact
+	local height = if small then L.card else 112
+	local size = if small then L.card - 8 else 96
+	local inset = if small then 4 else 8
+	local left = inset + size + 12
+	local face = Animals.face(size, { Position = UDim2.fromOffset(inset, inset) })
+	-- Кегль 16 і на комп'ютері: поруч із великим обличчям і годинником «Bot · Medium» більшим не вміщається.
+	local name = Kit.label("bold", 16, colors.text, "", {
+		Position = UDim2.fromOffset(left, if small then 4 else 10),
+		Size = UDim2.new(1, -left - 86, 0, 24),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local note = Kit.label("strong", if small then 14 else 15, colors.muted, "", {
+		Position = UDim2.fromOffset(left, if small then 27 else 36),
+		Size = UDim2.new(1, -left - 14, 0, 20),
+	})
+	local clock = Kit.label("bold", if small then 22 else 28, colors.text, "", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, if small then 0 else 4),
+		Size = UDim2.fromOffset(72, if small then L.card else 40),
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	local say = Kit.label("strong", 15, colors.text, "", {
+		BackgroundColor3 = colors.ink,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, left, 1, -10),
+		Size = UDim2.fromOffset(0, 30),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Visible = false,
+	})
+	Kit.corner(8).Parent = say
+	Kit.padding(10, 0).Parent = say
+	local frame = make("Frame", {
+		BackgroundColor3 = colors.card,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, height),
+	}, { Kit.corner(8), face.frame, name, note, clock, say })
+	return {
+		frame = frame,
+		face = face,
+		showKing = function() end,
+		name = name,
+		note = note,
+		clock = clock,
+		say = if small then nil else say,
+	}
 end
 
 local function playerCard(L)
@@ -4076,11 +5221,13 @@ end
 function Hud:buildWaiting()
 	local L, handlers = self.layout, self.handlers
 	local small = L.compact
-	local function bot(piece, name, note, level)
-		local height = if small then 60 else 76
+	local function bot(name, note, level)
+		local height = if small then 52 else 68
 		local left = height + 6
 		local card = Kit.button("", colors.card, height, function() handlers.bot(level) end)
-		Kit.tile(-piece, height - 16, { Position = UDim2.fromOffset(8, 8), Parent = card })
+		local face = Animals.face(height - 12, { Position = UDim2.fromOffset(6, 6), Parent = card })
+		face.show({ animal = Config.BOT_ANIMALS[level] }, "b")
+		self:keepAlive(face, "waiting")
 		Kit.label("bold", if small then 18 else 20, colors.text, name, {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, left, 0.5, 3),
@@ -4095,39 +5242,84 @@ function Hud:buildWaiting()
 		return card
 	end
 
+	-- Перемикач режиму: хто втомився від зрадників, грає звичайні шахи.
+	self.modeKeys = {}
+	local segmentHeight = if small then 36 else 40
+	local function segment(mode)
+		local key = Kit.button(Config.MODE_NAMES[mode], colors.ink, segmentHeight, function() handlers.mode(mode) end, { size = 16 })
+		self.modeKeys[mode] = key
+		return key
+	end
+	local switch = Kit.column(0, { Kit.grid(2, segmentHeight, 4, { segment("traitor"), segment("classic") }) }, {
+		BackgroundColor3 = colors.ink,
+		BackgroundTransparency = 0,
+	})
+	Kit.corner(10).Parent = switch
+	Kit.padding(4, 4).Parent = switch
+
 	local items = {
 		Kit.label("title", if small then 28 else 36, colors.gold, "Find an opponent"),
-		Kit.paragraph(if small then 15 else 17, colors.muted, if small
-			then "Wait for a friend or play a bot:"
-			else "A friend can sit down across from you. Or play a bot now:"),
-		bot(PAWN, "Easy bot", "Makes mistakes", "easy"),
-		bot(KNIGHT, "Medium bot", "Thinks ahead", "medium"),
-		bot(QUEEN, "Hard bot", "Plays to win", "hard"),
+		switch,
 	}
 	local leave = Kit.button("Leave the board", colors.card, 48, handlers.leave)
+	local keys = leave
 	if small then
-		items[#items + 1] = leave
+		self.modeNote = Kit.label("strong", 14, colors.muted, "", { TextXAlignment = CENTER })
+		items[#items + 1] = self.modeNote
 	else
-		self.about = self:band({
-			make("Frame", {
-				BackgroundTransparency = 1,
-				Size = UDim2.new(1, 0, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
-			}, {
-				Kit.split(KNIGHT, 48, 74, {}),
-				Kit.paragraph(16, colors.lilac,
-					"<b>Traitor mode.</b> One enemy knight or bishop secretly works for you. And one of yours works for them!",
-					{ RichText = true, Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -60, 0, 0) }),
-			}),
+		local function about(art, color, text)
+			return self:band({
+				make("Frame", {
+					BackgroundTransparency = 1,
+					Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+				}, {
+					art,
+					Kit.paragraph(16, color, text, { RichText = true, Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -60, 0, 0) }),
+				}),
+			})
+		end
+		self.about = about(Kit.split(KNIGHT, 48, 74, {}), colors.lilac, Config.MODE_TEXTS.traitor)
+		-- Звичайні шахи: два королі, жодного фіолетового.
+		local kings = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(48, 64) }, {
+			(Kit.tile(KING, 32, {})),
+			(Kit.tile(-KING, 32, { Position = UDim2.fromOffset(16, 30) })),
 		})
+		self.aboutClassic = about(kings, colors.text, Config.MODE_TEXTS.classic)
+		self.aboutClassic.BackgroundColor3 = colors.card
+		items[#items + 1] = self.about
+		items[#items + 1] = self.aboutClassic
+		items[#items + 1] = Kit.paragraph(17, colors.muted, "A friend can sit down across from you. Or play a bot now:")
+
 		local camera = Kit.button("Camera", colors.card, 48, handlers.camera)
 		leave.Size = UDim2.new(1, -104, 1, 0)
 		camera.AnchorPoint, camera.Position = Vector2.new(1, 0), UDim2.fromScale(1, 0)
 		camera.Size = UDim2.new(0, 96, 1, 0)
-		items[#items + 1] = self.about
-		items[#items + 1] = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 48) }, { leave, camera })
+		keys = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 48) }, { leave, camera })
+	end
+	for _, card in ipairs({
+		bot("Easy bot", "Makes mistakes", "easy"),
+		bot("Medium bot", "Thinks ahead", "medium"),
+		bot("Hard bot", "Plays to win", "hard"),
+		keys,
+	}) do
+		items[#items + 1] = card
 	end
 	self.waiting = self:window(items, L.pad)
+end
+
+function Hud:renderMode(mode)
+	for name, key in pairs(self.modeKeys) do
+		local chosen, traitor = name == mode, name == "traitor"
+		key.BackgroundColor3 = if not chosen then colors.ink elseif traitor then colors.violet else colors.gold
+		key.TextColor3 = if not chosen then colors.muted elseif traitor then colors.white else colors.ink
+	end
+	if self.about then
+		self.about.Visible, self.aboutClassic.Visible = mode == "traitor", mode ~= "traitor"
+	end
+	if self.modeNote then
+		self.modeNote.Text = MODE_NOTES[mode] or ""
+	end
 end
 
 function Hud:buildPicking()
@@ -4273,7 +5465,9 @@ function Hud:poseHint(share, size)
 	self.hint.ClipsDescendants = share < 1
 	self:fitHint()
 	if self.moves then
-		self.moves.Size = UDim2.new(1, 0, 0, math.round(154 - 62 * self.hintShare))
+		-- Велика картка з обличчям суперника забирає в списку ходів частину місця.
+		local tall, shrink = if self.facesShown then 106 else 154, if self.facesShown then 30 else 62
+		self.moves.Size = UDim2.new(1, 0, 0, math.round(tall - shrink * self.hintShare))
 		self.moveScroll.CanvasPosition = Vector2.new(0, self.moveScroll.AbsoluteCanvasSize.Y) -- останні ходи лишаються на видноті
 	end
 end
@@ -4306,17 +5500,35 @@ end
 function Hud:buildMatch()
 	local L, handlers = self.layout, self.handlers
 	self.opponent, self.me = playerCard(L), playerCard(L)
+	self.opponentFace = faceCard(L)
+	self:keepAlive(self.opponentFace.face, "match")
 	self:buildTraitor()
 	self:buildHint()
 
 	local function key(caption, onClick)
-		return Kit.button(caption, colors.card, 48, onClick, { size = if L.compact then 15 else 16 })
+		return Kit.button(caption, colors.card, 48, onClick, { size = if L.compact then 13 else 15 })
 	end
 	local function resign()
 		self.asking = "resign"
 		self:showKeys()
 	end
-	self.keys = Kit.grid(3, 48, 8, { key("Draw", handlers.draw), key("Resign", resign), key("Camera", handlers.camera) })
+	-- «Faces: on / off»: кому чуже обличчя заважає, той лишає звичайну картку з королем.
+	self.faceKeys = {}
+	local function facesKey()
+		local button = key("", function()
+			self.faces = not self.faces
+			self:render(self.view)
+		end)
+		button.TextWrapped = true
+		self.faceKeys[#self.faceKeys + 1] = button
+		return button
+	end
+	self.keys = Kit.grid(4, 48, 8, {
+		key("Draw", handlers.draw),
+		key("Resign", resign),
+		key("Camera", handlers.camera),
+		facesKey(),
+	})
 
 	-- Нічию запропоновано: вдруге не запропонуєш, а решта кнопок працює.
 	local pending = Kit.label("bold", 16, colors.muted, "Draw offered, waiting…", {
@@ -4328,7 +5540,7 @@ function Hud:buildMatch()
 	Kit.corner(8).Parent = pending
 	self.pendingKeys = Kit.column(8, {
 		pending,
-		Kit.grid(2, 48, 8, { key("Resign", resign), key("Camera", handlers.camera) }),
+		Kit.grid(3, 48, 8, { key("Resign", resign), key("Camera", handlers.camera), facesKey() }),
 	})
 
 	self.askTitle = Kit.label("bold", 20, colors.text, "")
@@ -4344,6 +5556,7 @@ function Hud:buildMatch()
 		Kit.padding(12, 12).Parent = self.question
 		self.match = self:window({
 			self.opponent.frame,
+			self.opponentFace.frame,
 			self.hint,
 			self.traitor.frame,
 			self.me.frame,
@@ -4355,6 +5568,7 @@ function Hud:buildMatch()
 		self:buildMoves()
 		self.match = self:window({
 			self.opponent.frame,
+			self.opponentFace.frame,
 			self.moves,
 			self.hint,
 			self.traitor.frame,
@@ -4445,6 +5659,16 @@ function Hud:buildResult()
 	self.myTraitor, self.theirTraitor = revealCard(L), revealCard(L)
 	self.highlight = Kit.label("strong", if small then 14 else 16, colors.gold, "", { TextXAlignment = CENTER })
 	self.onlyLeave = Kit.button("Leave the board", colors.card, 48, handlers.leave)
+	-- Розбір з тренером; якщо в партії не зроблено жодного ходу, розбирати нічого.
+	-- На телефоні кнопка стоїть поруч із «Play again»: ще один рядок там не вміщається.
+	self.reviewKey = Kit.button(if small then "Review" else "Review the game", colors.card, 48, handlers.review, {
+		size = if small then 16 else 17,
+	})
+	local again = Kit.button("Play again", colors.gold, if small then 48 else 52, function() handlers.rematch() end, {
+		size = if small then 17 else 19,
+		color = colors.ink,
+	})
+	self.againRow = if small then Kit.grid(2, 48, 8, { again, self.reviewKey }) else nil
 	-- Після поразки від бота пропонуємо слабшого.
 	self.easierKeys = Kit.grid(2, 48, 8, {
 		Kit.button("Easier bot", colors.card, 48, function() handlers.rematch(self.view.easier) end, { size = 16 }),
@@ -4453,18 +5677,30 @@ function Hud:buildResult()
 	local titlePlace, highlightPlace
 	titlePlace, self.titleScale = Kit.springy(self.resultTitle, if small then 50 else 70)
 	highlightPlace, self.highlightScale = Kit.springy(self.highlight, if small then 18 else 20)
-	local body = Kit.column(if small then 6 else 10, {
-		titlePlace,
-		self.resultText,
-		self.myTraitor.frame,
-		self.theirTraitor.frame,
-		highlightPlace,
-		Kit.button("Play again", colors.gold, if small then 48 else 52, function() handlers.rematch() end, { size = 19, color = colors.ink }),
-		self.onlyLeave,
-		self.easierKeys,
-	})
+	local items = { titlePlace, self.resultText, self.myTraitor.frame, self.theirTraitor.frame, highlightPlace }
+	for _, item in ipairs(if small then { self.againRow } else { again, self.reviewKey }) do
+		items[#items + 1] = item
+	end
+	items[#items + 1] = self.onlyLeave
+	items[#items + 1] = self.easierKeys
+	local body = Kit.column(if small then 6 else 10, items)
 	Kit.padding(if small then 14 else 20, if small then 10 else 16).Parent = body
 	self.result = self:window({ self.picture, Kit.grid(8, if small then 10 else 14, 0, squares), body }, 0, nil, 0)
+end
+
+-- Суперник уже дивиться партію з тренером і кличе до себе. Картка стоїть під дошкою,
+-- тож вона однакова і у вікні результату, і у власному розборі.
+function Hud:buildCall()
+	local handlers = self.handlers
+	self.callNote = Kit.paragraph(15, colors.muted, "", { TextXAlignment = CENTER })
+	self.call = self:window({
+		Kit.label("bold", 18, colors.text, "Review together?", { TextXAlignment = CENTER }),
+		self.callNote,
+		Kit.grid(2, 44, 8, {
+			Kit.button("Join", colors.green, 44, handlers.reviewJoin, { color = colors.white }),
+			Kit.button("Not now", colors.card, 44, handlers.reviewDecline),
+		}),
+	}, 12, { AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(280, 0), ZIndex = 4 }, 8)
 end
 
 function Hud:buildPromotion()
@@ -4860,10 +6096,49 @@ function Hud:renderMoves(moves)
 	end)
 end
 
+-- Обличчя суперника: звірятко бота ще й має настрій і коротку репліку. Реакція на подію
+-- (взяття, шах, зрада) тримається півтори секунди, потім бот повертається до звичайного стану.
+function Hud:renderFace(view)
+	local face, card = view.face, self.opponentFace
+	card.face.show(face, if view.side == "w" then "b" else "w")
+	local event = face.event
+	if event and event.key ~= self.faceEvent then
+		self.faceEvent, self.faceReaction = event.key, event
+		task.delay(1.6, function()
+			if self.faceReaction == event then
+				self.faceReaction = nil
+				if self.view and self.view.face and self.view.phase == "playing" then
+					self:renderCards(self.view)
+				end
+			end
+		end)
+	end
+	local now = self.faceReaction or face
+	card.face.set(now.mood)
+	if card.say then
+		card.say.Text, card.say.Visible = now.line or "", now.line ~= nil
+	elseif now.line then
+		card.note.Text = now.line
+	end
+end
+
 function Hud:renderCards(view)
 	local rival = if view.side == "w" then "b" else "w"
-	for side, card in pairs({ [view.side] = self.me, [rival] = self.opponent }) do
-		local mine, active = card == self.me, view.turn == side
+	local withFace = self.faces and view.face ~= nil
+	self.opponent.frame.Visible, self.opponentFace.frame.Visible = not withFace, withFace
+	if withFace ~= self.facesShown then
+		self.facesShown = withFace
+		self:poseHint(self.hintShare, self.hintScale.Scale) -- список ходів підлаштовується під висоту картки
+	end
+	for _, button in ipairs(self.faceKeys) do
+		button.Text = if self.faces then "Faces: on" else "Faces: off"
+		button.BackgroundColor3 = if self.faces then colors.card else colors.ink
+		button.TextColor3 = if self.faces then colors.text else colors.muted
+	end
+	for _, card in ipairs({ self.me, self.opponent, self.opponentFace }) do
+		local mine = card == self.me
+		local side = if mine then view.side else rival
+		local active = view.turn == side
 		card.active = active
 		card.showKing(KING * sign(side))
 		card.name.Text = if mine then "You" else view.rival
@@ -4873,6 +6148,9 @@ function Hud:renderCards(view)
 		card.frame.BackgroundColor3 = if active then colors.gold else colors.card
 		card.name.TextColor3 = if active then colors.ink else colors.text
 		card.note.TextColor3 = if active then colors.goldMuted else colors.muted
+	end
+	if withFace then
+		self:renderFace(view)
 	end
 end
 
@@ -4905,7 +6183,14 @@ function Hud:renderResult(view)
 	reveal(self.theirTraitor, view.theirTraitor, "Their traitor", FATES.theirs, sign(view.side))
 	-- Обидва зрадники забирають місце в картинки з королями.
 	self.picture.Visible = not (small and view.myTraitor)
-	self.picture.Size = UDim2.new(1, 0, 0, if small then 104 elseif view.myTraitor then 120 else 168)
+	self.picture.Size = UDim2.new(1, 0, 0, if small or view.myTraitor then 104 else 168)
+	local canReview = view.canReview == true
+	self.reviewKey.Visible = canReview
+	if self.againRow then
+		-- Без кнопки розбору «Play again» займає весь рядок.
+		local cells = self.againRow:FindFirstChildOfClass("UIGridLayout")
+		cells.CellSize = if canReview then UDim2.new(0.5, -4, 0, 48) else UDim2.new(1, 0, 0, 48)
+	end
 	self.highlight.Text = view.highlight
 	self.onlyLeave.Visible, self.easierKeys.Visible = view.easier == nil, view.easier ~= nil
 	local outcome = OUTCOMES[view.outcome]
@@ -4968,6 +6253,17 @@ function Hud:open(window)
 		return
 	end
 	self.current = window
+	local group = if window == self.waiting then "waiting"
+		elseif window == self.match then "match"
+		elseif window == self.review then "review"
+		else nil
+	for _, item in ipairs(self.animals) do
+		if item.group == group then
+			item.face.start()
+		else
+			item.face.stop()
+		end
+	end
 	if last == self.home then
 		HudMotions.stop("play")
 		self:slide(last, 0, 170, 0.3, true)
@@ -5001,7 +6297,11 @@ function Hud:open(window)
 end
 
 -- view: nil, якщо гравець не за дошкою, інакше { phase = waiting | choosing | playing | over, side = w | b,
---   traitorMode, rival = ім'я суперника, turn, inCheck, moves, drawOffered, drawPending,
+--   mode = traitor | classic, rival = ім'я суперника, turn, inCheck, moves, drawOffered, drawPending,
+--   face = обличчя суперника або nil, поки його немає: { animal } для бота чи { userId } для гравця,
+--     а ще mood, line — настрій і репліка бота, event = { key, mood, line } — коротка реакція на подію,
+--   canReview — чи є що розбирати, review — мій розбір партії (див. HudReview) або nil,
+--   call = ім'я суперника, який кличе дивитися партію разом, або nil,
 --   candidates = { "2:b8", … } (тип і клітинка) — кого можна вибрати; nil, якщо вибір уже зроблено,
 --   secret = { kind, square } — мій зрадник або nil,
 --   betrayal = { state = locked | ready | wait | check | blocked | gone, kind, square, move } або nil,
@@ -5014,14 +6314,22 @@ function Hud:render(view)
 	if self.scene then
 		phase = "scene" -- поки триває сцена зради, усі вікна сховано
 	end
+	if not (phase == "over" and view.review) then
+		self:quietCoach() -- тренер говорить лише у відкритому розборі
+	end
 	self:fill(phase, view)
 	local windows = {
 		waiting = self.waiting,
 		choosing = if view and view.candidates then self.picking else self.picked,
 		playing = self.match,
-		over = self.result,
+		over = if view and view.review then self.review else self.result,
 	}
 	self:open(if phase then windows[phase] else self.home)
+	local caller = if phase == "over" then view.call else nil
+	self.call.Visible = caller ~= nil
+	if caller then
+		self.callNote.Text = caller .. " is looking at the game with the coach."
+	end
 end
 
 -- Оновлює вміст вікна цієї фази.
@@ -5048,8 +6356,8 @@ function Hud:fill(phase, view)
 		self:poseHint(0, 1)
 	end
 	self.promotion.Visible = false
-	if phase == "waiting" and self.about then
-		self.about.Visible = view.traitorMode
+	if phase == "waiting" then
+		self:renderMode(view.mode)
 	elseif phase == "choosing" and view.candidates then
 		self:renderPicks(view)
 	elseif phase == "choosing" and view.secret then
@@ -5057,6 +6365,8 @@ function Hud:fill(phase, view)
 		self.showPicked(kind * sign(view.side))
 		self.pickedText.Text = "The " .. string.lower(NAMES[kind]) .. " on " .. square
 			.. " secretly works for you. Your opponent is still choosing."
+	elseif phase == "over" and view.review then
+		self:renderReview(view)
 	elseif phase == "over" then
 		self:renderResult(view)
 	end
@@ -5084,7 +6394,7 @@ end
 -- Секунди для себе й суперника; від'ємне число — партія без годинника.
 function Hud:setClocks(mine, theirs)
 	self.clocks = { mine, theirs }
-	for card, seconds in pairs({ [self.me] = mine, [self.opponent] = theirs }) do
+	for card, seconds in pairs({ [self.me] = mine, [self.opponent] = theirs, [self.opponentFace] = theirs }) do
 		local low = seconds >= 0 and seconds < 30
 		card.clock.Text = formatClock(seconds)
 		card.clock.TextColor3 = if card.active
@@ -5095,7 +6405,7 @@ end
 
 return Hud
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
+<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
 -- Розміри й кольори взято з макета вікон у Claude Design.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -5136,6 +6446,14 @@ Kit.colors = {
 	win = rgb(0x6B4D1C),
 	lose = rgb(0x4A2624),
 	draw = rgb(0x6F5D4A),
+	-- Розбір партії: помилка (грубий промах — red, найкращий хід — green, неточність — muted).
+	markMistake = rgb(0xD9772B),
+	-- Звірятка: їжак, лис, вовк, сова й світле хутро.
+	furHedgehog = rgb(0x8A6248),
+	furFox = rgb(0xE0813A),
+	furWolf = rgb(0x8D97A3),
+	furOwl = rgb(0x9C6A3C),
+	furCream = rgb(0xF6E6CB),
 }
 local colors = Kit.colors
 
@@ -5455,7 +6773,7 @@ end
 
 return Kit
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">HudMotions</string><ProtectedString name="Source"><![CDATA[-- Програє рухи вікон. Поза — функція від секунд, що розставляє елементи.
+<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">HudMotions</string><ProtectedString name="Source"><![CDATA[-- Програє рухи вікон. Поза — функція від секунд, що розставляє елементи.
 -- Рухи з однаковою назвою замінюють один одного.
 
 local GuiService = game:GetService("GuiService")
@@ -5523,7 +6841,579 @@ end
 
 return HudMotions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
+<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">HudReview</string><ProtectedString name="Source"><![CDATA[-- Вікно розбору партії: тренер-сова пояснює ходи, поруч позначки, оцінка позиції та список ходів.
+-- Дивитися можна самому або разом із суперником: один веде, другий дивиться, або кожен окремо.
+-- Методи з цього файлу стають методами Hud (див. початок Hud.lua).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Review = require(ReplicatedStorage.Shared.Review)
+local Animals = require(script.Parent:WaitForChild("Animals"))
+local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
+local Kit = require(script.Parent:WaitForChild("HudKit"))
+
+local HudReview = {}
+
+local colors, make = Kit.colors, Kit.make
+local CENTER = Enum.TextXAlignment.Center
+
+-- Тло й колір знака для кожної позначки (знаки — у Review.MARKS).
+local MARK_STYLES = {
+	b = { colors.green, colors.white },
+	i = { colors.muted, colors.ink },
+	m = { colors.markMistake, colors.ink },
+	x = { colors.red, colors.white },
+	t = { colors.violet, colors.white },
+}
+
+-- Маленька позначка ходу. Зрада — кружечок, наполовину темний і наполовину світлий.
+-- Повертає { frame, show(позначка або nil) }.
+local function markChip(properties)
+	local text = Kit.label("bold", 14, colors.white, "", { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER })
+	local function half(x, color)
+		return make("Frame", {
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Position = UDim2.fromOffset(x, 0),
+			Size = UDim2.fromOffset(6, 12),
+		}, {
+			make("Frame", {
+				BackgroundColor3 = color,
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(-x, 0),
+				Size = UDim2.fromOffset(12, 12),
+			}, { Kit.corner(6) }),
+		})
+	end
+	local dot = make("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(12, 12),
+	}, { half(0, colors.ink), half(6, colors.white) })
+	local settings = { BorderSizePixel = 0, Size = UDim2.fromOffset(26, 20), Visible = false }
+	for name, value in pairs(properties or {}) do
+		settings[name] = value
+	end
+	local frame = make("Frame", settings, { Kit.corner(4), text, dot })
+	local chip = { frame = frame }
+	function chip.show(mark)
+		local style = MARK_STYLES[mark]
+		frame.Visible = style ~= nil
+		if style then
+			frame.BackgroundColor3, text.TextColor3 = style[1], style[2]
+			text.Text = Review.MARKS[mark].sign
+			dot.Visible = mark == "t"
+		end
+	end
+	return chip
+end
+
+-- Кнопка, якою зараз не можна скористатися, блякне.
+local function enable(button, on)
+	button.Active, button.AutoButtonColor = on, on
+	button.BackgroundTransparency = if on then 0 else 0.55
+	button.TextTransparency = if on then 0 else 0.55
+end
+
+-- Рядок списку: номер ходу, хід білих і хід чорних. Натиснутий хід одразу показується на дошці.
+local function moveRow(number, parent, onClick)
+	local count = Kit.label("regular", 15, colors.muted, tostring(number), {
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(0.18, -10, 1, 0),
+	})
+	local cells = {}
+	for column = 1, 2 do
+		local button = Kit.button("", colors.gold, 0, function()
+			onClick((number - 1) * 2 + column)
+		end, { font = "strong", size = 16 })
+		button.Position = UDim2.new(0.18 + (column - 1) * 0.41, 0, 0, 2)
+		button.Size = UDim2.new(0.41, -4, 1, -4)
+		button.TextXAlignment = Enum.TextXAlignment.Left
+		button.AutoButtonColor = false
+		Kit.padding(8, 0).Parent = button
+		cells[column] = {
+			button = button,
+			chip = markChip({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Parent = button }),
+		}
+	end
+	local row = make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 30),
+		LayoutOrder = number,
+		Parent = parent,
+	}, { count, cells[1].button, cells[2].button })
+	return { row = row, cells = cells }
+end
+
+function HudReview:buildReview()
+	local L, handlers = self.layout, self.handlers
+	local small = L.compact
+	local parts = {}
+	self.reviewParts = parts
+
+	-- 1. Напарник: хто веде, хто дивиться і як це змінити.
+	local faceSize = if small then 32 else 40
+	parts.partnerFace = Animals.face(faceSize)
+	parts.partnerTitle = Kit.label("bold", 16, colors.text, "", {
+		Position = UDim2.fromOffset(faceSize + 10, if small then -3 else 0),
+		Size = UDim2.new(1, -faceSize - 10, 0, 20),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	parts.partnerNote = Kit.label("strong", if small then 14 else 15, colors.muted, "", {
+		Position = UDim2.fromOffset(faceSize + 10, if small then 15 else 20),
+		Size = UDim2.new(1, -faceSize - 10, 0, 20),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	parts.partnerKeys = {}
+	for index = 1, 2 do
+		parts.partnerKeys[index] = Kit.button("", colors.card, 36, function()
+			local name = self.partnerActions and self.partnerActions[index]
+			if name then
+				handlers[name]()
+			end
+		end, { size = if small then 13 else 15 })
+	end
+	parts.partnerRow = Kit.grid(2, 36, 8, parts.partnerKeys)
+	parts.partner = Kit.column(6, {
+		make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, faceSize) }, {
+			parts.partnerFace.frame,
+			parts.partnerTitle,
+			parts.partnerNote,
+		}),
+		parts.partnerRow,
+	}, { BackgroundColor3 = colors.ink, BackgroundTransparency = 0 })
+	Kit.corner(8).Parent = parts.partner
+	Kit.padding(8, 8).Parent = parts.partner
+
+	-- 2. Тренер: сова, вимикач голосу і хмаринка з реплікою.
+	local owlSize = if small then 44 else 64
+	local keyHeight = if small then 22 else 26
+	parts.owl = Animals.face(owlSize)
+	parts.owl.show({ animal = "owl" }, "b")
+	self:keepAlive(parts.owl, "review")
+	parts.voiceKey = Kit.button("", colors.card, keyHeight, function()
+		self.voice = not self.voice
+		if not self.voice then
+			handlers.voice(nil)
+			self:showVoiceBars(false)
+		end
+		self:renderVoice()
+	end, { size = 12 })
+	parts.voiceKey.Position = UDim2.fromOffset(0, owlSize + 6)
+	parts.voiceKey.Size = UDim2.fromOffset(owlSize, keyHeight)
+	local side = make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(owlSize, owlSize + 6 + keyHeight),
+	}, { parts.owl.frame, parts.voiceKey })
+
+	parts.head = Kit.label("bold", 16, colors.text, "Coach", {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 22),
+	})
+	parts.mark = markChip()
+	-- Чотири золоті смужки танцюють, поки тренера чути.
+	parts.bars = {}
+	for index = 1, 4 do
+		parts.bars[index] = make("Frame", {
+			BackgroundColor3 = colors.gold,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, (index - 1) * 6, 1, 0),
+			Size = UDim2.fromOffset(3, 12),
+		})
+	end
+	parts.voiceBars = make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(21, 12),
+		Visible = false,
+	}, parts.bars)
+	parts.line = Kit.paragraph(if small then 15 else 16, colors.text, "")
+	parts.better = Kit.label("bold", 15, colors.text, "", {
+		BackgroundColor3 = colors.ink,
+		BackgroundTransparency = 0,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 28),
+	})
+	Kit.corner(6).Parent = parts.better
+	Kit.padding(10, 0).Parent = parts.better
+	parts.betterPlace = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28) }, { parts.better })
+	local bubble = Kit.column(6, {
+		make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22) }, {
+			Kit.row(8, { parts.head, parts.mark.frame, parts.voiceBars }),
+		}),
+		parts.line,
+		parts.betterPlace,
+	}, {
+		BackgroundColor3 = colors.card,
+		BackgroundTransparency = 0,
+		Position = UDim2.fromOffset(owlSize + 8, 0),
+		Size = UDim2.new(1, -owlSize - 8, 0, 0),
+	})
+	Kit.corner(12).Parent = bubble
+	Kit.padding(12, 10).Parent = bubble
+	local coach = make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+	}, { side, bubble })
+
+	-- 3. Поки тренер рахує: скільки ходів уже переглянуто.
+	parts.progressFill = make("Frame", {
+		BackgroundColor3 = colors.gold,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(0, 1),
+	}, { Kit.corner(5) })
+	parts.progressText = Kit.label("bold", 18, colors.text, "", {
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	parts.wait = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24) }, {
+		make("Frame", {
+			BackgroundColor3 = colors.ink,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromScale(0, 0.5),
+			Size = UDim2.new(1, -80, 0, 10),
+		}, { Kit.corner(5), parts.progressFill }),
+		parts.progressText,
+	})
+
+	-- 4. Підсумок: скільки яких ходів зробила кожна сторона.
+	local rowHeight = if small then 18 else 24
+	local function row(caption)
+		local size = if small then 14 else 16
+		local left = Kit.label("bold", size, colors.text, "", { Size = UDim2.new(0, 52, 1, 0), TextXAlignment = CENTER })
+		local right = Kit.label("bold", size, colors.text, "", {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(1, 0),
+			Size = UDim2.new(0, 52, 1, 0),
+			TextXAlignment = CENTER,
+		})
+		local name = Kit.label("strong", size - 1, colors.muted, caption, {
+			Position = UDim2.fromOffset(52, 0),
+			Size = UDim2.new(1, -104, 1, 0),
+			TextXAlignment = CENTER,
+		})
+		local frame = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, rowHeight) }, { left, name, right })
+		return frame, left, right
+	end
+	local header, white, black = row("")
+	white.Text, black.Text = "White", "Black"
+	local rows = { header }
+	parts.counts = {}
+	for _, mark in ipairs(Review.SUMMARY) do
+		local frame, left, right = row(Review.MARKS[mark].name)
+		parts.counts[mark] = { w = left, b = right }
+		rows[#rows + 1] = frame
+	end
+	parts.table = Kit.column(0, rows, { BackgroundColor3 = colors.ink, BackgroundTransparency = 0 })
+	Kit.corner(8).Parent = parts.table
+	Kit.padding(8, if small then 6 else 8).Parent = parts.table
+	parts.moments = Kit.button(if small then "Big moments" else "Show the big moments", colors.gold, if small then 44 else 52, function()
+		self:reviewGo("moment")
+	end, { size = if small then 15 else 18, color = colors.ink })
+	parts.byMove = Kit.button(if small then "Move by move" else "Go move by move", colors.card, if small then 44 else 48, function()
+		self:reviewGo("first")
+	end, { size = if small then 14 else 16 })
+	parts.summary = Kit.column(if small then 8 else 10, if small
+		then { parts.table, Kit.grid(2, 44, 8, { parts.moments, parts.byMove }) }
+		else { parts.table, parts.moments, parts.byMove })
+
+	-- 5. Хід за ходом: у кого перевага, список ходів із позначками, кнопки кроків.
+	parts.evalLabel = Kit.label("strong", 15, colors.muted, "", { Size = UDim2.new(1, -60, 0, 20) })
+	parts.evalNumber = Kit.label("bold", 15, colors.text, "", {
+		Size = UDim2.new(1, 0, 0, 20),
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	parts.evalFill = make("Frame", {
+		BackgroundColor3 = colors.text,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(0.5, 1),
+	}, { Kit.corner(5) })
+	parts.eval = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34) }, {
+		parts.evalLabel,
+		parts.evalNumber,
+		make("Frame", {
+			BackgroundColor3 = colors.ink,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 24),
+			Size = UDim2.new(1, 0, 0, 10),
+		}, {
+			Kit.corner(5),
+			parts.evalFill,
+			make("Frame", { -- позначка рівної позиції
+				BackgroundColor3 = colors.gold,
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromScale(0.5, 0),
+				Size = UDim2.new(0, 2, 1, 0),
+				ZIndex = 2,
+			}),
+		}),
+	})
+
+	local function step(glyph, target)
+		return Kit.button(glyph, colors.card, if small then 44 else 48, function()
+			self:reviewGo(target)
+		end, { size = 26 })
+	end
+	parts.steps = { step("«", "start"), step("‹", "back"), step("›", "forward") }
+	parts.next = Kit.button(if small then "Next" else "Next big moment", colors.gold, if small then 44 else 52, function()
+		self:reviewGo("moment")
+	end, { size = if small then 15 else 18, color = colors.ink })
+	if small then
+		-- На телефоні для списку ходів місця немає: вистачає заголовка в хмаринці тренера.
+		parts.moves = Kit.column(8, {
+			parts.eval,
+			Kit.grid(4, 44, 8, { parts.steps[1], parts.steps[2], parts.steps[3], parts.next }),
+		})
+	else
+		parts.rowFrames, parts.listed = {}, nil
+		parts.rows = Kit.column(0, {})
+		parts.scroll = make("ScrollingFrame", {
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 3),
+			Size = UDim2.new(1, 0, 1, -6),
+			CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollBarThickness = 5,
+			ScrollBarImageColor3 = colors.muted,
+		}, { parts.rows })
+		parts.list = make("Frame", {
+			BackgroundColor3 = colors.ink,
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 0, 96),
+		}, { Kit.corner(8), parts.scroll })
+		parts.moves = Kit.column(10, { parts.eval, parts.list, Kit.grid(3, 48, 8, parts.steps), parts.next })
+	end
+
+	local bottom = Kit.grid(2, if small then 44 else 48, 8, {
+		Kit.button("Play again", colors.card, 48, function() handlers.rematch() end, { size = if small then 15 else 16 }),
+		Kit.button(if small then "Leave" else "Leave the board", colors.card, 48, handlers.leave, { size = if small then 15 else 16 }),
+	})
+	self.review = self:window(
+		{ parts.partner, coach, parts.wait, parts.summary, parts.moves, bottom },
+		if small then 10 else L.pad,
+		nil,
+		if small then 8 else 10
+	)
+	self:renderVoice()
+end
+
+function HudReview:renderVoice()
+	local key = self.reviewParts.voiceKey
+	key.Text = if self.layout.compact then "Voice" elseif self.voice then "Voice on" else "Voice off"
+	key.BackgroundColor3 = if self.voice then colors.card else colors.ink
+	key.TextColor3 = if self.voice then colors.text else colors.muted
+end
+
+function HudReview:showVoiceBars(on)
+	local parts = self.reviewParts
+	parts.voiceBars.Visible = on
+	if on then
+		HudMotions.loop("voice", 0.8, function(t)
+			for index, bar in ipairs(parts.bars) do
+				local height = 4 + 8 * math.abs(math.sin((t / 0.8 + index * 0.23) * math.pi * 2))
+				bar.Size = UDim2.fromOffset(3, height)
+			end
+		end)
+	else
+		HudMotions.stop("voice")
+	end
+end
+
+-- Куди перейти в розборі: start, back, forward, first (перший хід), moment (найближча важлива мить)
+-- або номер півходу. Хто лише дивиться, не гортає.
+function HudReview:reviewGo(target)
+	local review = self.view and self.view.review
+	if not review or review.role == "watch" or not review.game.ready then
+		return
+	end
+	local game, at = review.game, review.at
+	local to = target
+	if target == "start" then
+		to = 0
+	elseif target == "back" then
+		to = math.max(0, at - 1)
+	elseif target == "forward" then
+		to = if at >= game.count then -1 else at + 1 -- після останнього ходу знову підсумок
+	elseif target == "first" then
+		to = math.min(1, game.count)
+	elseif target == "moment" then
+		to = Review.nextMoment(game.moments, at)
+	end
+	if to and to ~= at then
+		self.handlers.reviewStep(to)
+	end
+end
+
+-- Смужка напарника. review.partner: { name, userId, role = "" | solo | lead | watch, at } або nil,
+-- якщо суперник — бот чи вже пішов. review.invite: me — кличуть мене, them — я покликав суперника.
+function HudReview:renderPartner(view)
+	local parts, review = self.reviewParts, view.review
+	local partner = review.partner
+	parts.partner.Visible = partner ~= nil
+	if not partner then
+		return
+	end
+	parts.partnerFace.show({ userId = partner.userId }, if view.side == "w" then "b" else "w")
+	local name, role = partner.name, review.role
+	local title, note, actions
+	if role == "lead" then
+		title, note = "You lead", name .. " is watching"
+		actions = { { "Pass the lead", "reviewLead" }, { "Go solo", "reviewSolo" } }
+	elseif role == "watch" then
+		title, note = name .. " leads", "You are watching"
+		actions = { { "Take the lead", "reviewLead" }, { "Go solo", "reviewSolo" } }
+	elseif review.invite == "them" then
+		title, note = "Invited " .. name .. "…", "You can start without them"
+		actions = if partner.role == "" then {} else { { "Join them", "reviewJoin" } }
+	elseif partner.role == "" then
+		title, note = "On your own", name .. " is not in the review"
+		actions = { { "Call them over", "reviewCall" } }
+	else
+		local where = if partner.at < 0 then " is at the summary"
+			elseif partner.at == 0 then " is at the start"
+			else " is on move " .. (partner.at + 1) // 2
+		title, note = "On your own", name .. where
+		actions = { { "Join them", "reviewJoin" } }
+		if review.invite ~= "me" then
+			actions[2] = { "Call them over", "reviewCall" }
+		end
+	end
+	parts.partnerTitle.Text, parts.partnerNote.Text = title, note
+	self.partnerActions = {}
+	for index, button in ipairs(parts.partnerKeys) do
+		local action = actions[index]
+		button.Visible = action ~= nil
+		if action then
+			button.Text, self.partnerActions[index] = action[1], action[2]
+		end
+	end
+	parts.partnerRow.Visible = #actions > 0
+end
+
+function HudReview:renderReviewMoves(game, at)
+	local parts = self.reviewParts
+	if not parts.list then
+		return
+	end
+	local signature = table.concat(game.sans, " ") .. "|" .. table.concat(game.marks)
+	if signature ~= parts.listed then
+		parts.listed = signature
+		for _, item in ipairs(parts.rowFrames) do
+			item.row:Destroy()
+		end
+		parts.rowFrames = {}
+		for number = 1, (game.count + 1) // 2 do
+			parts.rowFrames[number] = moveRow(number, parts.rows, function(index)
+				self:reviewGo(index)
+			end)
+		end
+	end
+	for number, item in ipairs(parts.rowFrames) do
+		for column, cell in ipairs(item.cells) do
+			local index = (number - 1) * 2 + column
+			local san, current = game.sans[index], index == at
+			cell.button.Visible = san ~= nil
+			cell.button.Text = if san and string.sub(san, 1, 9) == "Betrayal:" then "Betrayal" else san or ""
+			cell.button.BackgroundTransparency = if current then 0 else 1
+			cell.button.TextColor3 = if current then colors.ink else colors.text
+			cell.chip.show(game.marks[index])
+		end
+	end
+	-- Поточний хід — другий рядок згори, щоб було видно і попередній, і наступний.
+	parts.scroll.CanvasPosition = Vector2.new(0, math.max(0, ((at + 1) // 2 - 2) * 30))
+end
+
+-- Нова репліка: сова говорить, а якщо голос увімкнено і файл для репліки є — її чути.
+function HudReview:coachSays(key, at, mark, ready)
+	local parts = self.reviewParts
+	local rest = if not ready then "thinking"
+		elseif mark == "b" then "happy"
+		elseif mark == "x" then "surprised"
+		elseif mark == "m" then "sad"
+		else "idle"
+	local spoken = key .. ":" .. at
+	if spoken == self.spokenLine then
+		if not self.coachToken then
+			parts.owl.set(rest)
+		end
+		return
+	end
+	self.spokenLine = spoken
+	parts.owl.set(if ready then "talking" else "thinking")
+	self:showVoiceBars(self.voice and self.handlers.voice(key) == true)
+	local token = {}
+	self.coachToken = token
+	task.delay(2.2, function()
+		if self.coachToken == token then
+			self.coachToken = nil
+			self.reviewParts.owl.set(rest)
+			self:showVoiceBars(false)
+		end
+	end)
+end
+
+-- Розбір закрито: тренер замовкає.
+function HudReview:quietCoach()
+	if self.spokenLine then
+		self.spokenLine, self.coachToken = nil, nil
+		self.handlers.voice(nil)
+		self:showVoiceBars(false)
+	end
+end
+
+-- view.review: { role = solo | lead | watch, at = півхід (0 — початок, -1 — підсумок), progress = "6/14",
+--   game — розбір із Review.read, winner = w | b | draw, partner, invite (див. renderPartner) }.
+function HudReview:renderReview(view)
+	local parts, review = self.reviewParts, view.review
+	local game, at = review.game, review.at
+	local ready, leading = game.ready, review.role ~= "watch"
+	self:renderPartner(view)
+
+	local key = Review.lineFor(game, at, review.winner)
+	local onMove = ready and at >= 1
+	local mark = if onMove then game.marks[at] else nil
+	local better = if onMove then game.better[at] else nil
+	parts.head.Text = if onMove then Review.title(at, game.sans[at] or "") else "Coach"
+	parts.mark.show(mark)
+	parts.line.Text = Review.LINES[key]
+	parts.betterPlace.Visible = better ~= nil and better ~= "-"
+	parts.better.Text = "Better: " .. (better or "")
+
+	parts.wait.Visible, parts.summary.Visible, parts.moves.Visible = not ready, ready and at < 0, ready and at >= 0
+	if not ready then
+		local done, total = string.match(review.progress, "(%d+)/(%d+)")
+		done, total = tonumber(done) or 0, tonumber(total) or 0
+		parts.progressText.Text = done .. " / " .. total
+		parts.progressFill.Size = UDim2.fromScale(if total > 0 then done / total else 0, 1)
+	elseif at < 0 then
+		-- На телефоні таблиця й смужка напарника разом не вміщаються.
+		parts.table.Visible = not self.layout.compact or review.partner == nil
+		for name, cells in pairs(parts.counts) do
+			cells.w.Text, cells.b.Text = tostring(game.summary.w[name]), tostring(game.summary.b[name])
+		end
+		enable(parts.moments, leading and #game.moments > 0)
+		enable(parts.byMove, leading and game.count > 0)
+	else
+		local label, number, share = Review.describe(game.evals[at] or 0)
+		parts.evalLabel.Text, parts.evalNumber.Text = label, number
+		parts.evalFill.Size = UDim2.fromScale(share, 1)
+		self:renderReviewMoves(game, at)
+		enable(parts.steps[1], leading and at > 0)
+		enable(parts.steps[2], leading and at > 0)
+		enable(parts.steps[3], leading)
+		enable(parts.next, leading and Review.nextMoment(game.moments, at) ~= nil)
+	end
+	self:coachSays(key, at, mark, ready)
+end
+
+return HudReview
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
 --
 -- Поза — функція від секунд, що повертає CFrame фігури і, якщо треба, її масштаб.
 
@@ -5714,7 +7604,7 @@ end
 
 return Motions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -5757,6 +7647,27 @@ function Sounds.play(name, loudness)
 	sound.Parent = SoundService
 	SoundService:PlayLocalSound(sound)
 	task.delay(10, sound.Destroy, sound)
+end
+
+-- Голос тренера: одна репліка за раз, нова обриває попередню. name: nil — замовкнути.
+-- Повертає true, якщо для репліки є завантажений файл (див. Config.VOICE).
+local speaking
+function Sounds.speak(name)
+	if speaking then
+		speaking:Destroy()
+		speaking = nil
+	end
+	local id = name and Config.VOICE.lines[name]
+	if not id or id == 0 then
+		return false
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxassetid://" .. id
+	sound.Volume = Config.VOICE.volume
+	sound.Parent = SoundService
+	SoundService:PlayLocalSound(sound)
+	speaking = sound
+	return true
 end
 
 return Sounds
