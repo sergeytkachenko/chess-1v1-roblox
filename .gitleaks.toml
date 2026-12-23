@@ -1,0 +1,34 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "roblox-open-cloud-key"
+description = "Roblox Open Cloud API key"
+regex = '''[A-Za-z0-9+/]{40,64}ZXlK[A-Za-z0-9+/]{200,}={0,2}'''
+keywords = ["zxlk"]
+
+[[rules]]
+id = "roblox-account-cookie"
+description = "Roblox account cookie (.ROBLOSECURITY)"
+regex = '''_\|WARNING:-DO-NOT-SHARE-THIS[^|]{0,200}\|_[A-Za-z0-9_.+/=~-]{50,}'''
+keywords = ["warning:-do-not-share-this"]
+
+[[rules]]
+id = "elevenlabs-key"
+description = "ElevenLabs API key"
+regex = '''\bsk_[0-9a-f]{48}\b'''
+keywords = ["sk_"]
+
+[[rules]]
+id = "google-auth-key"
+description = "Gemini and Google AI Studio key"
+regex = '''\bAQ\.[A-Za-z0-9_-]{40,}'''
+keywords = ["aq."]
+
+[[rules]]
+id = "secret-file"
+description = "File that normally holds secrets"
+path = '''(?i)(^|/)(\.env(\.[^/]+)?|[^/]*\.(pem|key|p12|pfx))$'''
+
+[[rules.allowlists]]
+paths = ['''(^|/)\.env\.example$''']
