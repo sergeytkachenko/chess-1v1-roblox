@@ -226,6 +226,23 @@ local function flatPiece(name)
 	local label = flatBoard:FindFirstChild("Pieces"):FindFirstChild(name)
 	return label and label:GetAttribute("Piece")
 end
+local function flatAt(name)
+	local position = flatBoard:FindFirstChild("Pieces"):FindFirstChild(name).Position
+	return string.format("%g %g", math.round(position.X.Scale * 16), math.round(position.Y.Scale * 16))
+end
+local function flatOnly(layer)
+	return flatBoard:FindFirstChild(layer):GetChildren()[1]
+end
+local function fadingMarks()
+	local count = 0
+	for _, item in ipairs(flatBoard:FindFirstChild("Marks"):GetChildren()) do
+		if item.Name == "last" and item.BackgroundTransparency == 1 then count += 1 end
+	end
+	return count
+end
+local function scaleOf(item)
+	return math.round(item:FindFirstChildOfClass("UIScale").Scale * 100)
+end
 check("flat board is off at first", flatGui.Enabled, false)
 press("2D")
 check("2D key turns the flat board on", flatGui.Enabled and shown("2D board") ~= nil, true)
@@ -337,20 +354,34 @@ check("windows are back after the scene", shown("Resign") ~= nil and shown("Betr
 check("move list shows it", shown("Betrayal:Nc6") ~= nil, true)
 
 CLOCK.now += Config.TRAITOR.sceneSeconds
-rivalMove("d7", "c6")
-check("captured piece waits on the flat board until it is hit", flatCount("Ghosts") .. " " .. flatCount("Pieces"), "1 31")
+match:move(rival, sq("d7"), sq("c6"), 0)
+FLUSH()
+check("flat move starts from the old square", flatAt("c6"), "7 3")
+check("only the new flat mark fades in", fadingMarks(), 1)
+STEP(Board2D.TIMES.move / 2)
+check("flat piece is halfway", flatAt("c6"), "6 4")
+check("captured piece waits on the flat board until it is hit", flatCount("Ghosts") .. " " .. flatCount("Pieces") .. " " .. flatOnly("Ghosts").ImageTransparency .. sounds(), "1 31 0")
+STEP(Board2D.TIMES.move / 2 + Board2D.TIMES.capture / 2)
+check("captured piece melts away", flatOnly("Ghosts").ImageTransparency > 0 and scaleOf(flatOnly("Ghosts")) < 100, true)
+check("flat capture sounds when the piece lands", flatAt("c6") .. " " .. sounds(), "5 5 capture")
+STEP()
+check("captured piece is gone", flatCount("Ghosts"), 0)
 -- На плоскій дошці фігуру можна перетягнути, як у chessground.
 local ghosts = flatCount("Ghosts")
 drag("b1", "b5", function()
 	check("dragged piece follows the pointer", flatCount("Drag") .. " " .. flatCount("Pieces"), "1 30")
 	check("its ghost stays on the square", flatCount("Ghosts") - ghosts, 1)
+	STEP()
+	check("lifted piece is bigger", scaleOf(flatOnly("Drag")), 115)
+	check("move hints have grown in", scaleOf(flatOnly("Targets")), 100)
 end)
+check("wrong square sends the piece back home", flatAt("b1") .. " " .. scaleOf(flatBoard:FindFirstChild("Pieces"):FindFirstChild("b1")), "3 15 100")
 check("piece goes home from a wrong square", flatCount("Drag") .. " " .. flatCount("Pieces") .. " " .. #match.sans, "0 31 10")
 check("and stays selected", flatCount("Marks", "selected"), 1)
 drag("b1", "c3")
 check("game goes on", #match.sans, 11)
 check("dropped piece is on its new square", flatPiece("c3"), Chess.KNIGHT)
-check("capture and wrong square sounds", sounds(), "capture illegal move")
+check("capture and wrong square sounds", sounds(), "illegal move")
 
 -- Ходи наперед (premove): поки думає суперник, свій хід можна задумати заздалегідь.
 tap("e1")
@@ -494,7 +525,15 @@ for _, pair in ipairs({ { "g1", "f3" }, { "f3", "g1" }, { "g1", "f3" }, { "f3", 
 	STEP()
 end
 tap("d2")
-tap("d4")
+GUI_SERVICE.ReducedMotionEnabled = true
+CLOCK.now += 3
+tapped = sq("d4")
+USER_INPUT.InputBegan:Fire({ UserInputType = Enum.UserInputType.Touch, Position = point("d4") }, false)
+USER_INPUT.InputEnded:Fire({ UserInputType = Enum.UserInputType.Touch, Position = point("d4") })
+FLUSH()
+check("reduced motion puts the flat piece in place at once", flatAt("d4") .. " " .. fadingMarks(), "7 9 0")
+GUI_SERVICE.ReducedMotionEnabled = false
+STEP()
 check("bot thinks aloud", shown("Hmm…") ~= nil and portrait(), nil)
 match:defect()
 FLUSH()

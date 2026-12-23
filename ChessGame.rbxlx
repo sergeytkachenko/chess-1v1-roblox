@@ -3898,14 +3898,17 @@ end)
 -- Позицію, вибір і позначки їй передає BoardView своєї дошки.
 
 local ContentProvider = game:GetService("ContentProvider")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Easing = require(script.Parent:WaitForChild("Easing"))
 local Kit = require(script.Parent:WaitForChild("HudKit"))
 local Motions = require(script.Parent:WaitForChild("Motions"))
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local Board2D = {}
 Board2D.__index = Board2D
@@ -3913,6 +3916,10 @@ Board2D.__index = Board2D
 local make, colors = Kit.make, Kit.colors
 local MARGIN = 12 -- поля між дошкою й краями вільного місця
 local CELL = UDim2.fromScale(1 / 8, 1 / 8)
+Board2D.TIMES = { move = 0.25, capture = 0.15, promote = 0.2, home = 0.18, drop = 0.08, lift = 0.08, mark = 0.12, check = 0.3, open = 0.18 }
+local TIMES = Board2D.TIMES
+local LIFTED = 1.15
+local LAYERS = { last = 1, check = 2, traitor = 3, premove = 4, selected = 5 }
 local DRAG_DISTANCE = 3 -- на скільки пікселів треба зрушити фігуру, щоб вона поїхала за вказівником
 local GHOST = 0.7 -- прозорість тіні, що лишається на клітинці, поки фігуру тягнуть
 -- Суцільні позначки клітинок, звичні кольори шахових сайтів.
@@ -3952,6 +3959,7 @@ local function sprite(name, index, position, parent)
 	return make("ImageLabel", {
 		Name = name,
 		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = position,
 		Size = CELL,
 		Image = asset(Config.FLAT.pieces),
@@ -3959,6 +3967,11 @@ local function sprite(name, index, position, parent)
 		ImageRectSize = Vector2.new(Config.FLAT.cell - 2, Config.FLAT.cell - 2),
 		Parent = parent,
 	})
+end
+
+local function zoom(item, scale)
+	local current = item:FindFirstChildOfClass("UIScale") or make("UIScale", { Parent = item })
+	current.Scale = scale
 end
 
 local function pieceIndex(piece)
@@ -3981,6 +3994,9 @@ function Board2D.new()
 		pieces = {}, -- [клітинка] = картинка фігури
 		targets = {},
 		traitors = {},
+		shownMarks = {},
+		shownTargets = {},
+		motions = {},
 		dragging = nil, -- { sq, label, start, moved, ghost }: фігура, яку взяв гравець
 		dropped = nil, -- { from, to }: хід, зроблений перетягуванням, на який сервер ще не відповів
 	}, Board2D)
@@ -3995,7 +4011,7 @@ function Board2D.new()
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	-- Тло закриває об'ємну дошку, і за виріз камери теж.
-	make("Frame", {
+	self.backdrop = make("Frame", {
 		Name = "Backdrop",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -4006,6 +4022,7 @@ function Board2D.new()
 	})
 	self.board = make("ImageLabel", {
 		Name = "Board",
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundColor3 = colors.lightSquare, -- поки картинка вантажиться
 		BorderSizePixel = 0,
 		Image = asset(Config.FLAT.board),
@@ -4050,7 +4067,7 @@ function Board2D:fit()
 	end
 	size -= size % 8 -- клітинки на цілих пікселях, без щілин
 	self.board.Size = UDim2.fromOffset(size, size)
-	self.board.Position = UDim2.fromOffset(math.floor(left), math.floor((screen.Y - size) / 2))
+	self.board.Position = UDim2.fromOffset(math.floor(left) + size / 2, math.floor((screen.Y - size) / 2) + size / 2)
 end
 
 function Board2D:reserve(pixels, corner)
@@ -4070,6 +4087,11 @@ end
 function Board2D:place(sq)
 	local column, row = self:cell(sq)
 	return UDim2.fromScale(column / 8, row / 8)
+end
+
+function Board2D:center(sq)
+	local column, row = self:cell(sq)
+	return UDim2.fromScale((column + 0.5) / 8, (row + 0.5) / 8)
 end
 
 -- Яка клітинка під точкою екрана.
@@ -4119,7 +4141,7 @@ function Board2D:drawCoordinates()
 end
 
 function Board2D:addPiece(sq, piece, parent)
-	local label = sprite(Chess.squareName(sq), pieceIndex(piece), self:place(sq), parent)
+	local label = sprite(Chess.squareName(sq), pieceIndex(piece), self:center(sq), parent)
 	label:SetAttribute("Piece", piece)
 	return label
 end
@@ -4137,27 +4159,57 @@ function Board2D:drawPieces()
 	end
 end
 
+local function reconcile(shown, wanted)
+	for key, item in pairs(shown) do
+		if not wanted[key] then
+			item:Destroy()
+			shown[key] = nil
+		end
+	end
+	for key, create in pairs(wanted) do
+		if not shown[key] then
+			shown[key] = create()
+		end
+	end
+end
+
 function Board2D:drawMarks()
-	self.markLayer:ClearAllChildren()
+	local wanted = {}
 	local function mark(sq, style)
-		return make("Frame", {
-			Name = style,
-			BackgroundColor3 = MARKS[style].color,
-			BackgroundTransparency = MARKS[style].transparency,
-			BorderSizePixel = 0,
-			Position = self:place(sq),
-			Size = CELL,
-			Parent = self.markLayer,
-		})
+		wanted[style .. sq] = function()
+			local settings = MARKS[style]
+			local item = make("Frame", {
+				Name = style,
+				BackgroundColor3 = settings.color,
+				BackgroundTransparency = settings.transparency,
+				BorderSizePixel = 0,
+				Position = self:place(sq),
+				Size = CELL,
+				ZIndex = LAYERS[style],
+				Parent = self.markLayer,
+			})
+			if style ~= "selected" then
+				self:play(TIMES.mark, function(p)
+					item.BackgroundTransparency = 1 + (settings.transparency - 1) * p
+				end)
+			end
+			return item
+		end
 	end
 	if self.from and self.from > 0 then
 		mark(self.from, "last")
-		if self.to ~= self.from then
-			mark(self.to, "last")
-		end
+		mark(self.to, "last")
 	end
 	if self.check then
-		sprite("check", SHEET.check, self:place(self.check), self.markLayer)
+		wanted["check" .. self.check] = function()
+			local item = sprite("check", SHEET.check, self:center(self.check), self.markLayer)
+			item.ZIndex = LAYERS.check
+			self:play(TIMES.check, function(p)
+				item.ImageTransparency = 1 - p
+				zoom(item, 1.4 - 0.4 * Easing.out(p))
+			end, nil, self.landing)
+			return item
+		end
 	end
 	for _, sq in ipairs(self.traitors) do
 		mark(sq, "traitor")
@@ -4169,29 +4221,97 @@ function Board2D:drawMarks()
 	if self.selected then
 		mark(self.selected, "selected")
 	end
+	reconcile(self.shownMarks, wanted)
 end
 
 -- Куди може піти вибрана фігура: крапка на вільній клітинці, кутики довкола чужої фігури.
 -- Ходи наперед сині.
 function Board2D:drawTargets()
-	self.targetLayer:ClearAllChildren()
+	local wanted = {}
 	for _, target in ipairs(self.targets) do
 		local style = if target.planned
 			then (if target.takes then "planCapture" else "plan")
 			else (if target.takes then "capture" else "move")
-		sprite(style, SHEET[style], self:place(target.to), self.targetLayer)
+		wanted[style .. target.to] = function()
+			local item = sprite(style, SHEET[style], self:center(target.to), self.targetLayer)
+			self:play(TIMES.mark, function(p)
+				item.ImageTransparency = 1 - p
+				zoom(item, 0.6 + 0.4 * Easing.out(p))
+			end)
+			return item
+		end
 	end
+	reconcile(self.shownTargets, wanted)
 end
 
 ---------------------------------------------------------------------------
 -- Рух
 ---------------------------------------------------------------------------
 
-function Board2D:slide(label, from, to, delay)
-	label.Position = self:place(from)
-	label.ZIndex = 2 -- понад фігурами, що стоять
-	local info = TweenInfo.new(Motions.MOVE, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay)
-	TweenService:Create(label, info, { Position = self:place(to) }):Play()
+function Board2D:play(seconds, pose, onEnd, delay)
+	if GuiService.ReducedMotionEnabled then
+		pose(1)
+		if onEnd then
+			onEnd()
+		end
+		return
+	end
+	pose(0)
+	table.insert(self.motions, { elapsed = -(delay or 0), seconds = seconds, pose = pose, onEnd = onEnd })
+	if not self.clock then
+		self.clock = RunService.RenderStepped:Connect(function(dt)
+			self:advance(dt)
+		end)
+	end
+end
+
+function Board2D:advance(dt)
+	local running = self.motions
+	self.motions = {}
+	for _, motion in ipairs(running) do
+		motion.elapsed += dt
+		if motion.elapsed < motion.seconds then
+			motion.pose(math.max(0, motion.elapsed / motion.seconds))
+			table.insert(self.motions, motion)
+		else
+			motion.pose(1)
+			if motion.onEnd then
+				motion.onEnd()
+			end
+		end
+	end
+	if #self.motions == 0 and self.clock then
+		self.clock:Disconnect()
+		self.clock = nil
+	end
+end
+
+function Board2D:settle()
+	while #self.motions > 0 do
+		self:advance(math.huge)
+	end
+end
+
+function Board2D:glide(label, column, row, to, seconds, onEnd)
+	local goalColumn, goalRow = self:cell(to)
+	label.ZIndex = 2
+	self:play(seconds, function(p)
+		local share = Easing.sine(p)
+		label.Position = UDim2.fromScale(
+			(column + (goalColumn - column) * share + 0.5) / 8,
+			(row + (goalRow - row) * share + 0.5) / 8
+		)
+	end, function()
+		label.ZIndex = 1
+		if onEnd then
+			onEnd()
+		end
+	end)
+end
+
+function Board2D:slide(label, from, to, onEnd)
+	local column, row = self:cell(from)
+	self:glide(label, column, row, to, TIMES.move, onEnd)
 end
 
 -- Після затримки робить action, якщо картинка label досі стоїть на клітинці sq.
@@ -4218,31 +4338,44 @@ function Board2D:animate(before, from, to, carried)
 
 	local mover = before[from]
 	local kind = math.abs(mover)
-	if not carried then
-		local victimSquare = to
-		if kind == Chess.PAWN and before[to] == 0 and Chess.fileOf(from) ~= Chess.fileOf(to) then
-			victimSquare = to - 8 * math.sign(mover) -- взяття на проході
-		end
-		if before[victimSquare] ~= 0 then
-			-- Збита фігура стоїть, доки до неї не долетять.
-			local ghost = self:addPiece(victimSquare, before[victimSquare], self.ghostLayer)
-			task.delay(Motions.MOVE, function()
-				ghost:Destroy()
-			end)
-		end
-		self:slide(self.pieces[to], from, to, 0)
-		if final ~= mover then -- пішак перетворюється, коли дійде
-			setPiece(self.pieces[to], mover)
-			self:later(Motions.MOVE, to, function(label)
-				setPiece(label, final)
+	local victimSquare = to
+	if kind == Chess.PAWN and before[to] == 0 and Chess.fileOf(from) ~= Chess.fileOf(to) then
+		victimSquare = to - 8 * math.sign(mover) -- взяття на проході
+	end
+	local victim = before[victimSquare]
+	local castling = kind == Chess.KING and math.abs(to - from) == 2
+	if victim ~= 0 then
+		-- Збита фігура стоїть, доки до неї не долетять.
+		local ghost = self:addPiece(victimSquare, victim, self.ghostLayer)
+		self:play(TIMES.capture, function(p)
+			ghost.ImageTransparency = p
+			zoom(ghost, 1 - 0.4 * p)
+		end, function()
+			ghost:Destroy()
+		end, self.landing)
+	end
+
+	local label = self.pieces[to]
+	local function land()
+		Sounds.play(if victim ~= 0 then "capture" elseif castling then "castle" else "move")
+		if final ~= mover then
+			setPiece(label, final)
+			Sounds.play("promote")
+			self:play(TIMES.promote, function(p)
+				zoom(label, 0.6 + 0.4 * Easing.overshoot(p))
 			end)
 		end
 	end
-	if kind == Chess.KING and math.abs(to - from) == 2 then
-		local rookFrom = if to > from then from + 3 else from - 4
+	if carried then
+		land()
+	else
+		setPiece(label, mover) -- пішак перетворюється, коли дійде
+		self:slide(label, from, to, land)
+	end
+	if castling then
 		local rook = self.pieces[(from + to) // 2]
 		if rook then
-			self:slide(rook, rookFrom, (from + to) // 2, if carried then 0 else Motions.ROOK_DELAY)
+			self:slide(rook, if to > from then from + 3 else from - 4, (from + to) // 2)
 		end
 	end
 end
@@ -4273,11 +4406,15 @@ function Board2D:dragTo(position)
 		drag.moved = true
 		drag.ghost = self:addPiece(drag.sq, drag.label:GetAttribute("Piece"), self.ghostLayer)
 		drag.ghost.ImageTransparency = GHOST
-		drag.label.AnchorPoint = Vector2.new(0.5, 0.5)
 		drag.label.Parent = self.dragLayer
+		self:play(TIMES.lift, function(p)
+			zoom(drag.label, 1 + (LIFTED - 1) * p)
+		end)
 	end
-	local corner = self.board.AbsolutePosition
-	drag.label.Position = UDim2.fromOffset(position.X - corner.X, position.Y - corner.Y)
+	local corner, size = self.board.AbsolutePosition, self.board.AbsoluteSize
+	local x, y = (position.X - corner.X) / size.X, (position.Y - corner.Y) / size.Y
+	drag.column, drag.row = x * 8 - 0.5, y * 8 - 0.5
+	drag.label.Position = UDim2.fromScale(x, y)
 end
 
 -- З якої клітинки зараз тягнуть фігуру; nil — не тягнуть (або лише натиснули).
@@ -4295,10 +4432,12 @@ function Board2D:endDrag(target)
 	end
 	drag.ghost:Destroy()
 	local label = drag.label
-	label.AnchorPoint = Vector2.new(0, 0)
-	label.Position = self:place(target or drag.sq)
-	label.ZIndex = 2 -- понад фігурою, яку вона б'є
+	local seconds = if target then TIMES.drop else TIMES.home
 	label.Parent = self.pieceLayer
+	self:play(seconds, function(p)
+		zoom(label, LIFTED + (1 - LIFTED) * p)
+	end)
+	self:glide(label, drag.column, drag.row, target or drag.sq, seconds)
 	if target then
 		-- Фігура чекає на новому місці відповіді сервера. Якщо він не прийняв хід, малюємо все як було.
 		local dropped = { from = drag.sq, to = target }
@@ -4317,14 +4456,17 @@ end
 
 -- Позиція дошки view змінилася. animated: це один хід, який варто показати рухом.
 function Board2D:apply(view, animated)
+	self:settle()
 	local before, dropped = self.squares, self.dropped
+	local moving = animated and before ~= nil and self.visible
+	local carried = dropped ~= nil and dropped.from == view.from and dropped.to == view.to
+	self.landing = if moving and not carried and view.from ~= view.to then TIMES.move else 0
 	self.squares = table.clone(view.state.board)
 	self.from, self.to = view.from, view.to
 	self.check = if view.inCheck then Chess.kingSquare(view.state, view.state.turn) else nil
 	self:drawPieces()
 	self:drawMarks()
-	if animated and before and self.visible then
-		local carried = dropped ~= nil and dropped.from == self.from and dropped.to == self.to
+	if moving then
 		self:animate(before, self.from, self.to, carried)
 	end
 end
@@ -4348,12 +4490,25 @@ function Board2D:showPremove(planned)
 end
 
 function Board2D:refreshVisibility()
+	local was = self.visible
 	self.visible = self.enabled and self.view ~= nil
 	self.gui.Enabled = self.visible
+	if self.visible and not was then
+		self:play(TIMES.open, function(p)
+			self.backdrop.BackgroundTransparency = 1 - p
+			zoom(self.board, 0.94 + 0.06 * Easing.out(p))
+		end)
+	elseif was and not self.visible then
+		self:settle()
+	end
 end
 
 -- За якою дошкою сидить гравець і яким кольором; nil — він устав.
 function Board2D:attach(view, side)
+	self:settle()
+	self.markLayer:ClearAllChildren()
+	self.targetLayer:ClearAllChildren()
+	self.shownMarks, self.shownTargets = {}, {}
 	self.view, self.side = view, side or "w"
 	self.squares, self.from, self.to, self.check = nil, nil, nil, nil
 	self.selected, self.targets, self.traitors, self.planned = nil, {}, {}, nil
@@ -4846,6 +5001,7 @@ function BoardView:animateMove(from, to, board, onLand)
 	local goal = self:pieceCFrame(to, mover.piece)
 	local arc = if kind == Chess.KNIGHT then 6 elseif victim then 3.5 elseif kind == Chess.KING then 1 else 2
 
+	local audible = self.audible and not (self.flat and self.flat.visible)
 	local cues = {
 		{ Motions.MOVE, function()
 			if victim then
@@ -4857,7 +5013,7 @@ function BoardView:animateMove(from, to, board, onLand)
 			elseif not victim then
 				Effects.dust(landing)
 			end
-			if self.audible then
+			if audible then
 				Sounds.play(if victim then "capture" elseif castling then "castle" else "move")
 			end
 			onLand()
@@ -4867,7 +5023,7 @@ function BoardView:animateMove(from, to, board, onLand)
 		table.insert(cues, { Motions.PROMOTE, function()
 			self:swapModel(mover)
 			Effects.promotion(landing, mover.model)
-			if self.audible then
+			if audible then
 				Sounds.play("promote")
 			end
 		end })

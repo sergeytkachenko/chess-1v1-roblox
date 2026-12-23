@@ -134,6 +134,7 @@ function BoardView:animateMove(from, to, board, onLand)
 	local goal = self:pieceCFrame(to, mover.piece)
 	local arc = if kind == Chess.KNIGHT then 6 elseif victim then 3.5 elseif kind == Chess.KING then 1 else 2
 
+	local audible = self.audible and not (self.flat and self.flat.visible)
 	local cues = {
 		{ Motions.MOVE, function()
 			if victim then
@@ -145,7 +146,7 @@ function BoardView:animateMove(from, to, board, onLand)
 			elseif not victim then
 				Effects.dust(landing)
 			end
-			if self.audible then
+			if audible then
 				Sounds.play(if victim then "capture" elseif castling then "castle" else "move")
 			end
 			onLand()
@@ -155,7 +156,7 @@ function BoardView:animateMove(from, to, board, onLand)
 		table.insert(cues, { Motions.PROMOTE, function()
 			self:swapModel(mover)
 			Effects.promotion(landing, mover.model)
-			if self.audible then
+			if audible then
 				Sounds.play("promote")
 			end
 		end })
