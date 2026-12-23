@@ -46,6 +46,7 @@ function BoardView.new(model, parent)
 			selection = newFolder("SelectionMarks", folder),
 			traitor = newFolder("TraitorMarks", folder),
 		},
+		flat = nil, -- плоска дошка (Board2D), якщо за цією дошкою сидить гравець
 		pieces = {}, -- [клітинка] = { model, piece }
 		audible = false, -- звук чути лише на своїй дошці
 		onDefect = nil, -- функція(клітинка, фігура): щойно почалася сцена зради
@@ -358,19 +359,24 @@ function BoardView:showSelection(sq, moves)
 	local folder = self.markFolders.selection
 	folder:ClearAllChildren()
 	self:hover(sq)
-	if not sq then
-		return
-	end
-	self:mark(folder, sq, "selected")
-	local seen = {}
-	for _, move in ipairs(moves) do
+	local targets, seen = {}, {}
+	for _, move in ipairs(if sq then moves else {}) do
 		local _, to = Chess.decode(move)
 		if not seen[to] then -- перетворення дає чотири ходи на одну клітинку
 			seen[to] = true
 			local takes = self.state.board[to] ~= 0
 				or (to == self.state.ep and math.abs(self.state.board[sq]) == Chess.PAWN)
-			Effects.grow(self:mark(folder, to, if takes then "capture" else "move"))
+			targets[#targets + 1] = { to = to, takes = takes }
 		end
+	end
+	if sq then
+		self:mark(folder, sq, "selected")
+		for _, target in ipairs(targets) do
+			Effects.grow(self:mark(folder, target.to, if target.takes then "capture" else "move"))
+		end
+	end
+	if self.flat then
+		self.flat:showSelection(sq, targets)
 	end
 end
 
@@ -390,6 +396,9 @@ function BoardView:showTraitors(squares)
 		if #squares > 1 then -- кілька клітинок спалахують по черзі, разом із картками у вікні
 			Effects.appear(part, 0.23 + order * 0.12)
 		end
+	end
+	if self.flat then
+		self.flat:showTraitors(squares)
 	end
 end
 
@@ -421,6 +430,7 @@ function BoardView:apply(position)
 		self:rebuild(board)
 	end
 	self.gameId, self.ply, self.state = gameId, ply, state
+	self.from, self.to = from, to
 	self:showTray(board)
 
 	local folder = self.markFolders.position
@@ -435,12 +445,18 @@ function BoardView:apply(position)
 	if self.inCheck and not (animated and from ~= to) then -- після ходу підсвітку вмикає alarmKing
 		self:mark(folder, Chess.kingSquare(state, state.turn), "check")
 	end
+	if self.flat then
+		self.flat:apply(self, animated)
+	end
 	self:showSelection(nil)
 	return true
 end
 
 -- Яка клітинка під точкою екрана: можна тицяти і в клітинку, і в саму фігуру.
 function BoardView:pick(screenPosition)
+	if self.flat and self.flat.visible then
+		return self.flat:pick(screenPosition)
+	end
 	local camera = workspace.CurrentCamera
 	local ray = camera:ScreenPointToRay(screenPosition.X, screenPosition.Y)
 	local params = RaycastParams.new()

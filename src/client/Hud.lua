@@ -279,7 +279,7 @@ function Hud:buildWaiting()
 					{ RichText = true, Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -60, 0, 0) }),
 			}),
 		})
-		local camera = Kit.button("Camera", colors.card, 48, handlers.camera)
+		local camera = Kit.button("View", colors.card, 48, handlers.camera)
 		leave.Size = UDim2.new(1, -104, 1, 0)
 		camera.AnchorPoint, camera.Position = Vector2.new(1, 0), UDim2.fromScale(1, 0)
 		camera.Size = UDim2.new(0, 96, 1, 0)
@@ -475,7 +475,7 @@ function Hud:buildMatch()
 		self.asking = "resign"
 		self:showKeys()
 	end
-	self.keys = Kit.grid(3, 48, 8, { key("Draw", handlers.draw), key("Resign", resign), key("Camera", handlers.camera) })
+	self.keys = Kit.grid(3, 48, 8, { key("Draw", handlers.draw), key("Resign", resign), key("View", handlers.camera) })
 
 	-- Нічию запропоновано: вдруге не запропонуєш, а решта кнопок працює.
 	local pending = Kit.label("bold", 16, colors.muted, "Draw offered, waiting…", {
@@ -487,7 +487,7 @@ function Hud:buildMatch()
 	Kit.corner(8).Parent = pending
 	self.pendingKeys = Kit.column(8, {
 		pending,
-		Kit.grid(2, 48, 8, { key("Resign", resign), key("Camera", handlers.camera) }),
+		Kit.grid(2, 48, 8, { key("Resign", resign), key("View", handlers.camera) }),
 	})
 
 	self.askTitle = Kit.label("bold", 20, colors.text, "")

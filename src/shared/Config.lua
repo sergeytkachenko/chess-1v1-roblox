@@ -44,6 +44,17 @@ local Config = {
 		draw = { id = 83132733010619, volume = 0.7 },
 	},
 
+	-- Плоска дошка (2D) у стилі lichess: дошка «brown» і фігури cburnett, відкриті картинки.
+	-- Їх складає art/board2d/build.ps1. board і pieces — номери завантажених у Roblox картинок.
+	-- На картинці pieces фігури лежать по columns у ряду, кожна cell x cell пікселів:
+	-- спершу білі (пішак, кінь, слон, тура, ферзь, король), потім так само чорні.
+	FLAT = {
+		board = 0,
+		pieces = 0,
+		cell = 256,
+		columns = 3,
+	},
+
 	COLORS = {
 		lightSquare = Color3.fromRGB(240, 217, 181),
 		darkSquare = Color3.fromRGB(168, 120, 82),

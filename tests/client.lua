@@ -158,6 +158,37 @@ check("traitor is followed", shown("Knight on c6") ~= nil, true)
 check("betrayal is ready", shown("Betray!") ~= nil, true)
 check("betrayal is hinted", shown("Your traitor is ready. Press Betray!") ~= nil, true)
 
+-- Плоска дошка (2D): та сама партія картинками. Її вмикає кнопка View, і вона лишається ввімкненою.
+local flatGui = LOCAL_PLAYER.PlayerGui:FindFirstChild("ChessBoard2D")
+local flatBoard = flatGui:FindFirstChild("Board")
+local function flatCount(layer, name)
+	local count = 0
+	for _, item in ipairs(flatBoard:FindFirstChild(layer):GetChildren()) do
+		count += if name == nil or item.Name == name then 1 else 0
+	end
+	return count
+end
+local function flatPiece(name)
+	local label = flatBoard:FindFirstChild("Pieces"):FindFirstChild(name)
+	return label and label:GetAttribute("Piece")
+end
+check("flat board is off at first", flatGui.Enabled, false)
+shown("View").Activated:Fire()
+check("view button turns the flat board on", flatGui.Enabled and shown("2D board") ~= nil, true)
+check("flat board shows every piece", flatCount("Pieces"), 32)
+check("flat board follows the game", flatPiece("c4") == Chess.BISHOP and flatPiece("f6") == -Chess.KNIGHT and flatPiece("f1"), nil)
+check("flat last move is marked", flatCount("Marks", "last"), 2)
+check("flat traitor is marked", flatCount("Marks", "traitor"), 1)
+check("flat board has coordinates", flatCount("Coordinates"), 16)
+tap("c4")
+check("flat board shows where the bishop can go", flatCount("Targets") .. " " .. flatCount("Marks", "selected"), "6 1")
+tap("c4")
+check("flat selection is cleared", flatCount("Targets") .. " " .. flatCount("Marks", "selected"), "0 0")
+flatBoard.AbsolutePosition, flatBoard.AbsoluteSize = { X = 100, Y = 20 }, { X = 640, Y = 640 }
+check("tap on the flat board finds the square", Chess.squareName(Board2D.pick({ side = "w", board = flatBoard }, { X = 510, Y = 510 })), "f2")
+check("black sees the flat board from the other side", Chess.squareName(Board2D.pick({ side = "b", board = flatBoard }, { X = 510, Y = 510 })), "c7")
+check("tap beside the flat board is nothing", Board2D.pick({ side = "w", board = flatBoard }, { X = 90, Y = 300 }), nil)
+
 -- Поворот на телефон малює вікна заново, але партія та сама.
 gui.AbsoluteSize = { X = 844, Y = 390 }
 workspace.CurrentCamera.ViewportSize = { X = 844, Y = 390 }
@@ -198,6 +229,7 @@ FLUSH()
 STEP()
 check("betrayal sound", sounds(), "betrayal")
 check("betrayal shakes the camera", SHAKES.count, 1)
+check("flat traitor keeps its colour until the swap", flatPiece("c6"), -Chess.KNIGHT)
 check("betrayal reached the server", match.state.board[sq("c6")], Chess.KNIGHT)
 check("button is gone", visible(betrayButton), false)
 check("mark is gone", traitorMarks(), 0)
@@ -208,6 +240,7 @@ rivalMove("d7", "c6")
 check("rival waits for the scene", #match.sans, 9)
 LATER(Motions.SLAM)
 check("then the truth", shown("Betrayal!") ~= nil and shown("Their knight was working for you all along!") ~= nil and shown("Something"), nil)
+check("then the flat traitor changes sides", flatPiece("c6"), Chess.KNIGHT)
 gui.AbsoluteSize = { X = 844, Y = 390 }
 gui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
 check("turning the phone keeps the scene", shown("Betrayal!") ~= nil and shown("Resign"), nil)
@@ -221,6 +254,7 @@ check("move list shows it", shown("Betrayal:Nc6") ~= nil, true)
 
 CLOCK.now += Config.TRAITOR.sceneSeconds
 rivalMove("d7", "c6")
+check("captured piece waits on the flat board until it is hit", flatCount("Ghosts") .. " " .. flatCount("Pieces"), "1 31")
 tap("b1")
 tap("c3")
 check("game goes on", #match.sans, 11)
@@ -255,18 +289,21 @@ shown("Play again").Activated:Fire()
 match:askRematch(rival)
 FLUSH()
 check("rematch chooses as black", shown("Pick your traitor") ~= nil and shown("Knight g1") ~= nil and traitorMarks() == 4, true)
+check("flat board turns for black", flatBoard:FindFirstChild("Coordinates"):GetChildren()[1].Text .. flatCount("Marks", "traitor"), "h4")
 tap("g8")
 check("own knight cannot be chosen", model:GetAttribute("BlackChosen"), false)
 shown("Leave the board").Activated:Fire()
 FLUSH()
 check("left the board", shown("Pick your traitor"), nil)
 check("marks are cleared", traitorMarks(), 0)
+check("flat board hides away from the board", flatGui.Enabled, false)
 
 -- Програш боту: пропонуємо слабшого. Зрадник суперника може зрадити й нас.
 match:leave(rival)
 seats.w.prompt.Triggered:Fire(me)
 match:addBot(me, "medium")
 FLUSH()
+check("flat board is back at the next board", flatGui.Enabled, true)
 tap("b8")
 match.hired.b = { kind = Chess.KNIGHT, home = sq("b1"), fate = "hidden" }
 match.traitors.b = sq("b1")

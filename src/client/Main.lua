@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local Board2D = require(script.Parent:WaitForChild("Board2D"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
@@ -22,7 +23,7 @@ local action = remotes:WaitForChild("Action")
 
 player.PlayerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
-local CAMERA_NAMES = { angle = "Angled camera", top = "Top camera", free = "Free camera" }
+local CAMERA_NAMES = { angle = "Angled camera", flat = "2D board", top = "Top camera", free = "Free camera" }
 
 local views = {} -- усі дошки
 local mine, side -- дошка, за якою сидить гравець, і його колір
@@ -39,6 +40,7 @@ local PREFIX = { w = "White", b = "Black" }
 local OTHER = { w = "b", b = "w" }
 local EASIER = { hard = "medium", medium = "easy" }
 local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
+local flat = Board2D.new() -- плоска дошка: показує ту саму партію картинками
 local hud, betray, choose
 hud = Hud.new({
 	betray = function() betray() end,
@@ -49,8 +51,15 @@ hud = Hud.new({
 	resign = function() action:FireServer("resign") end,
 	draw = function() action:FireServer("draw") end,
 	rematch = function(level) action:FireServer("rematch", level) end,
-	camera = function() hud:showToast(CAMERA_NAMES[CameraRig.nextMode()], Chess.ROOK) end,
-	reserve = CameraRig.reserveRight,
+	camera = function()
+		local mode = CameraRig.nextMode()
+		flat:setEnabled(mode == "flat")
+		hud:showToast(CAMERA_NAMES[mode], Chess.ROOK)
+	end,
+	reserve = function(pixels)
+		CameraRig.reserveRight(pixels)
+		flat:reserve(pixels)
+	end,
 })
 
 remotes:WaitForChild("Toast").OnClientEvent:Connect(function(message)
@@ -315,14 +324,17 @@ local function refresh()
 			mine:showSelection(nil)
 			mine:showTraitors({})
 			mine.audible = false
+			mine.flat = nil
 			mine.model.SignAnchor.Sign.Enabled = true
 			endScene()
 		end
 		mine, side = newMine, newSide
+		flat:attach(mine, side)
 		selected, sentAt = nil, nil
 		hud:hidePromotion()
 		if mine then
 			mine.audible = true
+			mine.flat = flat
 			mine.model.SignAnchor.Sign.Enabled = false -- табличка заступала б дошку
 			CameraRig.focus(mine.origin, side)
 		else

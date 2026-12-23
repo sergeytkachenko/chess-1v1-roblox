@@ -43,10 +43,15 @@ local Vector2, ColorSequence, NumberSequence, NumberSequenceKeypoint, NumberRang
 -- Скільки разів здригнулася камера.
 local SHAKES = { count = 0 }
 local RESERVED = { pixels = 0 } -- скільки місця праворуч попросили вікна
+local CAMERA = { modes = { "angle", "flat", "top", "free" }, index = 1 }
 local CameraRig = {
 	focus = function() end,
 	clear = function() end,
-	nextMode = function() return "top" end,
+	nextMode = function()
+		CAMERA.index = CAMERA.index % #CAMERA.modes + 1
+		return CAMERA.modes[CAMERA.index]
+	end,
+	mode = function() return CAMERA.modes[CAMERA.index] end,
 	closeUp = function() end,
 	reserveRight = function(pixels) RESERVED.pixels = pixels end,
 	shake = function() SHAKES.count += 1 end,
