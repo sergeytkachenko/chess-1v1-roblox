@@ -33,6 +33,8 @@ jobs:
           Expand-Archive $archive "$env:RUNNER_TEMP\luau"
       - name: Test
         run: ./tests/run.ps1 -Luau "$env:RUNNER_TEMP\luau\luau.exe" -OutputDirectory "$env:RUNNER_TEMP\chess-tests"
+      - name: Test publishing
+        run: ./tests/publish.ps1
       - name: Build
         run: ./build.ps1
 
@@ -49,13 +51,4 @@ jobs:
       - name: Publish
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-        run: |
-          if (-not $env:ROBLOX_API_KEY) { throw 'ROBLOX_API_KEY is not set' }
-          $request = "$env:RUNNER_TEMP\request.json"
-          "{`"assetId`": $env:PLACE_ID, `"assetType`": `"Place`", `"published`": true}" | Set-Content -Encoding ascii -NoNewline $request
-          curl.exe --silent --show-error --fail-with-body --request PATCH `
-            "https://apis.roblox.com/assets/v1/assets/$env:PLACE_ID" `
-            --header "x-api-key: $env:ROBLOX_API_KEY" `
-            --form "request=<$request" `
-            --form 'fileContent=@ChessGame.rbxlx;type=application/xml'
-          if ($LASTEXITCODE -ne 0) { throw "Roblox refused the upload, curl exit code $LASTEXITCODE" }
+        run: ./tools/publish.ps1
