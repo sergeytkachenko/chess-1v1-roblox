@@ -39,6 +39,14 @@ Kit.colors = {
 	win = rgb(0x6B4D1C),
 	lose = rgb(0x4A2624),
 	draw = rgb(0x6F5D4A),
+	-- Розбір партії: помилка (грубий промах — red, найкращий хід — green, неточність — muted).
+	markMistake = rgb(0xD9772B),
+	-- Звірятка: їжак, лис, вовк, сова й світле хутро.
+	furHedgehog = rgb(0x8A6248),
+	furFox = rgb(0xE0813A),
+	furWolf = rgb(0x8D97A3),
+	furOwl = rgb(0x9C6A3C),
+	furCream = rgb(0xF6E6CB),
 }
 local colors = Kit.colors
 

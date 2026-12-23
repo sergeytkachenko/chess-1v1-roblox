@@ -264,13 +264,14 @@ function BoardView:reconcile(board)
 end
 
 -- Збиті фігури стоять обабіч дошки.
-function BoardView:showTray(board)
+-- joined: які фігури вже перейшли до білих [1] і чорних [-1]; без нього — як зараз на сервері.
+function BoardView:showTray(board, joined)
 	local present = {}
 	for sq = 1, 64 do
 		present[board[sq]] = (present[board[sq]] or 0) + 1
 	end
 	-- Фігура, що зрадила, не збита: вона просто перейшла до іншого кольору.
-	local joined = { [1] = self.model:GetAttribute("WhiteBetrayed"), [-1] = self.model:GetAttribute("BlackBetrayed") }
+	joined = joined or { [1] = self.model:GetAttribute("WhiteBetrayed"), [-1] = self.model:GetAttribute("BlackBetrayed") }
 	local lost = { [1] = {}, [-1] = {} }
 	for _, color in ipairs({ 1, -1 }) do
 		local promoted = 0
@@ -394,7 +395,9 @@ function BoardView:showTraitors(squares)
 end
 
 -- Застосовує позицію із сервера. Повертає true, якщо вона змінилася.
-function BoardView:apply(position)
+-- joined: під час розбору партії — які фігури на цю мить уже зрадили (див. showTray).
+-- Зраду в розборі показуємо без сцени: фігура просто міняє колір.
+function BoardView:apply(position, joined)
 	if not position or position == self.position then
 		return false
 	end
@@ -405,7 +408,10 @@ function BoardView:apply(position)
 	local state = Chess.fromFen(fields[5])
 	local board = state.board
 
-	local animated = gameId == self.gameId and ply == self.ply + 1 and self.pieces[from] ~= nil
+	local animated = gameId == self.gameId
+		and ply == self.ply + 1
+		and self.pieces[from] ~= nil
+		and not (joined and from == to)
 	if animated then
 		if from == to then
 			self:animateDefection(to, state)
@@ -421,7 +427,7 @@ function BoardView:apply(position)
 		self:rebuild(board)
 	end
 	self.gameId, self.ply, self.state = gameId, ply, state
-	self:showTray(board)
+	self:showTray(board, joined)
 
 	local folder = self.markFolders.position
 	folder:ClearAllChildren()

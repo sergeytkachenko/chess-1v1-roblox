@@ -1,5 +1,5 @@
 -- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
--- перетворення пішака, повідомлення.
+-- перетворення пішака, повідомлення. Вікно розбору партії лежить окремо, у HudReview.
 -- Намальовані в Claude Design (сторінка «Вікна»). На телефоні вікна мають власну, компактну розкладку.
 
 local Players = game:GetService("Players")
@@ -7,12 +7,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Animals = require(script.Parent:WaitForChild("Animals"))
 local Easing = require(script.Parent:WaitForChild("Easing"))
 local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
+local HudReview = require(script.Parent:WaitForChild("HudReview"))
 local Kit = require(script.Parent:WaitForChild("HudKit"))
 
 local Hud = {}
 Hud.__index = Hud
+for name, method in pairs(HudReview) do
+	Hud[name] = method
+end
 
 local colors, make = Kit.colors, Kit.make
 local PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING = 1, 2, 3, 4, 5, 6
@@ -30,10 +35,24 @@ local function sign(side)
 	return if side == "w" then 1 else -1
 end
 
+-- Коротке пояснення режиму для телефона: довге (Config.MODE_TEXTS) там не вміщається.
+local MODE_NOTES = {
+	traitor = "An enemy piece works for you!",
+	classic = "No traitors. Just chess.",
+}
+
 -- handlers: play(), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), betray(),
+-- mode(mode) — інший режим дошки, review() — відкрити розбір партії,
+-- reviewJoin(), reviewDecline(), reviewStep(півхід), reviewLead(), reviewSolo(), reviewCall() — спільний розбір,
+-- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає тривалість репліки в секундах або nil, якщо голосу немає,
 -- reserve(pixels) — скільки місця праворуч займають вікна, щоб дошка стала лівіше.
 function Hud.new(handlers)
-	local self = setmetatable({ handlers = handlers, clocks = { -1, -1 } }, Hud)
+	local self = setmetatable({
+		handlers = handlers,
+		clocks = { -1, -1 },
+		faces = true, -- чи показувати обличчя суперника
+		voice = true, -- чи озвучувати тренера
+	}, Hud)
 	self.gui = make("ScreenGui", {
 		Name = "ChessHud",
 		ResetOnSpawn = false,
@@ -68,6 +87,7 @@ function Hud:fit()
 	local taken = layout.width * scale + layout.margin * 2
 	self.boardMiddle = (screen.X - taken) / 2
 	self.promotion.Position = UDim2.new(0, math.max(self.boardMiddle, 280 * scale + 8), 0.5, 0)
+	self.call.Position = UDim2.new(0, self.boardMiddle, 1, -92 * scale) -- над повідомленнями
 	-- Виріз камери праворуч теж не для дошки.
 	local cutout = workspace.CurrentCamera.ViewportSize.X - self.gui.AbsolutePosition.X - screen.X
 	self.handlers.reserve(taken + math.max(0, cutout))
@@ -78,13 +98,17 @@ function Hud:build()
 	HudMotions.instant = true -- гравець ці вікна вже бачив, тож удруге вони не виїжджають
 	self.gui:ClearAllChildren()
 	self.scales, self.rests = {}, {}
+	self.animals = {} -- { face, group }: звірятка рухаються лише у відкритому вікні
 	self.current, self.shownHint, self.inviting = nil, nil, nil
 	self:buildHome()
 	self.about, self.shownPicks, self.pickScales, self.shownMoves, self.shownKings, self.toastToken = nil, nil, nil, nil, nil, nil
+	self.modeNote, self.facesShown = nil, nil
 	self:buildWaiting()
 	self:buildPicking()
 	self:buildMatch()
 	self:buildResult()
+	self:buildReview()
+	self:buildCall()
 	self:buildPromotion()
 	self:buildScene()
 	self:buildToast()
@@ -145,6 +169,63 @@ function Hud:band(items)
 		Kit.padding(L.pad, 14).Parent = band
 	end
 	return band
+end
+
+-- Звірятко у вікні group (waiting, match, review) рухається, лише поки це вікно відкрите.
+function Hud:keepAlive(face, group)
+	self.animals[#self.animals + 1] = { face = face, group = group }
+end
+
+-- Картка суперника з обличчям: портрет гравця або звірятко бота, а поруч — що бот каже.
+-- На телефоні обличчя стає на місце короля, а репліка — на місце підпису.
+local function faceCard(L)
+	local small = L.compact
+	local height = if small then L.card else 112
+	local size = if small then L.card - 8 else 96
+	local inset = if small then 4 else 8
+	local left = inset + size + 12
+	local face = Animals.face(size, { Position = UDim2.fromOffset(inset, inset) })
+	-- Кегль 16 і на комп'ютері: поруч із великим обличчям і годинником «Bot · Medium» більшим не вміщається.
+	local name = Kit.label("bold", 16, colors.text, "", {
+		Position = UDim2.fromOffset(left, if small then 4 else 10),
+		Size = UDim2.new(1, -left - 86, 0, 24),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local note = Kit.label("strong", if small then 14 else 15, colors.muted, "", {
+		Position = UDim2.fromOffset(left, if small then 27 else 36),
+		Size = UDim2.new(1, -left - 14, 0, 20),
+	})
+	local clock = Kit.label("bold", if small then 22 else 28, colors.text, "", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, if small then 0 else 4),
+		Size = UDim2.fromOffset(72, if small then L.card else 40),
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	local say = Kit.label("strong", 15, colors.text, "", {
+		BackgroundColor3 = colors.ink,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, left, 1, -10),
+		Size = UDim2.fromOffset(0, 30),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Visible = false,
+	})
+	Kit.corner(8).Parent = say
+	Kit.padding(10, 0).Parent = say
+	local frame = make("Frame", {
+		BackgroundColor3 = colors.card,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, height),
+	}, { Kit.corner(8), face.frame, name, note, clock, say })
+	return {
+		frame = frame,
+		face = face,
+		showKing = function() end,
+		name = name,
+		note = note,
+		clock = clock,
+		say = if small then nil else say,
+	}
 end
 
 local function playerCard(L)
@@ -235,11 +316,13 @@ end
 function Hud:buildWaiting()
 	local L, handlers = self.layout, self.handlers
 	local small = L.compact
-	local function bot(piece, name, note, level)
-		local height = if small then 60 else 76
+	local function bot(name, note, level)
+		local height = if small then 52 else 68
 		local left = height + 6
 		local card = Kit.button("", colors.card, height, function() handlers.bot(level) end)
-		Kit.tile(-piece, height - 16, { Position = UDim2.fromOffset(8, 8), Parent = card })
+		local face = Animals.face(height - 12, { Position = UDim2.fromOffset(6, 6), Parent = card })
+		face.show({ animal = Config.BOT_ANIMALS[level] }, "b")
+		self:keepAlive(face, "waiting")
 		Kit.label("bold", if small then 18 else 20, colors.text, name, {
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, left, 0.5, 3),
@@ -254,39 +337,84 @@ function Hud:buildWaiting()
 		return card
 	end
 
+	-- Перемикач режиму: хто втомився від зрадників, грає звичайні шахи.
+	self.modeKeys = {}
+	local segmentHeight = if small then 36 else 40
+	local function segment(mode)
+		local key = Kit.button(Config.MODE_NAMES[mode], colors.ink, segmentHeight, function() handlers.mode(mode) end, { size = 16 })
+		self.modeKeys[mode] = key
+		return key
+	end
+	local switch = Kit.column(0, { Kit.grid(2, segmentHeight, 4, { segment("traitor"), segment("classic") }) }, {
+		BackgroundColor3 = colors.ink,
+		BackgroundTransparency = 0,
+	})
+	Kit.corner(10).Parent = switch
+	Kit.padding(4, 4).Parent = switch
+
 	local items = {
 		Kit.label("title", if small then 28 else 36, colors.gold, "Find an opponent"),
-		Kit.paragraph(if small then 15 else 17, colors.muted, if small
-			then "Wait for a friend or play a bot:"
-			else "A friend can sit down across from you. Or play a bot now:"),
-		bot(PAWN, "Easy bot", "Makes mistakes", "easy"),
-		bot(KNIGHT, "Medium bot", "Thinks ahead", "medium"),
-		bot(QUEEN, "Hard bot", "Plays to win", "hard"),
+		switch,
 	}
 	local leave = Kit.button("Leave the board", colors.card, 48, handlers.leave)
+	local keys = leave
 	if small then
-		items[#items + 1] = leave
+		self.modeNote = Kit.label("strong", 14, colors.muted, "", { TextXAlignment = CENTER })
+		items[#items + 1] = self.modeNote
 	else
-		self.about = self:band({
-			make("Frame", {
-				BackgroundTransparency = 1,
-				Size = UDim2.new(1, 0, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
-			}, {
-				Kit.split(KNIGHT, 48, 74, {}),
-				Kit.paragraph(16, colors.lilac,
-					"<b>Traitor mode.</b> One enemy knight or bishop secretly works for you. And one of yours works for them!",
-					{ RichText = true, Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -60, 0, 0) }),
-			}),
+		local function about(art, color, text)
+			return self:band({
+				make("Frame", {
+					BackgroundTransparency = 1,
+					Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+				}, {
+					art,
+					Kit.paragraph(16, color, text, { RichText = true, Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -60, 0, 0) }),
+				}),
+			})
+		end
+		self.about = about(Kit.split(KNIGHT, 48, 74, {}), colors.lilac, Config.MODE_TEXTS.traitor)
+		-- Звичайні шахи: два королі, жодного фіолетового.
+		local kings = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(48, 64) }, {
+			(Kit.tile(KING, 32, {})),
+			(Kit.tile(-KING, 32, { Position = UDim2.fromOffset(16, 30) })),
 		})
+		self.aboutClassic = about(kings, colors.text, Config.MODE_TEXTS.classic)
+		self.aboutClassic.BackgroundColor3 = colors.card
+		items[#items + 1] = self.about
+		items[#items + 1] = self.aboutClassic
+		items[#items + 1] = Kit.paragraph(17, colors.muted, "A friend can sit down across from you. Or play a bot now:")
+
 		local camera = Kit.button("Camera", colors.card, 48, handlers.camera)
 		leave.Size = UDim2.new(1, -104, 1, 0)
 		camera.AnchorPoint, camera.Position = Vector2.new(1, 0), UDim2.fromScale(1, 0)
 		camera.Size = UDim2.new(0, 96, 1, 0)
-		items[#items + 1] = self.about
-		items[#items + 1] = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 48) }, { leave, camera })
+		keys = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 48) }, { leave, camera })
+	end
+	for _, card in ipairs({
+		bot("Easy bot", "Makes mistakes", "easy"),
+		bot("Medium bot", "Thinks ahead", "medium"),
+		bot("Hard bot", "Plays to win", "hard"),
+		keys,
+	}) do
+		items[#items + 1] = card
 	end
 	self.waiting = self:window(items, L.pad)
+end
+
+function Hud:renderMode(mode)
+	for name, key in pairs(self.modeKeys) do
+		local chosen, traitor = name == mode, name == "traitor"
+		key.BackgroundColor3 = if not chosen then colors.ink elseif traitor then colors.violet else colors.gold
+		key.TextColor3 = if not chosen then colors.muted elseif traitor then colors.white else colors.ink
+	end
+	if self.about then
+		self.about.Visible, self.aboutClassic.Visible = mode == "traitor", mode ~= "traitor"
+	end
+	if self.modeNote then
+		self.modeNote.Text = MODE_NOTES[mode] or ""
+	end
 end
 
 function Hud:buildPicking()
@@ -432,7 +560,9 @@ function Hud:poseHint(share, size)
 	self.hint.ClipsDescendants = share < 1
 	self:fitHint()
 	if self.moves then
-		self.moves.Size = UDim2.new(1, 0, 0, math.round(154 - 62 * self.hintShare))
+		-- Велика картка з обличчям суперника забирає в списку ходів частину місця.
+		local tall, shrink = if self.facesShown then 106 else 154, if self.facesShown then 30 else 62
+		self.moves.Size = UDim2.new(1, 0, 0, math.round(tall - shrink * self.hintShare))
 		self.moveScroll.CanvasPosition = Vector2.new(0, self.moveScroll.AbsoluteCanvasSize.Y) -- останні ходи лишаються на видноті
 	end
 end
@@ -465,17 +595,35 @@ end
 function Hud:buildMatch()
 	local L, handlers = self.layout, self.handlers
 	self.opponent, self.me = playerCard(L), playerCard(L)
+	self.opponentFace = faceCard(L)
+	self:keepAlive(self.opponentFace.face, "match")
 	self:buildTraitor()
 	self:buildHint()
 
 	local function key(caption, onClick)
-		return Kit.button(caption, colors.card, 48, onClick, { size = if L.compact then 15 else 16 })
+		return Kit.button(caption, colors.card, 48, onClick, { size = if L.compact then 13 else 15 })
 	end
 	local function resign()
 		self.asking = "resign"
 		self:showKeys()
 	end
-	self.keys = Kit.grid(3, 48, 8, { key("Draw", handlers.draw), key("Resign", resign), key("Camera", handlers.camera) })
+	-- «Faces: on / off»: кому чуже обличчя заважає, той лишає звичайну картку з королем.
+	self.faceKeys = {}
+	local function facesKey()
+		local button = key("", function()
+			self.faces = not self.faces
+			self:render(self.view)
+		end)
+		button.TextWrapped = true
+		self.faceKeys[#self.faceKeys + 1] = button
+		return button
+	end
+	self.keys = Kit.grid(4, 48, 8, {
+		key("Draw", handlers.draw),
+		key("Resign", resign),
+		key("Camera", handlers.camera),
+		facesKey(),
+	})
 
 	-- Нічию запропоновано: вдруге не запропонуєш, а решта кнопок працює.
 	local pending = Kit.label("bold", 16, colors.muted, "Draw offered, waiting…", {
@@ -487,7 +635,7 @@ function Hud:buildMatch()
 	Kit.corner(8).Parent = pending
 	self.pendingKeys = Kit.column(8, {
 		pending,
-		Kit.grid(2, 48, 8, { key("Resign", resign), key("Camera", handlers.camera) }),
+		Kit.grid(3, 48, 8, { key("Resign", resign), key("Camera", handlers.camera), facesKey() }),
 	})
 
 	self.askTitle = Kit.label("bold", 20, colors.text, "")
@@ -503,6 +651,7 @@ function Hud:buildMatch()
 		Kit.padding(12, 12).Parent = self.question
 		self.match = self:window({
 			self.opponent.frame,
+			self.opponentFace.frame,
 			self.hint,
 			self.traitor.frame,
 			self.me.frame,
@@ -514,6 +663,7 @@ function Hud:buildMatch()
 		self:buildMoves()
 		self.match = self:window({
 			self.opponent.frame,
+			self.opponentFace.frame,
 			self.moves,
 			self.hint,
 			self.traitor.frame,
@@ -604,6 +754,16 @@ function Hud:buildResult()
 	self.myTraitor, self.theirTraitor = revealCard(L), revealCard(L)
 	self.highlight = Kit.label("strong", if small then 14 else 16, colors.gold, "", { TextXAlignment = CENTER })
 	self.onlyLeave = Kit.button("Leave the board", colors.card, 48, handlers.leave)
+	-- Розбір з тренером; якщо в партії не зроблено жодного ходу, розбирати нічого.
+	-- На телефоні кнопка стоїть поруч із «Play again»: ще один рядок там не вміщається.
+	self.reviewKey = Kit.button(if small then "Review" else "Review the game", colors.card, 48, handlers.review, {
+		size = if small then 16 else 17,
+	})
+	local again = Kit.button("Play again", colors.gold, if small then 48 else 52, function() handlers.rematch() end, {
+		size = if small then 17 else 19,
+		color = colors.ink,
+	})
+	self.againRow = if small then Kit.grid(2, 48, 8, { again, self.reviewKey }) else nil
 	-- Після поразки від бота пропонуємо слабшого.
 	self.easierKeys = Kit.grid(2, 48, 8, {
 		Kit.button("Easier bot", colors.card, 48, function() handlers.rematch(self.view.easier) end, { size = 16 }),
@@ -612,18 +772,30 @@ function Hud:buildResult()
 	local titlePlace, highlightPlace
 	titlePlace, self.titleScale = Kit.springy(self.resultTitle, if small then 50 else 70)
 	highlightPlace, self.highlightScale = Kit.springy(self.highlight, if small then 18 else 20)
-	local body = Kit.column(if small then 6 else 10, {
-		titlePlace,
-		self.resultText,
-		self.myTraitor.frame,
-		self.theirTraitor.frame,
-		highlightPlace,
-		Kit.button("Play again", colors.gold, if small then 48 else 52, function() handlers.rematch() end, { size = 19, color = colors.ink }),
-		self.onlyLeave,
-		self.easierKeys,
-	})
+	local items = { titlePlace, self.resultText, self.myTraitor.frame, self.theirTraitor.frame, highlightPlace }
+	for _, item in ipairs(if small then { self.againRow } else { again, self.reviewKey }) do
+		items[#items + 1] = item
+	end
+	items[#items + 1] = self.onlyLeave
+	items[#items + 1] = self.easierKeys
+	local body = Kit.column(if small then 6 else 10, items)
 	Kit.padding(if small then 14 else 20, if small then 10 else 16).Parent = body
 	self.result = self:window({ self.picture, Kit.grid(8, if small then 10 else 14, 0, squares), body }, 0, nil, 0)
+end
+
+-- Суперник уже дивиться партію з тренером і кличе до себе. Картка стоїть під дошкою,
+-- тож вона однакова і у вікні результату, і у власному розборі.
+function Hud:buildCall()
+	local handlers = self.handlers
+	self.callNote = Kit.paragraph(15, colors.muted, "", { TextXAlignment = CENTER })
+	self.call = self:window({
+		Kit.label("bold", 18, colors.text, "Review together?", { TextXAlignment = CENTER }),
+		self.callNote,
+		Kit.grid(2, 44, 8, {
+			Kit.button("Join", colors.green, 44, handlers.reviewJoin, { color = colors.white }),
+			Kit.button("Not now", colors.card, 44, handlers.reviewDecline),
+		}),
+	}, 12, { AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(280, 0), ZIndex = 4 }, 8)
 end
 
 function Hud:buildPromotion()
@@ -1019,10 +1191,49 @@ function Hud:renderMoves(moves)
 	end)
 end
 
+-- Обличчя суперника: звірятко бота ще й має настрій і коротку репліку. Реакція на подію
+-- (взяття, шах, зрада) тримається півтори секунди, потім бот повертається до звичайного стану.
+function Hud:renderFace(view)
+	local face, card = view.face, self.opponentFace
+	card.face.show(face, if view.side == "w" then "b" else "w")
+	local event = face.event
+	if event and event.key ~= self.faceEvent then
+		self.faceEvent, self.faceReaction = event.key, event
+		task.delay(1.6, function()
+			if self.faceReaction == event then
+				self.faceReaction = nil
+				if self.view and self.view.face and self.view.phase == "playing" then
+					self:renderCards(self.view)
+				end
+			end
+		end)
+	end
+	local now = self.faceReaction or face
+	card.face.set(now.mood)
+	if card.say then
+		card.say.Text, card.say.Visible = now.line or "", now.line ~= nil
+	elseif now.line then
+		card.note.Text = now.line
+	end
+end
+
 function Hud:renderCards(view)
 	local rival = if view.side == "w" then "b" else "w"
-	for side, card in pairs({ [view.side] = self.me, [rival] = self.opponent }) do
-		local mine, active = card == self.me, view.turn == side
+	local withFace = self.faces and view.face ~= nil
+	self.opponent.frame.Visible, self.opponentFace.frame.Visible = not withFace, withFace
+	if withFace ~= self.facesShown then
+		self.facesShown = withFace
+		self:poseHint(self.hintShare, self.hintScale.Scale) -- список ходів підлаштовується під висоту картки
+	end
+	for _, button in ipairs(self.faceKeys) do
+		button.Text = if self.faces then "Faces: on" else "Faces: off"
+		button.BackgroundColor3 = if self.faces then colors.card else colors.ink
+		button.TextColor3 = if self.faces then colors.text else colors.muted
+	end
+	for _, card in ipairs({ self.me, self.opponent, self.opponentFace }) do
+		local mine = card == self.me
+		local side = if mine then view.side else rival
+		local active = view.turn == side
 		card.active = active
 		card.showKing(KING * sign(side))
 		card.name.Text = if mine then "You" else view.rival
@@ -1032,6 +1243,9 @@ function Hud:renderCards(view)
 		card.frame.BackgroundColor3 = if active then colors.gold else colors.card
 		card.name.TextColor3 = if active then colors.ink else colors.text
 		card.note.TextColor3 = if active then colors.goldMuted else colors.muted
+	end
+	if withFace then
+		self:renderFace(view)
 	end
 end
 
@@ -1064,7 +1278,14 @@ function Hud:renderResult(view)
 	reveal(self.theirTraitor, view.theirTraitor, "Their traitor", FATES.theirs, sign(view.side))
 	-- Обидва зрадники забирають місце в картинки з королями.
 	self.picture.Visible = not (small and view.myTraitor)
-	self.picture.Size = UDim2.new(1, 0, 0, if small then 104 elseif view.myTraitor then 120 else 168)
+	self.picture.Size = UDim2.new(1, 0, 0, if small or view.myTraitor then 104 else 168)
+	local canReview = view.canReview == true
+	self.reviewKey.Visible = canReview
+	if self.againRow then
+		-- Без кнопки розбору «Play again» займає весь рядок.
+		local cells = self.againRow:FindFirstChildOfClass("UIGridLayout")
+		cells.CellSize = if canReview then UDim2.new(0.5, -4, 0, 48) else UDim2.new(1, 0, 0, 48)
+	end
 	self.highlight.Text = view.highlight
 	self.onlyLeave.Visible, self.easierKeys.Visible = view.easier == nil, view.easier ~= nil
 	local outcome = OUTCOMES[view.outcome]
@@ -1127,6 +1348,17 @@ function Hud:open(window)
 		return
 	end
 	self.current = window
+	local group = if window == self.waiting then "waiting"
+		elseif window == self.match then "match"
+		elseif window == self.review then "review"
+		else nil
+	for _, item in ipairs(self.animals) do
+		if item.group == group then
+			item.face.start()
+		else
+			item.face.stop()
+		end
+	end
 	if last == self.home then
 		HudMotions.stop("play")
 		self:slide(last, 0, 170, 0.3, true)
@@ -1160,7 +1392,11 @@ function Hud:open(window)
 end
 
 -- view: nil, якщо гравець не за дошкою, інакше { phase = waiting | choosing | playing | over, side = w | b,
---   traitorMode, rival = ім'я суперника, turn, inCheck, moves, drawOffered, drawPending,
+--   mode = traitor | classic, rival = ім'я суперника, turn, inCheck, moves, drawOffered, drawPending,
+--   face = обличчя суперника або nil, поки його немає: { animal } для бота чи { userId } для гравця,
+--     а ще mood, line — настрій і репліка бота, event = { key, mood, line } — коротка реакція на подію,
+--   canReview — чи є що розбирати, review — мій розбір партії (див. HudReview) або nil,
+--   call = ім'я суперника, який кличе дивитися партію разом, або nil,
 --   candidates = { "2:b8", … } (тип і клітинка) — кого можна вибрати; nil, якщо вибір уже зроблено,
 --   secret = { kind, square } — мій зрадник або nil,
 --   betrayal = { state = locked | ready | wait | check | blocked | gone, kind, square, move } або nil,
@@ -1173,14 +1409,22 @@ function Hud:render(view)
 	if self.scene then
 		phase = "scene" -- поки триває сцена зради, усі вікна сховано
 	end
+	if not (phase == "over" and view.review) then
+		self:quietCoach() -- тренер говорить лише у відкритому розборі
+	end
 	self:fill(phase, view)
 	local windows = {
 		waiting = self.waiting,
 		choosing = if view and view.candidates then self.picking else self.picked,
 		playing = self.match,
-		over = self.result,
+		over = if view and view.review then self.review else self.result,
 	}
 	self:open(if phase then windows[phase] else self.home)
+	local caller = if phase == "over" then view.call else nil
+	self.call.Visible = caller ~= nil
+	if caller then
+		self.callNote.Text = caller .. " is looking at the game with the coach."
+	end
 end
 
 -- Оновлює вміст вікна цієї фази.
@@ -1207,8 +1451,8 @@ function Hud:fill(phase, view)
 		self:poseHint(0, 1)
 	end
 	self.promotion.Visible = false
-	if phase == "waiting" and self.about then
-		self.about.Visible = view.traitorMode
+	if phase == "waiting" then
+		self:renderMode(view.mode)
 	elseif phase == "choosing" and view.candidates then
 		self:renderPicks(view)
 	elseif phase == "choosing" and view.secret then
@@ -1216,6 +1460,8 @@ function Hud:fill(phase, view)
 		self.showPicked(kind * sign(view.side))
 		self.pickedText.Text = "The " .. string.lower(NAMES[kind]) .. " on " .. square
 			.. " secretly works for you. Your opponent is still choosing."
+	elseif phase == "over" and view.review then
+		self:renderReview(view)
 	elseif phase == "over" then
 		self:renderResult(view)
 	end
@@ -1243,7 +1489,7 @@ end
 -- Секунди для себе й суперника; від'ємне число — партія без годинника.
 function Hud:setClocks(mine, theirs)
 	self.clocks = { mine, theirs }
-	for card, seconds in pairs({ [self.me] = mine, [self.opponent] = theirs }) do
+	for card, seconds in pairs({ [self.me] = mine, [self.opponent] = theirs, [self.opponentFace] = theirs }) do
 		local low = seconds >= 0 and seconds < 30
 		card.clock.Text = formatClock(seconds)
 		card.clock.TextColor3 = if card.active

@@ -1,0 +1,13 @@
+{
+  "voice_id": "pqHfZKP75CvOlQylNhV4",
+  "voice_name": "Bill",
+  "model_id": "eleven_multilingual_v2",
+  "rate": 24000,
+  "settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.75,
+    "style": 0.2,
+    "use_speaker_boost": true,
+    "speed": 1.0
+  }
+}

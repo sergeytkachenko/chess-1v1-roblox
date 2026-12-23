@@ -80,6 +80,36 @@ local ACTIONS = {
 	leave = function(match, player)
 		match:leave(player)
 	end,
+	setMode = function(match, player, mode)
+		if type(mode) == "string" then
+			match:setMode(player, mode)
+		end
+	end,
+	-- Розбір партії: відкрити, приєднатися до суперника, відмовитися, гортати,
+	-- помінятися ролями, дивитися окремо, покликати суперника.
+	openReview = function(match, player)
+		match:openReview(player)
+	end,
+	joinReview = function(match, player)
+		match:joinReview(player)
+	end,
+	declineReview = function(match, player)
+		match:declineReview(player)
+	end,
+	stepReview = function(match, player, to)
+		if isInteger(to, -1, 10000) then
+			match:stepReview(player, to)
+		end
+	end,
+	swapLead = function(match, player)
+		match:swapLead(player)
+	end,
+	soloReview = function(match, player)
+		match:soloReview(player)
+	end,
+	callReview = function(match, player)
+		match:callReview(player)
+	end,
 }
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)

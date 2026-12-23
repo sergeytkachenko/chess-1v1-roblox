@@ -33,13 +33,15 @@ $workspace = New-Item3D 'Workspace' 'Workspace' '<bool name="StreamingEnabled">f
 $shared = New-Item3D 'Folder' 'Shared' '' (
     (New-ScriptItem 'ModuleScript' 'Chess' 'src\shared\Chess.lua') +
     (New-ScriptItem 'ModuleScript' 'Config' 'src\shared\Config.lua') +
-    (New-ScriptItem 'ModuleScript' 'PieceBuilder' 'src\shared\PieceBuilder.lua'))
+    (New-ScriptItem 'ModuleScript' 'PieceBuilder' 'src\shared\PieceBuilder.lua') +
+    (New-ScriptItem 'ModuleScript' 'Review' 'src\shared\Review.lua'))
 $replicated = New-Item3D 'ReplicatedStorage' 'ReplicatedStorage' '' $shared
 
 $server = New-Item3D 'Folder' 'ChessServer' '' (
     (New-ScriptItem 'Script' 'Main' 'src\server\Main.lua') +
     (New-ScriptItem 'ModuleScript' 'Match' 'src\server\Match.lua') +
     (New-ScriptItem 'ModuleScript' 'ChessAI' 'src\server\ChessAI.lua') +
+    (New-ScriptItem 'ModuleScript' 'Coach' 'src\server\Coach.lua') +
     (New-ScriptItem 'ModuleScript' 'Funnel' 'src\server\Funnel.lua') +
     (New-ScriptItem 'ModuleScript' 'MapBuilder' 'src\server\MapBuilder.lua') +
     (New-ScriptItem 'ModuleScript' 'Stats' 'src\server\Stats.lua'))
@@ -47,6 +49,7 @@ $serverScripts = New-Item3D 'ServerScriptService' 'ServerScriptService' '' $serv
 
 $client = New-Item3D 'Folder' 'ChessClient' '' (
     (New-ScriptItem 'LocalScript' 'Main' 'src\client\Main.lua') +
+    (New-ScriptItem 'ModuleScript' 'Animals' 'src\client\Animals.lua') +
     (New-ScriptItem 'ModuleScript' 'BoardView' 'src\client\BoardView.lua') +
     (New-ScriptItem 'ModuleScript' 'CameraRig' 'src\client\CameraRig.lua') +
     (New-ScriptItem 'ModuleScript' 'Easing' 'src\client\Easing.lua') +
@@ -54,6 +57,7 @@ $client = New-Item3D 'Folder' 'ChessClient' '' (
     (New-ScriptItem 'ModuleScript' 'Hud' 'src\client\Hud.lua') +
     (New-ScriptItem 'ModuleScript' 'HudKit' 'src\client\HudKit.lua') +
     (New-ScriptItem 'ModuleScript' 'HudMotions' 'src\client\HudMotions.lua') +
+    (New-ScriptItem 'ModuleScript' 'HudReview' 'src\client\HudReview.lua') +
     (New-ScriptItem 'ModuleScript' 'Motions' 'src\client\Motions.lua') +
     (New-ScriptItem 'ModuleScript' 'Sounds' 'src\client\Sounds.lua'))
 $playerScripts = New-Item3D 'StarterPlayerScripts' 'StarterPlayerScripts' '' $client
