@@ -1490,7 +1490,7 @@ end
 function Hud:setClocks(mine, theirs)
 	self.clocks = { mine, theirs }
 	for card, seconds in pairs({ [self.me] = mine, [self.opponent] = theirs, [self.opponentFace] = theirs }) do
-		local low = seconds >= 0 and seconds < 30
+		local low = seconds >= 0 and seconds < Config.LOW_CLOCK_SECONDS
 		card.clock.Text = formatClock(seconds)
 		card.clock.TextColor3 = if card.active
 			then (if low then colors.lowClockOnGold else colors.ink)

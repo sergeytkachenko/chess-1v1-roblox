@@ -484,6 +484,28 @@ check(
 	"capture beam check promotion"
 )
 
+local function soundsOf(fen, from, to, promotion, audible)
+	local view, heard, play = newView(), {}, Sounds.play
+	Sounds.play = function(name) heard[#heard + 1] = name end
+	view.audible = audible ~= false
+	local state = Chess.fromFen(fen)
+	view:apply(table.concat({ 1, 0, 0, 0, Chess.toFen(state) }, ";"))
+	Chess.make(state, Chess.encode(sq(from), sq(to), promotion))
+	view:apply(table.concat({ 1, 1, sq(from), sq(to), Chess.toFen(state) }, ";"))
+	STEP()
+	STEP()
+	Sounds.play = play
+	effects()
+	return table.concat(heard, " ")
+end
+check("move is heard", soundsOf("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "e1", "f1"), "move")
+check("castling is heard", soundsOf("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "e1", "g1"), "castle")
+check("long castling is heard", soundsOf("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1", "e1", "c1"), "castle")
+check("promotion is heard", soundsOf("8/P6k/8/8/8/8/8/K7 w - - 0 1", "a7", "a8", Chess.QUEEN), "move promote")
+check("capturing promotion is heard", soundsOf("1r5k/P7/8/8/8/8/8/K7 w - - 0 1", "a7", "b8", Chess.QUEEN), "capture promote")
+check("mate is heard", soundsOf("7k/8/6K1/8/8/8/8/R7 w - - 0 1", "a1", "a8"), "move mate")
+check("other boards are silent", soundsOf("7k/8/6K1/8/8/8/8/R7 w - - 0 1", "a1", "a8", nil, false), "")
+
 -- Наступний хід приходить раніше, ніж догралася анімація: попередня завершується одразу й нічого не губить.
 do
 	local view = newView()

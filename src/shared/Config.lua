@@ -35,12 +35,19 @@ local Config = {
 	-- Годинник у партіях між гравцями: секунди на партію та додаток за кожен хід.
 	CLOCK_SECONDS = 600,
 	CLOCK_INCREMENT = 5,
+	LOW_CLOCK_SECONDS = 30,
 
 	-- Звуки: id — номер завантаженого в Roblox файлу з папки sounds (0 — ще немає), volume — гучність.
 	SOUNDS = {
 		move = { id = 121736026135087, volume = 0.6 },
 		capture = { id = 100746255649420, volume = 0.8 },
 		check = { id = 120543672470980, volume = 0.6 },
+		castle = { id = 0, volume = 0.6 },
+		promote = { id = 0, volume = 0.5 },
+		mate = { id = 0, volume = 0.7 },
+		premove = { id = 0, volume = 0.3 },
+		illegal = { id = 0, volume = 0.35 },
+		lowtime = { id = 0, volume = 0.5 },
 		choose = { id = 76265634434774, volume = 0.6 },
 		betrayal = { id = 120354408487073, volume = 1 },
 		start = { id = 135848951433508, volume = 0.6 },
