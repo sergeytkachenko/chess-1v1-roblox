@@ -32,10 +32,25 @@ local Config = {
 		sceneSeconds = 2.8,
 	},
 
-	-- Годинник у партіях між гравцями: секунди на партію та додаток за кожен хід.
+	-- Годинник, поки гравець не вибрав іншого часу: секунди на партію та додаток за кожен хід.
 	CLOCK_SECONDS = 600,
 	CLOCK_INCREMENT = 5,
 	LOW_CLOCK_SECONDS = 30,
+	MAX_CLOCK_MINUTES = 60,
+	MAX_CLOCK_INCREMENT = 60,
+	TIMES = {
+		{ limit = 60, increment = 0 },
+		{ limit = 120, increment = 1 },
+		{ limit = 180, increment = 0 },
+		{ limit = 180, increment = 2 },
+		{ limit = 300, increment = 0 },
+		{ limit = 300, increment = 3 },
+		{ limit = 600, increment = 0 },
+		{ limit = 600, increment = 5 },
+		{ limit = 900, increment = 10 },
+		{ limit = 1800, increment = 0 },
+		{ limit = 0, increment = 0 },
+	},
 
 	-- Звуки: id — номер завантаженого в Roblox файлу з папки sounds (0 — ще немає), volume — гучність.
 	SOUNDS = {
@@ -132,6 +147,30 @@ local Config = {
 function Config.squareOffset(sq)
 	local file, rank = (sq - 1) % 8 + 1, (sq - 1) // 8 + 1
 	return Vector3.new((file - 4.5) * Config.SQUARE, 0, (4.5 - rank) * Config.SQUARE)
+end
+
+local function isWhole(value, low, high)
+	return type(value) == "number" and value % 1 == 0 and value >= low and value <= high
+end
+
+function Config.isTime(limit, increment)
+	if limit == 0 then
+		return increment == 0
+	end
+	return isWhole(limit, 60, Config.MAX_CLOCK_MINUTES * 60)
+		and limit % 60 == 0
+		and isWhole(increment, 0, Config.MAX_CLOCK_INCREMENT)
+end
+
+function Config.timeName(limit, increment)
+	if limit == 0 then
+		return "No clock"
+	end
+	return string.format(if increment == 0 then "%d min" else "%d + %d", limit // 60, increment)
+end
+
+function Config.lowClock(limit)
+	return math.clamp(limit / 8, 10, Config.LOW_CLOCK_SECONDS)
 end
 
 return Config

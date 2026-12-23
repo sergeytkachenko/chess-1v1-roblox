@@ -21,7 +21,7 @@ A Roblox chess game with a secret: one enemy knight or bishop works for you, and
 4. You cannot betray while your king is in check, or if the traitor would give check at once.
 5. After the game, the coach goes through every move with you.
 
-The **Play** button starts a traitor game, **Classic chess** starts regular chess with no traitors. During a game, the **2D** key swaps the 3D board for a flat one and back.
+The **Play** button starts a traitor game, **Classic chess** starts regular chess with no traitors. The time key next to it sets the clock: popular times from 1 to 30 minutes, **Custom** (1–60 minutes plus 0–60 seconds per move) or no clock. During a game, the **2D** key swaps the 3D board for a flat one and back.
 
 Why the rules are what they are is in [ADR 0001](docs/adr/0001-traitor-mode.md).
 

@@ -2,7 +2,7 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX35"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
+<Item class="Lighting" referent="RBX36"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
 <Item class="ReplicatedStorage" referent="RBX9"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX8"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
@@ -714,10 +714,25 @@ local Config = {
 		sceneSeconds = 2.8,
 	},
 
-	-- Годинник у партіях між гравцями: секунди на партію та додаток за кожен хід.
+	-- Годинник, поки гравець не вибрав іншого часу: секунди на партію та додаток за кожен хід.
 	CLOCK_SECONDS = 600,
 	CLOCK_INCREMENT = 5,
 	LOW_CLOCK_SECONDS = 30,
+	MAX_CLOCK_MINUTES = 60,
+	MAX_CLOCK_INCREMENT = 60,
+	TIMES = {
+		{ limit = 60, increment = 0 },
+		{ limit = 120, increment = 1 },
+		{ limit = 180, increment = 0 },
+		{ limit = 180, increment = 2 },
+		{ limit = 300, increment = 0 },
+		{ limit = 300, increment = 3 },
+		{ limit = 600, increment = 0 },
+		{ limit = 600, increment = 5 },
+		{ limit = 900, increment = 10 },
+		{ limit = 1800, increment = 0 },
+		{ limit = 0, increment = 0 },
+	},
 
 	-- Звуки: id — номер завантаженого в Roblox файлу з папки sounds (0 — ще немає), volume — гучність.
 	SOUNDS = {
@@ -814,6 +829,30 @@ local Config = {
 function Config.squareOffset(sq)
 	local file, rank = (sq - 1) % 8 + 1, (sq - 1) // 8 + 1
 	return Vector3.new((file - 4.5) * Config.SQUARE, 0, (4.5 - rank) * Config.SQUARE)
+end
+
+local function isWhole(value, low, high)
+	return type(value) == "number" and value % 1 == 0 and value >= low and value <= high
+end
+
+function Config.isTime(limit, increment)
+	if limit == 0 then
+		return increment == 0
+	end
+	return isWhole(limit, 60, Config.MAX_CLOCK_MINUTES * 60)
+		and limit % 60 == 0
+		and isWhole(increment, 0, Config.MAX_CLOCK_INCREMENT)
+end
+
+function Config.timeName(limit, increment)
+	if limit == 0 then
+		return "No clock"
+	end
+	return string.format(if increment == 0 then "%d min" else "%d + %d", limit // 60, increment)
+end
+
+function Config.lowClock(limit)
+	return math.clamp(limit / 8, 10, Config.LOW_CLOCK_SECONDS)
 end
 
 return Config
@@ -1284,6 +1323,9 @@ local ACTIONS = {
 			match:setMode(player, mode)
 		end
 	end,
+	setTime = function(match, player, limit, increment)
+		match:setTime(player, limit, increment)
+	end,
 	-- Розбір партії: відкрити, приєднатися до суперника, відмовитися, гортати,
 	-- помінятися ролями, дивитися окремо, покликати суперника.
 	openReview = function(match, player)
@@ -1313,8 +1355,8 @@ local ACTIONS = {
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)
 	if name == "play" then
-		local mode = ...
-		if not Match.quickPlay(matches, player, if type(mode) == "string" then mode else nil) then
+		local mode, limit, increment = ...
+		if not Match.quickPlay(matches, player, if type(mode) == "string" then mode else nil, limit, increment) then
 			notify(player, "All boards are busy. Try again in a minute!")
 		end
 		return
@@ -1405,6 +1447,8 @@ function Match.new(site, notify, tellTraitor, announce)
 		tellTraitor = tellTraitor,
 		announce = announce,
 		mode = site.mode or "classic", -- classic, traitor
+		limit = Config.CLOCK_SECONDS,
+		increment = Config.CLOCK_INCREMENT,
 		seats = {}, -- w/b = { player, name } або { bot, name }
 		phase = "idle", -- idle, waiting, choosing, playing, over
 		gameId = 0,
@@ -1416,13 +1460,14 @@ function Match.new(site, notify, tellTraitor, announce)
 		end)
 	end
 	self:resetBoard()
+	self:showTitle()
 	self:publish()
 	return self
 end
 
 -- Кнопки «Play» і «Classic chess»: одразу садять за вільну дошку проти легкого бота в режимі mode.
 -- Повертає false, якщо вільних дощок немає.
-function Match.quickPlay(matches, player, mode)
+function Match.quickPlay(matches, player, mode, limit, increment)
 	if byPlayer[player] then
 		return true
 	end
@@ -1438,6 +1483,11 @@ function Match.quickPlay(matches, player, mode)
 	end
 	free:join(player, "w")
 	free:applyMode(wanted)
+	if Config.isTime(limit, increment) then
+		free:applyTime(limit, increment)
+	else
+		free:applyTime(0, 0)
+	end
 	free:addBot(player, "easy")
 	return true
 end
@@ -1482,6 +1532,8 @@ function Match:publish()
 	model:SetAttribute("Winner", self.winner or "")
 	model:SetAttribute("Moves", table.concat(self.sans, " "))
 	model:SetAttribute("Mode", self.mode)
+	model:SetAttribute("TimeLimit", self.limit)
+	model:SetAttribute("TimeIncrement", self.increment)
 	model:SetAttribute("Phase", self.phase)
 	-- Номер партії; номер ходу; звідки; куди; позиція.
 	model:SetAttribute(
@@ -1584,16 +1636,37 @@ function Match:addBot(player, level)
 	self:start()
 end
 
--- Режим дошки видно на табличці над нею й у підказках біля місць.
-function Match:applyMode(mode)
-	self.mode = mode
-	local title = "Board " .. self.site.index .. " · " .. Config.MODE_NAMES[mode]
+-- Режим і час дошки видно на табличці над нею й у підказках біля місць.
+function Match:showTitle()
+	local title = table.concat({
+		"Board " .. self.site.index,
+		Config.MODE_NAMES[self.mode],
+		Config.timeName(self.limit, self.increment),
+	}, " · ")
 	if self.site.title then
 		self.site.title.Text = title
 	end
 	for _, seat in pairs(self.site.seats) do
 		seat.prompt.ObjectText = title
 	end
+end
+
+function Match:applyMode(mode)
+	self.mode = mode
+	self:showTitle()
+end
+
+function Match:applyTime(limit, increment)
+	self.limit, self.increment = limit, increment
+	self:showTitle()
+end
+
+function Match:setTime(player, limit, increment)
+	if self.phase ~= "waiting" or not self:sideOf(player) or not Config.isTime(limit, increment) then
+		return
+	end
+	self:applyTime(limit, increment)
+	self:publish()
 end
 
 -- Режим міняє той, хто сів першим, поки чекає на суперника.
@@ -1627,6 +1700,7 @@ function Match:leave(player)
 		self.phase = "idle"
 		self:resetBoard()
 		self:applyMode(self.site.mode or "classic") -- вільна дошка повертається до свого режиму
+		self:applyTime(Config.CLOCK_SECONDS, Config.CLOCK_INCREMENT)
 	elseif self.phase == "choosing" then
 		-- Партія ще не почалася, тож поразки немає: суперник просто чекає далі.
 		self.phase = "waiting"
@@ -1662,9 +1736,9 @@ end
 -- Ходи й годинник починаються тут.
 function Match:begin()
 	self.phase = "playing"
-	self.timed = self.seats.w.bot == nil and self.seats.b.bot == nil
+	self.timed = self.limit > 0
 	if self.timed then
-		self.clock = { w = Config.CLOCK_SECONDS, b = Config.CLOCK_SECONDS }
+		self.clock = { w = self.limit, b = self.limit }
 		self.clockStamp = workspace:GetServerTimeNow()
 	end
 	for _, seat in pairs(self.seats) do
@@ -1728,7 +1802,7 @@ end
 function Match:endTurn(side, scene)
 	self.sceneEnds = workspace:GetServerTimeNow() + (scene or 0)
 	if self.timed then
-		self.clock[side] = math.max(0, self.clock[side] - self:thinkingTime()) + Config.CLOCK_INCREMENT
+		self.clock[side] = math.max(0, self.clock[side] - self:thinkingTime()) + self.increment
 		self.clockStamp = self.sceneEnds
 	end
 
@@ -1855,6 +1929,10 @@ end
 -- Бот, здача, нічия, реванш, час
 ---------------------------------------------------------------------------
 
+function Match:moveTime(side)
+	return if self.timed then self.clock[side] / 40 + self.increment / 2 else math.huge
+end
+
 function Match:botTurn()
 	local side = self:turnSide()
 	local seat = self.seats[side]
@@ -1868,14 +1946,16 @@ function Match:botTurn()
 
 	task.spawn(function()
 		local started = os.clock()
+		local moveTime = self:moveTime(side)
 		-- Даємо дограти анімацію попереднього ходу або сцену зради.
-		task.wait(0.4 + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
+		task.wait(math.min(0.4, moveTime / 5) + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
 		if cancelled() then
 			return
 		end
 		local options = {
 			counts = self.counts,
 			cancelled = cancelled,
+			budget = math.max(0.1, moveTime / 4),
 			pause = function()
 				task.wait()
 			end,
@@ -1886,7 +1966,7 @@ function Match:botTurn()
 			and self:canBetray(side)
 			and self.state.full >= self.botPatience
 			and ChessAI.prefersDefect(self.state, self.traitors[side], seat.bot, info.score, options)
-		task.wait(math.max(0, 1 - (os.clock() - started)))
+		task.wait(math.max(0, math.min(1, moveTime) - (os.clock() - started)))
 		if cancelled() then
 			return
 		elseif betrays then
@@ -2354,6 +2434,7 @@ function ChessAI.choose(s, levelName, options)
 		winner = -s.turn
 	end
 
+	local budget = level.budget and math.min(level.budget, options.budget or level.budget)
 	local nodes, spent = 0, 0
 	local sliceStart = os.clock()
 	local stopped = false
@@ -2373,7 +2454,7 @@ function ChessAI.choose(s, levelName, options)
 				stopped = true
 			end
 		end
-		if level.budget and spent + elapsed > level.budget then
+		if budget and spent + elapsed > budget then
 			stopped = true
 		end
 	end
@@ -2818,7 +2899,7 @@ local function reversed(list)
 	return result
 end
 
-local function buildSeat(model, origin, side, title)
+local function buildSeat(model, origin, side)
 	local white = side == "w"
 	-- Білі сидять з боку +Z, чорні навпроти й розвернуті.
 	local facing = CFrame.new(origin) * CFrame.Angles(0, if white then 0 else math.pi, 0)
@@ -2835,7 +2916,6 @@ local function buildSeat(model, origin, side, title)
 	attachment.Parent = podium
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText = title
 	prompt.ActionText = "Play as " .. (if white then "White" else "Black")
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
@@ -2845,7 +2925,6 @@ local function buildSeat(model, origin, side, title)
 end
 
 local function buildBoard(parent, index, position, mode)
-	local title = "Board " .. index .. " · " .. Config.MODE_NAMES[mode]
 	local model = Instance.new("Model")
 	model.Name = "Board" .. index
 	local origin = position + Vector3.yAxis * TOP
@@ -2877,8 +2956,8 @@ local function buildBoard(parent, index, position, mode)
 	coordinateStrip(model, origin, Vector3.new(edge, 0, 0) + lift, Vector3.zAxis, true, RANKS)
 
 	local seats = {
-		w = buildSeat(model, position, "w", title),
-		b = buildSeat(model, position, "b", title),
+		w = buildSeat(model, position, "w"),
+		b = buildSeat(model, position, "b"),
 	}
 
 	-- Табличка над дошкою
@@ -2892,7 +2971,7 @@ local function buildBoard(parent, index, position, mode)
 	sign.MaxDistance = 170
 	sign.LightInfluence = 0
 	sign.Parent = anchor
-	local heading = label(sign, title, UDim2.fromScale(1, 0.5), Color3.new(1, 1, 1))
+	local heading = label(sign, "", UDim2.fromScale(1, 0.5), Color3.new(1, 1, 1))
 	heading.Name = "Title"
 	local status = label(sign, "", UDim2.fromScale(1, 0.36), COLORS.frameText)
 	status.Name = "Status"
@@ -3095,7 +3174,7 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX34"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX33"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX32"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX35"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX34"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX33"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -3156,13 +3235,14 @@ end
 hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
-	play = function(mode) action:FireServer("play", mode) end,
+	play = function(mode, limit, increment) action:FireServer("play", mode, limit, increment) end,
 	bot = function(level) action:FireServer("bot", level) end,
 	leave = function() action:FireServer("leave") end,
 	resign = function() action:FireServer("resign") end,
 	draw = function() action:FireServer("draw") end,
 	rematch = function(level) action:FireServer("rematch", level) end,
 	mode = function(mode) action:FireServer("setMode", mode) end,
+	time = function(limit, increment) action:FireServer("setTime", limit, increment) end,
 	review = function() action:FireServer("openReview") end,
 	reviewJoin = function() action:FireServer("joinReview") end,
 	reviewDecline = function() action:FireServer("declineReview") end,
@@ -3487,6 +3567,8 @@ local function refreshHud()
 		phase = phase,
 		side = side,
 		mode = model:GetAttribute("Mode"),
+		limit = model:GetAttribute("TimeLimit"),
+		increment = model:GetAttribute("TimeIncrement"),
 		rival = rivalName,
 		face = rivalFace(model, phase, winner, model:GetAttribute("Moves")),
 		canReview = over and model:GetAttribute("Moves") ~= "",
@@ -3881,14 +3963,15 @@ RunService.Heartbeat:Connect(function()
 	end
 	local white, black = remaining("WhiteClock", "w"), remaining("BlackClock", "b")
 	local left = if side == "w" then white else black
-	if not rushed and model:GetAttribute("Phase") == "playing" and left >= 0 and left < Config.LOW_CLOCK_SECONDS then
+	local low = Config.lowClock(model:GetAttribute("TimeLimit"))
+	if not rushed and model:GetAttribute("Phase") == "playing" and left >= 0 and left < low then
 		rushed = true
 		Sounds.play("lowtime")
 	end
 	if side == "w" then
-		hud:setClocks(white, black)
+		hud:setClocks(white, black, low)
 	else
-		hud:setClocks(black, white)
+		hud:setClocks(black, white, low)
 	end
 end)
 ]]></ProtectedString></Properties></Item>
@@ -5816,7 +5899,7 @@ end
 return Effects
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
--- перетворення пішака, повідомлення. Вікно розбору партії лежить окремо, у HudReview.
+-- перетворення пішака, повідомлення. Вікно розбору партії лежить окремо, у HudReview, а вибір часу — у HudTime.
 -- Намальовані в Claude Design (сторінка «Вікна»). На телефоні вікна мають власну, компактну розкладку.
 
 local Players = game:GetService("Players")
@@ -5828,11 +5911,15 @@ local Animals = require(script.Parent:WaitForChild("Animals"))
 local Easing = require(script.Parent:WaitForChild("Easing"))
 local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
 local HudReview = require(script.Parent:WaitForChild("HudReview"))
+local HudTime = require(script.Parent:WaitForChild("HudTime"))
 local Kit = require(script.Parent:WaitForChild("HudKit"))
 
 local Hud = {}
 Hud.__index = Hud
 for name, method in pairs(HudReview) do
+	Hud[name] = method
+end
+for name, method in pairs(HudTime) do
 	Hud[name] = method
 end
 
@@ -5860,15 +5947,17 @@ local MODE_NOTES = {
 	classic = "No traitors. Just chess.",
 }
 
--- handlers: play(mode), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), flat(), betray(),
--- mode(mode) — інший режим дошки, review() — відкрити розбір партії,
+-- handlers: play(mode, limit, increment), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), flat(), betray(),
+-- mode(mode) — інший режим дошки, time(limit, increment) — інший час на партію, review() — відкрити розбір партії,
 -- reviewJoin(), reviewDecline(), reviewStep(півхід), reviewLead(), reviewSolo(), reviewCall() — спільний розбір,
 -- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає тривалість репліки в секундах або nil, якщо голосу немає,
 -- reserve(pixels, corner) — скільки місця праворуч займають вікна, щоб дошка стала лівіше, і який кут зайняла кнопка 2D.
 function Hud.new(handlers)
 	local self = setmetatable({
 		handlers = handlers,
-		clocks = { -1, -1 },
+		clocks = { -1, -1, 0 },
+		time = { limit = 0, increment = 0 },
+		draft = { minutes = Config.CLOCK_SECONDS // 60, increment = Config.CLOCK_INCREMENT },
 		faces = true, -- чи показувати обличчя суперника
 		flat = false,
 		voice = true, -- чи озвучувати тренера
@@ -5921,10 +6010,12 @@ function Hud:build()
 	self.scales, self.rests = {}, {}
 	self.animals = {} -- { face, group }: звірятка рухаються лише у відкритому вікні
 	self.current, self.shownHint, self.inviting = nil, nil, nil
+	self.timeKeys = {}
 	self:buildHome()
 	self.about, self.shownPicks, self.pickScales, self.shownMoves, self.shownKings, self.toastToken = nil, nil, nil, nil, nil, nil
 	self.modeNote, self.facesShown = nil, nil
 	self:buildWaiting()
+	self:buildTime()
 	self:buildPicking()
 	self:buildMatch()
 	self:buildResult()
@@ -5936,7 +6027,7 @@ function Hud:build()
 	self:buildToast()
 	if self.rendered then
 		self:render(self.view)
-		self:setClocks(self.clocks[1], self.clocks[2])
+		self:setClocks(self.clocks[1], self.clocks[2], self.clocks[3])
 	end
 	if self.scene then
 		self:drawScene()
@@ -6100,6 +6191,13 @@ local function timer()
 	return { frame = frame, bar = bar, seconds = seconds }
 end
 
+local function sideBySide(height, left, right, rightWidth)
+	left.Size = UDim2.new(1, -rightWidth - 8, 1, 0)
+	right.AnchorPoint, right.Position = Vector2.new(1, 0), UDim2.fromScale(1, 0)
+	right.Size = UDim2.new(0, rightWidth, 1, 0)
+	return make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, height) }, { left, right })
+end
+
 ---------------------------------------------------------------------------
 -- Вікна
 ---------------------------------------------------------------------------
@@ -6114,7 +6212,7 @@ function Hud:buildHome()
 		end, function()
 			self:invite()
 		end)
-		self.handlers.play("traitor")
+		self.handlers.play("traitor", self.time.limit, self.time.increment)
 	end, {
 		font = "title",
 		size = if small then 34 else 42,
@@ -6123,18 +6221,20 @@ function Hud:buildHome()
 	self.playGleam = Kit.gleam(play)
 	local place
 	place, self.playScale = Kit.springy(play, height)
+	local keyHeight = if small then 44 else 48
+	local classic = Kit.button("Classic chess", colors.card, keyHeight, function()
+		self.handlers.play("classic", self.time.limit, self.time.increment)
+	end, { size = if small then 16 else 18 })
 	self.home = self:window({
 		place,
 		Kit.label("strong", if small then 14 else 16, colors.lilac, "One of their pieces works for you!", {
 			TextXAlignment = CENTER,
 		}),
-		Kit.button("Classic chess", colors.card, if small then 44 else 48, function()
-			self.handlers.play("classic")
-		end, { size = if small then 17 else 19 }),
+		sideBySide(keyHeight, classic, self:timeKey(keyHeight, if small then 14 else 15), if small then 104 else 118),
 	}, 12, {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, if small then -10 else -24),
-		Size = UDim2.fromOffset(if small then 230 else 300, 0),
+		Size = UDim2.fromOffset(if small then 270 else 300, 0),
 	}, 6)
 end
 
@@ -6158,7 +6258,7 @@ function Hud:buildWaiting()
 	local L, handlers = self.layout, self.handlers
 	local small = L.compact
 	local function bot(name, note, level)
-		local height = if small then 52 else 68
+		local height = if small then 52 else 56
 		local left = height + 6
 		local card = Kit.button("", colors.card, height, function() handlers.bot(level) end)
 		local face = Animals.face(height - 12, { Position = UDim2.fromOffset(6, 6), Parent = card })
@@ -6197,12 +6297,14 @@ function Hud:buildWaiting()
 		Kit.label("title", if small then 28 else 36, colors.gold, "Find an opponent"),
 		switch,
 	}
-	local leave = Kit.button("Leave the board", colors.card, 48, handlers.leave)
-	local keys = leave
+	local leave = Kit.button(if small then "Leave" else "Leave the board", colors.card, 48, handlers.leave)
+	local keys
 	if small then
+		keys = sideBySide(48, leave, self:timeKey(48, 15), 132)
 		self.modeNote = Kit.label("strong", 14, colors.muted, "", { TextXAlignment = CENTER })
 		items[#items + 1] = self.modeNote
 	else
+		items[#items + 1] = self:timeKey(44, 17)
 		local function about(art, color, text)
 			return self:band({
 				make("Frame", {
@@ -6225,13 +6327,8 @@ function Hud:buildWaiting()
 		self.aboutClassic.BackgroundColor3 = colors.card
 		items[#items + 1] = self.about
 		items[#items + 1] = self.aboutClassic
-		items[#items + 1] = Kit.paragraph(17, colors.muted, "A friend can sit down across from you. Or play a bot now:")
-
-		local camera = Kit.button("View", colors.card, 48, handlers.camera)
-		leave.Size = UDim2.new(1, -104, 1, 0)
-		camera.AnchorPoint, camera.Position = Vector2.new(1, 0), UDim2.fromScale(1, 0)
-		camera.Size = UDim2.new(0, 96, 1, 0)
-		keys = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 48) }, { leave, camera })
+		items[#items + 1] = Kit.paragraph(16, colors.muted, "Wait for a friend, or play a bot:")
+		keys = sideBySide(48, leave, Kit.button("View", colors.card, 48, handlers.camera), 96)
 	end
 	for _, card in ipairs({
 		bot("Easy bot", "Makes mistakes", "easy"),
@@ -7233,7 +7330,7 @@ function Hud:open(window)
 end
 
 -- view: nil, якщо гравець не за дошкою, інакше { phase = waiting | choosing | playing | over, side = w | b,
---   mode = traitor | classic, rival = ім'я суперника, turn, inCheck, moves, drawOffered, drawPending,
+--   mode = traitor | classic, limit, increment = час на партію (limit 0 — без годинника), rival = ім'я суперника, turn, inCheck, moves, drawOffered, drawPending,
 --   face = обличчя суперника або nil, поки його немає: { animal } для бота чи { userId } для гравця,
 --     а ще mood, line — настрій і репліка бота, event = { key, mood, line } — коротка реакція на подію,
 --   canReview — чи є що розбирати, review — мій розбір партії (див. HudReview) або nil,
@@ -7260,7 +7357,7 @@ function Hud:render(view)
 		playing = self.match,
 		over = if view and view.review then self.review else self.result,
 	}
-	self:open(if phase then windows[phase] else self.home)
+	self:open(self:timeWindow(phase) or (if phase then windows[phase] else self.home))
 	self.flatKey.Visible = (phase and windows[phase]) ~= nil
 	local caller = if phase == "over" then view.call else nil
 	self.call.Visible = caller ~= nil
@@ -7293,6 +7390,9 @@ function Hud:fill(phase, view)
 		self:poseHint(0, 1)
 	end
 	self.promotion.Visible = false
+	if phase == nil or phase == "waiting" then
+		self:renderTime()
+	end
 	if phase == "waiting" then
 		self:renderMode(view.mode)
 	elseif phase == "choosing" and view.candidates then
@@ -7328,11 +7428,11 @@ local function formatClock(seconds)
 	return string.format("%d:%02d", whole // 60, whole % 60)
 end
 
--- Секунди для себе й суперника; від'ємне число — партія без годинника.
-function Hud:setClocks(mine, theirs)
-	self.clocks = { mine, theirs }
+-- Секунди для себе й суперника; від'ємне число — партія без годинника. lowest — з якої секунди часу вже обмаль.
+function Hud:setClocks(mine, theirs, lowest)
+	self.clocks = { mine, theirs, lowest }
 	for card, seconds in pairs({ [self.me] = mine, [self.opponent] = theirs, [self.opponentFace] = theirs }) do
-		local low = seconds >= 0 and seconds < Config.LOW_CLOCK_SECONDS
+		local low = seconds >= 0 and seconds < lowest
 		card.clock.Text = formatClock(seconds)
 		card.clock.TextColor3 = if card.active
 			then (if low then colors.lowClockOnGold else colors.ink)
@@ -8352,7 +8452,173 @@ end
 
 return HudReview
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
+<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">HudTime</string><ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Kit = require(script.Parent:WaitForChild("HudKit"))
+
+local HudTime = {}
+
+local colors = Kit.colors
+local CENTER = Enum.TextXAlignment.Center
+
+local function paint(key, chosen)
+	key.BackgroundColor3 = if chosen then colors.gold else colors.card
+	key.TextColor3 = if chosen then colors.ink else colors.text
+end
+
+local function stepped(value, by)
+	if math.abs(by) == 1 then
+		return value + by
+	end
+	return if by > 0 then (value // by + 1) * by else (math.ceil(value / -by) - 1) * -by
+end
+
+function HudTime:chosenTime()
+	local source = self.view or self.time
+	return source.limit, source.increment
+end
+
+function HudTime:timeKey(height, size)
+	local key = Kit.button("", colors.card, height, function()
+		self:openTime("list")
+	end, { size = size })
+	self.timeKeys[#self.timeKeys + 1] = key
+	return key
+end
+
+function HudTime:buildTimeList(height, style)
+	local small = self.layout.compact
+	local cells = {}
+	self.presets = {}
+	for order, time in ipairs(Config.TIMES) do
+		local key = Kit.button(Config.timeName(time.limit, time.increment), colors.card, height, function()
+			self:pickTime(time.limit, time.increment)
+		end, style)
+		cells[order] = key
+		self.presets[order] = { key = key, limit = time.limit, increment = time.increment }
+	end
+	self.customKey = Kit.button("Custom", colors.card, height, function()
+		self:openTime("custom")
+	end, style)
+	cells[#cells + 1] = self.customKey
+	self.timeList = self:window({
+		Kit.label("title", if small then 28 else 36, colors.gold, "Choose the time"),
+		Kit.grid(3, height, 8, cells),
+		Kit.paragraph(if small then 14 else 16, colors.muted, "3 + 2 means 3 minutes each, plus 2 seconds for every move."),
+		Kit.button("Back", colors.card, height, function()
+			self:closeTime()
+		end),
+	}, self.layout.pad)
+end
+
+function HudTime:buildCustomTime(height, style)
+	local small = self.layout.compact
+	self.steppers = {}
+	local function stepper(caption, field, low, high)
+		local value = Kit.label("bold", if small then 22 else 28, colors.gold, "", { TextXAlignment = CENTER })
+		local keys = {}
+		local function step(by)
+			local key = Kit.button((if by > 0 then "+" else "−") .. math.abs(by), colors.card, height, function()
+				self.draft[field] = math.clamp(stepped(self.draft[field], by), low, high)
+				self:renderTime()
+			end, style)
+			key.Name = field .. by
+			keys[by] = key
+			return key
+		end
+		self.steppers[field] = { value = value, keys = keys, low = low, high = high }
+		return Kit.column(4, {
+			Kit.label("strong", if small then 15 else 17, colors.muted, caption, { TextXAlignment = CENTER }),
+			Kit.grid(5, height, 4, { step(-5), step(-1), value, step(1), step(5) }),
+		})
+	end
+	self.confirmTime = Kit.button("", colors.gold, 48, function()
+		self:pickTime(self.draft.minutes * 60, self.draft.increment)
+	end, { color = colors.ink })
+	self.timeCustom = self:window({
+		Kit.label("title", if small then 28 else 36, colors.gold, "Custom time"),
+		stepper("Minutes for each player", "minutes", 1, Config.MAX_CLOCK_MINUTES),
+		stepper("Extra seconds per move", "increment", 0, Config.MAX_CLOCK_INCREMENT),
+		self.confirmTime,
+		Kit.button("Back", colors.card, height, function()
+			self:openTime("list")
+		end),
+	}, self.layout.pad)
+end
+
+function HudTime:buildTime()
+	local small = self.layout.compact
+	local height, style = if small then 44 else 48, { size = if small then 14 else 17 }
+	self:buildTimeList(height, style)
+	self:buildCustomTime(height, style)
+end
+
+function HudTime:openTime(step)
+	local limit, increment = self:chosenTime()
+	if step == "custom" then
+		self.draft = if limit > 0
+			then { minutes = limit // 60, increment = increment }
+			else { minutes = Config.CLOCK_SECONDS // 60, increment = Config.CLOCK_INCREMENT }
+	end
+	self.timing, self.timingPhase = step, self.view and self.view.phase
+	self:render(self.view)
+end
+
+function HudTime:closeTime()
+	self.timing = nil
+	self:render(self.view)
+end
+
+function HudTime:pickTime(limit, increment)
+	if self.view then
+		self.handlers.time(limit, increment)
+	else
+		self.time = { limit = limit, increment = increment }
+	end
+	self:closeTime()
+end
+
+function HudTime:timeWindow(phase)
+	if not self.timing or phase ~= self.timingPhase then
+		self.timing = nil
+		return nil
+	end
+	local window = if self.timing == "custom" then self.timeCustom else self.timeList
+	local place = if phase then self.waiting else self.home
+	window.AnchorPoint, window.Position = place.AnchorPoint, self.rests[place]
+	self.rests[window] = window.Position
+	return window
+end
+
+function HudTime:renderTime()
+	local limit, increment = self:chosenTime()
+	local name = Config.timeName(limit, increment)
+	for _, key in ipairs(self.timeKeys) do
+		key.Text = if limit == 0 then name else "Time: " .. name
+	end
+	local popular = false
+	for _, preset in ipairs(self.presets) do
+		local chosen = preset.limit == limit and preset.increment == increment
+		paint(preset.key, chosen)
+		popular = popular or chosen
+	end
+	paint(self.customKey, not popular)
+
+	for field, stepper in pairs(self.steppers) do
+		local value = self.draft[field]
+		stepper.value.Text = tostring(value)
+		for by, key in pairs(stepper.keys) do
+			local stuck = value == (if by < 0 then stepper.low else stepper.high)
+			key.TextColor3 = if stuck then colors.muted else colors.text
+		end
+	end
+	self.confirmTime.Text = "Set " .. Config.timeName(self.draft.minutes * 60, self.draft.increment)
+end
+
+return HudTime
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
 --
 -- Поза — функція від секунд, що повертає CFrame фігури і, якщо треба, її масштаб.
 
@@ -8543,7 +8809,7 @@ end
 
 return Motions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+<Item class="ModuleScript" referent="RBX32"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")

@@ -44,6 +44,8 @@ function Match.new(site, notify, tellTraitor, announce)
 		tellTraitor = tellTraitor,
 		announce = announce,
 		mode = site.mode or "classic", -- classic, traitor
+		limit = Config.CLOCK_SECONDS,
+		increment = Config.CLOCK_INCREMENT,
 		seats = {}, -- w/b = { player, name } або { bot, name }
 		phase = "idle", -- idle, waiting, choosing, playing, over
 		gameId = 0,
@@ -55,13 +57,14 @@ function Match.new(site, notify, tellTraitor, announce)
 		end)
 	end
 	self:resetBoard()
+	self:showTitle()
 	self:publish()
 	return self
 end
 
 -- Кнопки «Play» і «Classic chess»: одразу садять за вільну дошку проти легкого бота в режимі mode.
 -- Повертає false, якщо вільних дощок немає.
-function Match.quickPlay(matches, player, mode)
+function Match.quickPlay(matches, player, mode, limit, increment)
 	if byPlayer[player] then
 		return true
 	end
@@ -77,6 +80,11 @@ function Match.quickPlay(matches, player, mode)
 	end
 	free:join(player, "w")
 	free:applyMode(wanted)
+	if Config.isTime(limit, increment) then
+		free:applyTime(limit, increment)
+	else
+		free:applyTime(0, 0)
+	end
 	free:addBot(player, "easy")
 	return true
 end
@@ -121,6 +129,8 @@ function Match:publish()
 	model:SetAttribute("Winner", self.winner or "")
 	model:SetAttribute("Moves", table.concat(self.sans, " "))
 	model:SetAttribute("Mode", self.mode)
+	model:SetAttribute("TimeLimit", self.limit)
+	model:SetAttribute("TimeIncrement", self.increment)
 	model:SetAttribute("Phase", self.phase)
 	-- Номер партії; номер ходу; звідки; куди; позиція.
 	model:SetAttribute(
@@ -223,16 +233,37 @@ function Match:addBot(player, level)
 	self:start()
 end
 
--- Режим дошки видно на табличці над нею й у підказках біля місць.
-function Match:applyMode(mode)
-	self.mode = mode
-	local title = "Board " .. self.site.index .. " · " .. Config.MODE_NAMES[mode]
+-- Режим і час дошки видно на табличці над нею й у підказках біля місць.
+function Match:showTitle()
+	local title = table.concat({
+		"Board " .. self.site.index,
+		Config.MODE_NAMES[self.mode],
+		Config.timeName(self.limit, self.increment),
+	}, " · ")
 	if self.site.title then
 		self.site.title.Text = title
 	end
 	for _, seat in pairs(self.site.seats) do
 		seat.prompt.ObjectText = title
 	end
+end
+
+function Match:applyMode(mode)
+	self.mode = mode
+	self:showTitle()
+end
+
+function Match:applyTime(limit, increment)
+	self.limit, self.increment = limit, increment
+	self:showTitle()
+end
+
+function Match:setTime(player, limit, increment)
+	if self.phase ~= "waiting" or not self:sideOf(player) or not Config.isTime(limit, increment) then
+		return
+	end
+	self:applyTime(limit, increment)
+	self:publish()
 end
 
 -- Режим міняє той, хто сів першим, поки чекає на суперника.
@@ -266,6 +297,7 @@ function Match:leave(player)
 		self.phase = "idle"
 		self:resetBoard()
 		self:applyMode(self.site.mode or "classic") -- вільна дошка повертається до свого режиму
+		self:applyTime(Config.CLOCK_SECONDS, Config.CLOCK_INCREMENT)
 	elseif self.phase == "choosing" then
 		-- Партія ще не почалася, тож поразки немає: суперник просто чекає далі.
 		self.phase = "waiting"
@@ -301,9 +333,9 @@ end
 -- Ходи й годинник починаються тут.
 function Match:begin()
 	self.phase = "playing"
-	self.timed = self.seats.w.bot == nil and self.seats.b.bot == nil
+	self.timed = self.limit > 0
 	if self.timed then
-		self.clock = { w = Config.CLOCK_SECONDS, b = Config.CLOCK_SECONDS }
+		self.clock = { w = self.limit, b = self.limit }
 		self.clockStamp = workspace:GetServerTimeNow()
 	end
 	for _, seat in pairs(self.seats) do
@@ -367,7 +399,7 @@ end
 function Match:endTurn(side, scene)
 	self.sceneEnds = workspace:GetServerTimeNow() + (scene or 0)
 	if self.timed then
-		self.clock[side] = math.max(0, self.clock[side] - self:thinkingTime()) + Config.CLOCK_INCREMENT
+		self.clock[side] = math.max(0, self.clock[side] - self:thinkingTime()) + self.increment
 		self.clockStamp = self.sceneEnds
 	end
 
@@ -494,6 +526,10 @@ end
 -- Бот, здача, нічия, реванш, час
 ---------------------------------------------------------------------------
 
+function Match:moveTime(side)
+	return if self.timed then self.clock[side] / 40 + self.increment / 2 else math.huge
+end
+
 function Match:botTurn()
 	local side = self:turnSide()
 	local seat = self.seats[side]
@@ -507,14 +543,16 @@ function Match:botTurn()
 
 	task.spawn(function()
 		local started = os.clock()
+		local moveTime = self:moveTime(side)
 		-- Даємо дограти анімацію попереднього ходу або сцену зради.
-		task.wait(0.4 + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
+		task.wait(math.min(0.4, moveTime / 5) + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
 		if cancelled() then
 			return
 		end
 		local options = {
 			counts = self.counts,
 			cancelled = cancelled,
+			budget = math.max(0.1, moveTime / 4),
 			pause = function()
 				task.wait()
 			end,
@@ -525,7 +563,7 @@ function Match:botTurn()
 			and self:canBetray(side)
 			and self.state.full >= self.botPatience
 			and ChessAI.prefersDefect(self.state, self.traitors[side], seat.bot, info.score, options)
-		task.wait(math.max(0, 1 - (os.clock() - started)))
+		task.wait(math.max(0, math.min(1, moveTime) - (os.clock() - started)))
 		if cancelled() then
 			return
 		elseif betrays then

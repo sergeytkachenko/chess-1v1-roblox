@@ -85,7 +85,7 @@ local function reversed(list)
 	return result
 end
 
-local function buildSeat(model, origin, side, title)
+local function buildSeat(model, origin, side)
 	local white = side == "w"
 	-- Білі сидять з боку +Z, чорні навпроти й розвернуті.
 	local facing = CFrame.new(origin) * CFrame.Angles(0, if white then 0 else math.pi, 0)
@@ -102,7 +102,6 @@ local function buildSeat(model, origin, side, title)
 	attachment.Parent = podium
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText = title
 	prompt.ActionText = "Play as " .. (if white then "White" else "Black")
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
@@ -112,7 +111,6 @@ local function buildSeat(model, origin, side, title)
 end
 
 local function buildBoard(parent, index, position, mode)
-	local title = "Board " .. index .. " · " .. Config.MODE_NAMES[mode]
 	local model = Instance.new("Model")
 	model.Name = "Board" .. index
 	local origin = position + Vector3.yAxis * TOP
@@ -144,8 +142,8 @@ local function buildBoard(parent, index, position, mode)
 	coordinateStrip(model, origin, Vector3.new(edge, 0, 0) + lift, Vector3.zAxis, true, RANKS)
 
 	local seats = {
-		w = buildSeat(model, position, "w", title),
-		b = buildSeat(model, position, "b", title),
+		w = buildSeat(model, position, "w"),
+		b = buildSeat(model, position, "b"),
 	}
 
 	-- Табличка над дошкою
@@ -159,7 +157,7 @@ local function buildBoard(parent, index, position, mode)
 	sign.MaxDistance = 170
 	sign.LightInfluence = 0
 	sign.Parent = anchor
-	local heading = label(sign, title, UDim2.fromScale(1, 0.5), Color3.new(1, 1, 1))
+	local heading = label(sign, "", UDim2.fromScale(1, 0.5), Color3.new(1, 1, 1))
 	heading.Name = "Title"
 	local status = label(sign, "", UDim2.fromScale(1, 0.36), COLORS.frameText)
 	status.Name = "Status"
