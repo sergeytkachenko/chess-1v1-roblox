@@ -44,7 +44,7 @@ local MODE_NOTES = {
 -- handlers: play(), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), betray(),
 -- mode(mode) — інший режим дошки, review() — відкрити розбір партії,
 -- reviewJoin(), reviewDecline(), reviewStep(півхід), reviewLead(), reviewSolo(), reviewCall() — спільний розбір,
--- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає true, якщо є що грати,
+-- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає тривалість репліки в секундах або nil, якщо голосу немає,
 -- reserve(pixels) — скільки місця праворуч займають вікна, щоб дошка стала лівіше.
 function Hud.new(handlers)
 	local self = setmetatable({

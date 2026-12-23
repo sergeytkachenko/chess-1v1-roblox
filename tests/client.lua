@@ -18,6 +18,20 @@ local function sounds()
 	table.clear(heard)
 	return text
 end
+-- Які репліки тренер сказав уголос відтоді, як питали востаннє.
+local said = {}
+local speak = Sounds.speak
+Sounds.speak = function(name)
+	if name then
+		said[#said + 1] = name
+	end
+	return speak(name)
+end
+local function voiced()
+	local text = table.concat(said, " ")
+	table.clear(said)
+	return text
+end
 local function sq(name)
 	return Chess.parseSquare(name)
 end
@@ -284,11 +298,13 @@ check("review is offered", shown("Review the game") ~= nil, true)
 press("Review the game")
 check("coach has looked at every move", model:GetAttribute("Review") .. " " .. model:GetAttribute("ReviewProgress"), "ready 13/13")
 check("coach greets", shown("Good game! White won this one.") ~= nil, true)
+check("coach greets aloud", voiced(), "intro_w")
 check("summary counts the moves", shown("Blunders") ~= nil and shown("Show the big moments") ~= nil, true)
 check("review replaces the result", shown("Victory!"), nil)
 check("rival is invited", shown("Invited Суперник…") ~= nil and model:GetAttribute("ReviewInvite"), "b")
 press("Go move by move")
 check("first move is explained", shown("1. e4") ~= nil and model:GetAttribute("WhiteReviewAt"), 1)
+check("coach reads the move aloud", voiced(), "quiet")
 check("no traitor marks on an old position", traitorMarks(), 0)
 press("›")
 check("step forward", shown("1… e5") ~= nil and model:GetAttribute("WhiteReviewAt"), 2)
@@ -301,9 +317,14 @@ check("coach explains the betrayal", shown("5. Betrayal") ~= nil and shown("The 
 check("replayed betrayal has no scene", shown("Betrayal!"), nil)
 press("«")
 check("back to the first position", shown("The starting position.") ~= nil and model:GetAttribute("WhiteReviewAt"), 0)
+voiced()
 press("Voice on")
 check("coach can be muted", shown("Voice off") ~= nil, true)
+press("›")
+check("muted coach only shows the text", tostring(shown("1. e4") ~= nil) .. " " .. voiced(), "true ")
 press("Voice off")
+press("«")
+check("coach speaks again", voiced(), "start")
 
 match:openReview(rival) -- його якраз кликали
 FLUSH()
@@ -400,5 +421,26 @@ Config.SOUNDS.move.id = 0
 Config.SOUNDS.win.id = 0
 check("built-in move sound", (Sounds.resolve("move")), "rbxasset://sounds/action_jump_land.mp3")
 check("no built-in victory sound", (Sounds.resolve("win")), nil)
+
+-- Голос тренера — один файл: кожна репліка має в ньому свій шматок, і шматки не налазять один на одного.
+check("voice file is uploaded", Config.VOICE.id > 0, true)
+check("voice address", (Sounds.voice("check")), string.format("rbxassetid://%d", Config.VOICE.id))
+local pieces = {}
+for name in Review.LINES do
+	local id, start, stop = Sounds.voice(name)
+	check(name .. " has a voice", id ~= nil and stop - start > 1, true)
+	pieces[#pieces + 1] = { start or 0, stop or 0 }
+end
+table.sort(pieces, function(a, b) return a[1] < b[1] end)
+local apart = true
+for index = 2, #pieces do
+	apart = apart and pieces[index][1] - pieces[index - 1][2] > 0.2
+end
+check("voice lines stand apart", apart, true)
+local check_ = Config.VOICE.lines.check
+check("a line sounds for its own length", Sounds.speak("check"), check_[2] - check_[1])
+check("no voice for an unknown line", Sounds.speak("nonsense"), nil)
+Config.VOICE.id = 0
+check("no voice without the file", Sounds.speak("check"), nil)
 
 print("passed " .. passed .. ", failed " .. failed)

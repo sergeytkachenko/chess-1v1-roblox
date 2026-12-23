@@ -43,25 +43,40 @@ function Sounds.play(name, loudness)
 	task.delay(10, sound.Destroy, sound)
 end
 
+-- Де у файлі голосу звучить репліка name (див. Config.VOICE): адреса файлу, від якої й до якої секунди;
+-- nil — голосу для неї немає.
+function Sounds.voice(name)
+	local voice = Config.VOICE
+	local region = name and voice.lines[name]
+	if voice.id == 0 or not region then
+		return nil
+	end
+	return "rbxassetid://" .. voice.id, region[1], region[2]
+end
+
 -- Голос тренера: одна репліка за раз, нова обриває попередню. name: nil — замовкнути.
--- Повертає true, якщо для репліки є завантажений файл (див. Config.VOICE).
-local speaking
+-- Повертає, скільки секунд звучатиме репліка, або nil, якщо голосу для неї немає.
+local coach -- один Sound на всі репліки, тож файл завантажується лише раз
 function Sounds.speak(name)
-	if speaking then
-		speaking:Destroy()
-		speaking = nil
+	if coach then
+		coach:Stop()
 	end
-	local id = name and Config.VOICE.lines[name]
-	if not id or id == 0 then
-		return false
+	local id, start, stop = Sounds.voice(name)
+	if not id then
+		return nil
 	end
-	local sound = Instance.new("Sound")
-	sound.SoundId = "rbxassetid://" .. id
-	sound.Volume = Config.VOICE.volume
-	sound.Parent = SoundService
-	SoundService:PlayLocalSound(sound)
-	speaking = sound
-	return true
+	if not coach then
+		coach = Instance.new("Sound")
+		coach.Name = "CoachVoice"
+		coach.Volume = Config.VOICE.volume
+		coach.PlaybackRegionsEnabled = true -- грає лише шматок файлу
+		coach.Parent = SoundService
+	end
+	coach.SoundId = id
+	coach.PlaybackRegion = NumberRange.new(start, stop)
+	coach.TimePosition = start
+	coach:Play()
+	return stop - start
 end
 
 return Sounds

@@ -712,32 +712,36 @@ local Config = {
 	-- Що бот каже у хмаринці над своєю карткою: коли думає, коли йому добре, коли погано й після партії.
 	BOT_LINES = { thinking = "Hmm…", happy = "Got it!", sad = "Ouch!", over = "Good game!" },
 
-	-- Голос тренера в розборі партії. Назви реплік — із shared/Review (LINES), число — номер
-	-- завантаженого в Roblox аудіо. 0 — файлу ще немає: тренер показує текст і мовчить.
+	-- Голос тренера в розборі партії. Усі репліки стоять підряд в одному аудіофайлі (sounds/coach.wav,
+	-- його робить sounds/voice.ps1), і гра програє з нього потрібний шматок.
+	-- id — номер цього файлу в Roblox; з 0 тренер показує текст і мовчить. Після нового запису файл
+	-- завантажують у Roblox знову й міняють і номер, і межі реплік.
+	-- lines — від якої до якої секунди у файлі звучить репліка; назви реплік — із shared/Review (LINES).
 	-- Окремо від SOUNDS, бо звуки гри обов'язкові, а голос — ні.
 	VOICE = {
+		id = 131016493252007,
 		volume = 0.9,
 		lines = {
-			wait = 0,
-			intro_w = 0,
-			intro_b = 0,
-			intro_draw = 0,
-			start = 0,
-			x_w = 0,
-			x_b = 0,
-			m_w = 0,
-			m_b = 0,
-			i_w = 0,
-			i_b = 0,
-			b_w = 0,
-			b_b = 0,
-			t_w = 0,
-			t_b = 0,
-			mate_w = 0,
-			mate_b = 0,
-			check = 0,
-			capture = 0,
-			quiet = 0,
+			wait = { 0.08, 2.37 },
+			intro_w = { 2.80, 6.51 },
+			intro_b = { 6.94, 10.72 },
+			intro_draw = { 11.15, 14.81 },
+			start = { 15.24, 18.00 },
+			x_w = { 18.43, 21.21 },
+			x_b = { 21.64, 24.24 },
+			m_w = { 24.67, 26.97 },
+			m_b = { 27.40, 29.76 },
+			i_w = { 30.19, 32.45 },
+			i_b = { 32.88, 35.21 },
+			b_w = { 35.64, 38.45 },
+			b_b = { 38.88, 41.90 },
+			t_w = { 42.33, 45.84 },
+			t_b = { 46.27, 49.76 },
+			mate_w = { 50.19, 52.15 },
+			mate_b = { 52.58, 54.53 },
+			check = { 54.96, 56.81 },
+			capture = { 57.24, 60.06 },
+			quiet = { 60.49, 63.02 },
 		},
 	},
 
@@ -4949,7 +4953,7 @@ local MODE_NOTES = {
 -- handlers: play(), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), betray(),
 -- mode(mode) — інший режим дошки, review() — відкрити розбір партії,
 -- reviewJoin(), reviewDecline(), reviewStep(півхід), reviewLead(), reviewSolo(), reviewCall() — спільний розбір,
--- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає true, якщо є що грати,
+-- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає тривалість репліки в секундах або nil, якщо голосу немає,
 -- reserve(pixels) — скільки місця праворуч займають вікна, щоб дошка стала лівіше.
 function Hud.new(handlers)
 	local self = setmetatable({
@@ -7345,10 +7349,12 @@ function HudReview:coachSays(key, at, mark, ready)
 	end
 	self.spokenLine = spoken
 	parts.owl.set(if ready then "talking" else "thinking")
-	self:showVoiceBars(self.voice and self.handlers.voice(key) == true)
+	-- Сова ворушить дзьобом, доки звучить репліка; без голосу — приблизно стільки, скільки її читати.
+	local seconds = if self.voice then self.handlers.voice(key) else nil
+	self:showVoiceBars(seconds ~= nil)
 	local token = {}
 	self.coachToken = token
-	task.delay(2.2, function()
+	task.delay(seconds or 2.2, function()
 		if self.coachToken == token then
 			self.coachToken = nil
 			self.reviewParts.owl.set(rest)
@@ -7649,25 +7655,40 @@ function Sounds.play(name, loudness)
 	task.delay(10, sound.Destroy, sound)
 end
 
+-- Де у файлі голосу звучить репліка name (див. Config.VOICE): адреса файлу, від якої й до якої секунди;
+-- nil — голосу для неї немає.
+function Sounds.voice(name)
+	local voice = Config.VOICE
+	local region = name and voice.lines[name]
+	if voice.id == 0 or not region then
+		return nil
+	end
+	return "rbxassetid://" .. voice.id, region[1], region[2]
+end
+
 -- Голос тренера: одна репліка за раз, нова обриває попередню. name: nil — замовкнути.
--- Повертає true, якщо для репліки є завантажений файл (див. Config.VOICE).
-local speaking
+-- Повертає, скільки секунд звучатиме репліка, або nil, якщо голосу для неї немає.
+local coach -- один Sound на всі репліки, тож файл завантажується лише раз
 function Sounds.speak(name)
-	if speaking then
-		speaking:Destroy()
-		speaking = nil
+	if coach then
+		coach:Stop()
 	end
-	local id = name and Config.VOICE.lines[name]
-	if not id or id == 0 then
-		return false
+	local id, start, stop = Sounds.voice(name)
+	if not id then
+		return nil
 	end
-	local sound = Instance.new("Sound")
-	sound.SoundId = "rbxassetid://" .. id
-	sound.Volume = Config.VOICE.volume
-	sound.Parent = SoundService
-	SoundService:PlayLocalSound(sound)
-	speaking = sound
-	return true
+	if not coach then
+		coach = Instance.new("Sound")
+		coach.Name = "CoachVoice"
+		coach.Volume = Config.VOICE.volume
+		coach.PlaybackRegionsEnabled = true -- грає лише шматок файлу
+		coach.Parent = SoundService
+	end
+	coach.SoundId = id
+	coach.PlaybackRegion = NumberRange.new(start, stop)
+	coach.TimePosition = start
+	coach:Play()
+	return stop - start
 end
 
 return Sounds

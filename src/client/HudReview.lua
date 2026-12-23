@@ -502,10 +502,12 @@ function HudReview:coachSays(key, at, mark, ready)
 	end
 	self.spokenLine = spoken
 	parts.owl.set(if ready then "talking" else "thinking")
-	self:showVoiceBars(self.voice and self.handlers.voice(key) == true)
+	-- Сова ворушить дзьобом, доки звучить репліка; без голосу — приблизно стільки, скільки її читати.
+	local seconds = if self.voice then self.handlers.voice(key) else nil
+	self:showVoiceBars(seconds ~= nil)
 	local token = {}
 	self.coachToken = token
-	task.delay(2.2, function()
+	task.delay(seconds or 2.2, function()
 		if self.coachToken == token then
 			self.coachToken = nil
 			self.reviewParts.owl.set(rest)
