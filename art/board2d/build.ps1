@@ -1,5 +1,5 @@
-# Складає картинки плоскої дошки зі стилів chessground у папці chessground:
-# board.png (1024 x 1024) і pieces.png (1020 x 816, прозоре тло). Потрібен Chrome або Edge.
+# Складає картинки плоскої дошки: дошку з двох кольорів і аркуш із фігур у папці pieces.
+# Виходять board.png (1024 x 1024) і pieces.png (1020 x 816, прозоре тло). Потрібен Chrome або Edge.
 # Після змін обидві картинки треба заново завантажити в Roblox і вписати їхні номери в Config.FLAT.
 $ErrorActionPreference = 'Stop'
 $browser = @(

@@ -1,6 +1,6 @@
 -- Плоска дошка (2D): та сама партія картинками на екрані, як у шахових застосунках.
--- Виглядає й поводиться як chessground, дошка lichess: звідти взято картинки дошки, фігур
--- і позначок (art/board2d), кольори, перетягування фігур і ходи наперед.
+-- Виглядає за компонентом ChessBoard дизайн-системи Traitor Chess: її фігури й кольори клітинок
+-- (картинки в art/board2d). Поводиться як дошка lichess: фігури можна перетягувати, ходи — задумувати наперед.
 -- Позицію, вибір і позначки їй передає BoardView своєї дошки.
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -21,7 +21,7 @@ local MARGIN = 12 -- поля між дошкою й краями вільног
 local CELL = UDim2.fromScale(1 / 8, 1 / 8)
 local DRAG_DISTANCE = 3 -- на скільки пікселів треба зрушити фігуру, щоб вона поїхала за вказівником
 local GHOST = 0.7 -- прозорість тіні, що лишається на клітинці, поки фігуру тягнуть
--- Суцільні позначки клітинок, кольори з chessground.
+-- Суцільні позначки клітинок, звичні кольори шахових сайтів.
 local MARKS = {
 	last = { color = Color3.fromRGB(155, 199, 0), transparency = 0.59 },
 	selected = { color = Color3.fromRGB(20, 85, 30), transparency = 0.5 },
@@ -30,9 +30,8 @@ local MARKS = {
 }
 -- Позначки з градієнтом лежать на аркуші після дванадцяти фігур.
 local SHEET = { move = 12, capture = 13, check = 14, plan = 15, planCapture = 16 }
-local LIGHT = Color3.fromRGB(240, 217, 181) -- світла клітинка дошки «brown»
--- Написи на клітинках: білі на темних, сірі на світлих.
-local COORD_ON_DARK, COORD_ON_LIGHT = Color3.fromRGB(255, 255, 255), Color3.fromRGB(72, 72, 72)
+-- Написи на клітинках: частки клітинки за макетом, де клітинка 56 пікселів, а напис 12.
+local COORD_SIZE, COORD_X, COORD_Y = 12 / 56, 4 / 56, 3 / 56
 
 local function layer(name, order, parent)
 	return make("Frame", {
@@ -112,12 +111,12 @@ function Board2D.new()
 	})
 	self.board = make("ImageLabel", {
 		Name = "Board",
-		BackgroundColor3 = LIGHT, -- поки картинка вантажиться
+		BackgroundColor3 = colors.lightSquare, -- поки картинка вантажиться
 		BorderSizePixel = 0,
 		Image = asset(Config.FLAT.board),
 		Parent = self.gui,
 	}, {
-		Kit.corner(4),
+		Kit.corner(6),
 	})
 	self.markLayer = layer("Marks", 1, self.board)
 	self.coordLayer = layer("Coordinates", 2, self.board)
@@ -190,28 +189,31 @@ end
 -- Що намальовано
 ---------------------------------------------------------------------------
 
--- Літери знизу й цифри ліворуч, кольорами chessground.
+-- Літери в нижньому ряду справа внизу клітинки, цифри в лівому стовпці зліва вгорі, усі кольору ink.
 function Board2D:drawCoordinates()
 	self.coordLayer:ClearAllChildren()
-	-- x, y: у якому куті клітинки стоїть напис (0 — лівий або верхній край, 1 — правий або нижній).
-	local function note(caption, column, row, x, y)
+	-- corner: у якому куті клітинки стоїть напис (0 — лівий верхній, 1 — правий нижній).
+	local function note(caption, column, row, corner)
 		make("TextLabel", {
 			BackgroundTransparency = 1,
-			AnchorPoint = Vector2.new(x, y),
-			Position = UDim2.fromScale((column + x) / 8, (row + y) / 8),
-			Size = UDim2.fromScale(0.036, 0.036),
-			FontFace = Kit.face("bold"),
+			AnchorPoint = Vector2.new(corner, corner),
+			Position = UDim2.fromScale(
+				(column + corner + (1 - 2 * corner) * COORD_X) / 8,
+				(row + corner + (1 - 2 * corner) * COORD_Y) / 8
+			),
+			Size = UDim2.fromScale(COORD_SIZE / 8, COORD_SIZE / 8),
+			FontFace = Kit.face("strong"),
 			Text = caption,
 			TextScaled = true,
-			TextColor3 = if (column + row) % 2 == 1 then COORD_ON_DARK else COORD_ON_LIGHT, -- лівий нижній кут темний
-			TextTransparency = 0.2,
+			TextColor3 = colors.ink,
+			TextXAlignment = if corner == 0 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right,
 			Parent = self.coordLayer,
 		})
 	end
 	local white = self.side ~= "b"
 	for i = 0, 7 do
-		note(string.char(if white then 97 + i else 104 - i), i, 7, 0.96, 0.98)
-		note(tostring(if white then 8 - i else i + 1), 0, i, 0.04, 0.02)
+		note(string.char(if white then 97 + i else 104 - i), i, 7, 1)
+		note(tostring(if white then 8 - i else i + 1), 0, i, 0)
 	end
 end
 

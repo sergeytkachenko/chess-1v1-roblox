@@ -1,8 +1,12 @@
 <!doctype html>
-<!-- Дошка «brown» із chessground як є: її малюють власні стилі chessground.
-     1024 x 1024 — найбільша картинка, яку зберігає Roblox. -->
+<!-- Дошка з дизайн-системи Traitor Chess (компонент ChessBoard): клітинки lightSquare і darkSquare.
+     1024 x 1024 — найбільша картинка, яку зберігає Roblox. Лівий нижній кут (a1) темний. -->
 <meta charset="utf-8">
-<link rel="stylesheet" href="chessground/chessground.base.css">
-<link rel="stylesheet" href="chessground/chessground.brown.css">
-<style>html, body { margin: 0; } .cg-wrap { width: 1024px; height: 1024px; }</style>
-<div class="cg-wrap"><cg-container><cg-board></cg-board></cg-container></div>
+<style>
+  html, body { margin: 0; }
+  body {
+    width: 1024px; height: 1024px;
+    background: conic-gradient(#b07a4c 25%, #f0d9b5 0 50%, #b07a4c 0 75%, #f0d9b5 0) 0 0 / 256px 256px;
+  }
+</style>
+<body></body>
