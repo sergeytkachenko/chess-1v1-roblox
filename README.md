@@ -21,7 +21,9 @@ A Roblox chess game with a secret: one enemy knight or bishop works for you, and
 4. You cannot betray while your king is in check, or if the traitor would give check at once.
 5. After the game, the coach goes through every move with you.
 
-Classic mode has no traitors. Why the rules are what they are is in [ADR 0001](docs/adr/0001-traitor-mode.md).
+The **Play** button starts a traitor game, **Classic chess** starts regular chess with no traitors. During a game, the **2D** key swaps the 3D board for a flat one and back.
+
+Why the rules are what they are is in [ADR 0001](docs/adr/0001-traitor-mode.md).
 
 ## What is where
 
@@ -30,7 +32,7 @@ Classic mode has no traitors. Why the rules are what they are is in [ADR 0001](d
 | `src/` | All game code, in Luau: `server`, `client` and `shared` |
 | `tests/` | Rules, match and interface tests, plus nightly bot games |
 | `build.ps1` | Builds `ChessGame.rbxlx`, which Roblox Studio opens |
-| `tools/` | Publishing to Roblox |
+| `tools/` | Publishing to Roblox, and the game description shown there |
 | `.github/workflows/` | Checks, publishing, nightly games, statistics |
 | `art/`, `sounds/` | Pictures and sounds, with the scripts that make them |
 | `docs/` | Decisions and the design system |
@@ -43,4 +45,4 @@ Open `ChessGame.rbxlx` in Roblox Studio and press Test. After changing the code,
 ./build.ps1
 ```
 
-`make publish` tests `main` on GitHub, publishes the game to Roblox and tags the commit with the version number.
+`make publish` tests `main` on GitHub, publishes the game and its description (`tools/description.txt`) to Roblox and tags the commit with the version number.

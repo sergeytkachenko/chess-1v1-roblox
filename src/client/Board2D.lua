@@ -82,6 +82,7 @@ function Board2D.new()
 		enabled = false, -- гравець увімкнув плоску дошку
 		visible = false, -- і зараз сидить за дошкою
 		reserved = 0, -- скільки пікселів праворуч займають вікна гри
+		corner = 0,
 		side = "w",
 		pieces = {}, -- [клітинка] = картинка фігури
 		targets = {},
@@ -147,13 +148,19 @@ function Board2D:fit()
 	local free = workspace.CurrentCamera.ViewportSize.X - self.reserved - self.gui.AbsolutePosition.X
 	free = math.max(math.min(free, screen.X), screen.Y / 2)
 	local size = math.max(8, math.floor(math.min(free, screen.Y)) - MARGIN * 2)
+	local left = (free - size) / 2
+	if (screen.Y - size) / 2 < self.corner then
+		local widest = free - self.corner
+		size = math.max(8, math.min(size, math.floor(widest) - MARGIN))
+		left = math.min((free - size) / 2, widest - size)
+	end
 	size -= size % 8 -- клітинки на цілих пікселях, без щілин
 	self.board.Size = UDim2.fromOffset(size, size)
-	self.board.Position = UDim2.fromOffset(math.floor((free - size) / 2), math.floor((screen.Y - size) / 2))
+	self.board.Position = UDim2.fromOffset(math.floor(left), math.floor((screen.Y - size) / 2))
 end
 
-function Board2D:reserve(pixels)
-	self.reserved = pixels
+function Board2D:reserve(pixels, corner)
+	self.reserved, self.corner = pixels, corner
 	self:fit()
 end
 

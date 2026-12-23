@@ -358,7 +358,7 @@ do
 	check("bot opens after the choice", attributes.Phase .. match:turnSide() .. #match.sans, "playingb1")
 end
 
--- Кнопка Play: перша вільна дошка зі зрадником, потім класична, потім відмова.
+-- Кнопки Play і Classic chess: спершу вільна дошка свого режиму, потім будь-яка вільна, потім відмова.
 do
 	local boards, seen = {}, {}
 	for index, mode in ipairs({ "classic", "traitor", "traitor" }) do
@@ -370,10 +370,26 @@ do
 	check("second press changes nothing", tostring(Match.quickPlay(boards, first)) .. seen[3].Phase, "trueidle")
 	Match.quickPlay(boards, newPlayer("Другий"))
 	Match.quickPlay(boards, newPlayer("Третій"))
-	check("then the next boards", seen[3].Phase .. seen[1].Phase, "choosingplaying")
+	check("then any board becomes a traitor board", seen[3].Phase .. seen[1].Phase .. seen[1].Mode, "choosingchoosingtraitor")
 	check("no free board", Match.quickPlay(boards, newPlayer("Четвертий")), false)
 	boards[2]:leave(first)
 	check("freed board works again", Match.quickPlay(boards, newPlayer("П'ятий")), true)
+end
+
+do
+	local boards, seen = {}, {}
+	for index, mode in ipairs({ "traitor", "classic", "traitor" }) do
+		boards[index], seen[index] = newMatch(mode)
+	end
+	local first, second = newPlayer("Перша"), newPlayer("Друга")
+	check("classic play finds a board", Match.quickPlay(boards, first, "classic"), true)
+	check("classic board comes first", seen[1].Phase .. seen[2].Phase .. seen[2].Mode .. seen[2].BlackName, "idleplayingclassicBot · Easy")
+	Match.quickPlay(boards, second, "classic")
+	check("a traitor board turns classic when needed", seen[1].Phase .. seen[1].Mode, "playingclassic")
+	boards[1]:leave(second)
+	check("and turns back afterwards", seen[1].Phase .. seen[1].Mode, "idletraitor")
+	Match.quickPlay(boards, second, "nonsense")
+	check("unknown mode means the usual game", seen[1].Phase .. seen[1].Mode, "choosingtraitor")
 end
 
 -- 5. Показ дошки: після кожного ходу фігури збігаються з позицією сервера без повного перерозставляння.

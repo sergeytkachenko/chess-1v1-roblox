@@ -49,10 +49,17 @@ local EASIER = { hard = "medium", medium = "easy" }
 local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
 local flat = Board2D.new() -- плоска дошка: показує ту саму партію картинками
 local hud, betray, choose, send, findMove
+
+local function showCamera(mode)
+	flat:setEnabled(mode == "flat")
+	hud:setFlat(mode == "flat")
+	hud:showToast(CAMERA_NAMES[mode], Chess.ROOK)
+end
+
 hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
-	play = function() action:FireServer("play") end,
+	play = function(mode) action:FireServer("play", mode) end,
 	bot = function(level) action:FireServer("bot", level) end,
 	leave = function() action:FireServer("leave") end,
 	resign = function() action:FireServer("resign") end,
@@ -67,14 +74,11 @@ hud = Hud.new({
 	reviewSolo = function() action:FireServer("soloReview") end,
 	reviewCall = function() action:FireServer("callReview") end,
 	voice = function(line) return Sounds.speak(line) end,
-	camera = function()
-		local mode = CameraRig.nextMode()
-		flat:setEnabled(mode == "flat")
-		hud:showToast(CAMERA_NAMES[mode], Chess.ROOK)
-	end,
-	reserve = function(pixels)
+	camera = function() showCamera(CameraRig.nextMode()) end,
+	flat = function() showCamera(CameraRig.toggleFlat()) end,
+	reserve = function(pixels, corner)
 		CameraRig.reserveRight(pixels)
-		flat:reserve(pixels)
+		flat:reserve(pixels, corner)
 	end,
 })
 

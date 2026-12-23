@@ -22,6 +22,7 @@ https://claude.ai/artifact/HDgih8EvvGSjSbpALuC2VN
 ## Де це в коді
 
 - Фігури й дошка: `art/board2d` (картинки) і `src/client/Board2D.lua`.
+- Кнопки «Classic chess» і 2D/3D є поки що лише в коді (`src/client/Hud.lua`), у дизайн-системі їх ще немає.
 - Вікна та їхні частини: `src/client/Hud.lua`, `src/client/HudKit.lua` (кольори — `Kit.colors`).
 - Звірята ботів: `src/client/Animals.lua`.
 - Розбір партії: `src/client/HudReview.lua`.

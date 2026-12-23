@@ -114,7 +114,8 @@ local ACTIONS = {
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)
 	if name == "play" then
-		if not Match.quickPlay(matches, player) then
+		local mode = ...
+		if not Match.quickPlay(matches, player, if type(mode) == "string" then mode else nil) then
 			notify(player, "All boards are busy. Try again in a minute!")
 		end
 		return

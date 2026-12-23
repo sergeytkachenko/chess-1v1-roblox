@@ -1313,7 +1313,8 @@ local ACTIONS = {
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)
 	if name == "play" then
-		if not Match.quickPlay(matches, player) then
+		local mode = ...
+		if not Match.quickPlay(matches, player, if type(mode) == "string" then mode else nil) then
 			notify(player, "All boards are busy. Try again in a minute!")
 		end
 		return
@@ -1419,22 +1420,26 @@ function Match.new(site, notify, tellTraitor, announce)
 	return self
 end
 
--- Кнопка «Play»: одразу садить за вільну дошку проти легкого бота, найкраще в режимі «Зрадник».
+-- Кнопки «Play» і «Classic chess»: одразу садять за вільну дошку проти легкого бота в режимі mode.
 -- Повертає false, якщо вільних дощок немає.
-function Match.quickPlay(matches, player)
+function Match.quickPlay(matches, player, mode)
 	if byPlayer[player] then
 		return true
 	end
-	for _, mode in ipairs({ "traitor", "classic" }) do
-		for _, match in ipairs(matches) do
-			if match.mode == mode and match.phase == "idle" then
-				match:join(player, "w")
-				match:addBot(player, "easy")
-				return true
-			end
+	local wanted = if mode and Config.MODE_NAMES[mode] then mode else "traitor"
+	local free
+	for _, match in ipairs(matches) do
+		if match.phase == "idle" and (not free or (match.mode == wanted and free.mode ~= wanted)) then
+			free = match
 		end
 	end
-	return false
+	if not free then
+		return false
+	end
+	free:join(player, "w")
+	free:applyMode(wanted)
+	free:addBot(player, "easy")
+	return true
 end
 
 ---------------------------------------------------------------------------
@@ -3141,10 +3146,17 @@ local EASIER = { hard = "medium", medium = "easy" }
 local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
 local flat = Board2D.new() -- плоска дошка: показує ту саму партію картинками
 local hud, betray, choose, send, findMove
+
+local function showCamera(mode)
+	flat:setEnabled(mode == "flat")
+	hud:setFlat(mode == "flat")
+	hud:showToast(CAMERA_NAMES[mode], Chess.ROOK)
+end
+
 hud = Hud.new({
 	betray = function() betray() end,
 	choose = function(square) choose(Chess.parseSquare(square)) end,
-	play = function() action:FireServer("play") end,
+	play = function(mode) action:FireServer("play", mode) end,
 	bot = function(level) action:FireServer("bot", level) end,
 	leave = function() action:FireServer("leave") end,
 	resign = function() action:FireServer("resign") end,
@@ -3159,14 +3171,11 @@ hud = Hud.new({
 	reviewSolo = function() action:FireServer("soloReview") end,
 	reviewCall = function() action:FireServer("callReview") end,
 	voice = function(line) return Sounds.speak(line) end,
-	camera = function()
-		local mode = CameraRig.nextMode()
-		flat:setEnabled(mode == "flat")
-		hud:showToast(CAMERA_NAMES[mode], Chess.ROOK)
-	end,
-	reserve = function(pixels)
+	camera = function() showCamera(CameraRig.nextMode()) end,
+	flat = function() showCamera(CameraRig.toggleFlat()) end,
+	reserve = function(pixels, corner)
 		CameraRig.reserveRight(pixels)
-		flat:reserve(pixels)
+		flat:reserve(pixels, corner)
 	end,
 })
 
@@ -3967,6 +3976,7 @@ function Board2D.new()
 		enabled = false, -- гравець увімкнув плоску дошку
 		visible = false, -- і зараз сидить за дошкою
 		reserved = 0, -- скільки пікселів праворуч займають вікна гри
+		corner = 0,
 		side = "w",
 		pieces = {}, -- [клітинка] = картинка фігури
 		targets = {},
@@ -4032,13 +4042,19 @@ function Board2D:fit()
 	local free = workspace.CurrentCamera.ViewportSize.X - self.reserved - self.gui.AbsolutePosition.X
 	free = math.max(math.min(free, screen.X), screen.Y / 2)
 	local size = math.max(8, math.floor(math.min(free, screen.Y)) - MARGIN * 2)
+	local left = (free - size) / 2
+	if (screen.Y - size) / 2 < self.corner then
+		local widest = free - self.corner
+		size = math.max(8, math.min(size, math.floor(widest) - MARGIN))
+		left = math.min((free - size) / 2, widest - size)
+	end
 	size -= size % 8 -- клітинки на цілих пікселях, без щілин
 	self.board.Size = UDim2.fromOffset(size, size)
-	self.board.Position = UDim2.fromOffset(math.floor((free - size) / 2), math.floor((screen.Y - size) / 2))
+	self.board.Position = UDim2.fromOffset(math.floor(left), math.floor((screen.Y - size) / 2))
 end
 
-function Board2D:reserve(pixels)
-	self.reserved = pixels
+function Board2D:reserve(pixels, corner)
+	self.reserved, self.corner = pixels, corner
 	self:fit()
 end
 
@@ -5219,13 +5235,14 @@ local RunService = game:GetService("RunService")
 
 local CameraRig = {}
 
-local MODES = { "angle", "flat", "top", "free" }
+local MODES = { "angle", "top", "free" }
 local PITCH = { angle = math.rad(57), flat = math.rad(89.9), top = math.rad(89.9) }
 local FIELD_OF_VIEW = 50
 local BOARD_HALF = 18.5 -- половина дошки разом з рамкою
 
 local origin, side
 local mode = 1
+local flat = false
 local reserved = 0 -- скільки пікселів праворуч займають вікна гри
 local SHAKE_TIME = 0.35
 local SHAKE_ANGLE = math.rad(0.7)
@@ -5234,9 +5251,13 @@ local shakeLeft = 0
 local closeUp -- { cframe, left }: на що дивимося зблизька і скільки ще секунд
 local saved -- звичайний кут огляду, щоб повернути його після гри
 
+function CameraRig.mode()
+	return if flat then "flat" else MODES[mode]
+end
+
 -- Відстань, з якої вся дошка вміщається в екран будь-якої форми, ліворуч від вікон гри.
 local function targetCFrame(camera)
-	local pitch = PITCH[MODES[mode]]
+	local pitch = PITCH[CameraRig.mode()]
 	local viewport = camera.ViewportSize
 	local tanV = math.tan(math.rad(FIELD_OF_VIEW) / 2)
 	local height = math.max(viewport.Y, 1)
@@ -5261,7 +5282,7 @@ end
 
 RunService:BindToRenderStep("ChessCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local camera = workspace.CurrentCamera
-	if not origin or MODES[mode] == "free" then
+	if not origin or CameraRig.mode() == "free" then
 		release(camera)
 		return
 	end
@@ -5288,9 +5309,7 @@ end
 
 function CameraRig.clear()
 	origin, side, closeUp = nil, nil, nil
-	if MODES[mode] ~= "flat" then -- плоску дошку гравець вибрав надовго, а камеру — на одну партію
-		mode = 1
-	end
+	mode = 1 -- плоску дошку гравець вибрав надовго, а камеру — на одну партію
 end
 
 function CameraRig.reserveRight(pixels)
@@ -5306,7 +5325,7 @@ end
 
 -- Показує фігуру зблизька з боку гравця. Вільну камеру й «Reduce Motion» не чіпаємо.
 function CameraRig.closeUp(position, seconds)
-	if not origin or MODES[mode] == "free" or GuiService.ReducedMotionEnabled then
+	if not origin or CameraRig.mode() == "free" or GuiService.ReducedMotionEnabled then
 		return
 	end
 	local behind = CFrame.Angles(0, if side == "w" then 0 else math.pi, 0)
@@ -5315,12 +5334,17 @@ function CameraRig.closeUp(position, seconds)
 end
 
 function CameraRig.nextMode()
-	mode = mode % #MODES + 1
-	return MODES[mode]
+	if flat then
+		flat = false
+	else
+		mode = mode % #MODES + 1
+	end
+	return CameraRig.mode()
 end
 
-function CameraRig.mode()
-	return MODES[mode]
+function CameraRig.toggleFlat()
+	flat = not flat
+	return CameraRig.mode()
 end
 
 return CameraRig
@@ -5667,6 +5691,8 @@ local COMPACT_BELOW = 620
 local WIDE = { compact = false, width = 332, pad = 16, gap = 12, margin = 24, card = 64 }
 local COMPACT = { compact = true, width = 248, pad = 14, gap = 8, margin = 16, card = 52 }
 
+local FLAT_KEY = { width = 48, height = 44, gap = 8 }
+
 local function sign(side)
 	return if side == "w" then 1 else -1
 end
@@ -5677,16 +5703,17 @@ local MODE_NOTES = {
 	classic = "No traitors. Just chess.",
 }
 
--- handlers: play(), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), betray(),
+-- handlers: play(mode), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), flat(), betray(),
 -- mode(mode) — інший режим дошки, review() — відкрити розбір партії,
 -- reviewJoin(), reviewDecline(), reviewStep(півхід), reviewLead(), reviewSolo(), reviewCall() — спільний розбір,
 -- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає тривалість репліки в секундах або nil, якщо голосу немає,
--- reserve(pixels) — скільки місця праворуч займають вікна, щоб дошка стала лівіше.
+-- reserve(pixels, corner) — скільки місця праворуч займають вікна, щоб дошка стала лівіше, і який кут зайняла кнопка 2D.
 function Hud.new(handlers)
 	local self = setmetatable({
 		handlers = handlers,
 		clocks = { -1, -1 },
 		faces = true, -- чи показувати обличчя суперника
+		flat = false,
 		voice = true, -- чи озвучувати тренера
 	}, Hud)
 	self.gui = make("ScreenGui", {
@@ -5726,7 +5753,8 @@ function Hud:fit()
 	self.call.Position = UDim2.new(0, self.boardMiddle, 1, -92 * scale) -- над повідомленнями
 	-- Виріз камери праворуч теж не для дошки.
 	local cutout = workspace.CurrentCamera.ViewportSize.X - self.gui.AbsolutePosition.X - screen.X
-	self.handlers.reserve(taken + math.max(0, cutout))
+	self.flatKey.Position = UDim2.new(1, layout.margin - taken - FLAT_KEY.gap, 0, FLAT_KEY.gap)
+	self.handlers.reserve(taken + math.max(0, cutout), FLAT_KEY.width * scale + FLAT_KEY.gap * 2)
 end
 
 function Hud:build()
@@ -5744,6 +5772,7 @@ function Hud:build()
 	self:buildMatch()
 	self:buildResult()
 	self:buildReview()
+	self:buildFlatKey()
 	self:buildCall()
 	self:buildPromotion()
 	self:buildScene()
@@ -5928,7 +5957,7 @@ function Hud:buildHome()
 		end, function()
 			self:invite()
 		end)
-		self.handlers.play()
+		self.handlers.play("traitor")
 	end, {
 		font = "title",
 		size = if small then 34 else 42,
@@ -5942,11 +5971,30 @@ function Hud:buildHome()
 		Kit.label("strong", if small then 14 else 16, colors.lilac, "One of their pieces works for you!", {
 			TextXAlignment = CENTER,
 		}),
+		Kit.button("Classic chess", colors.card, if small then 44 else 48, function()
+			self.handlers.play("classic")
+		end, { size = if small then 17 else 19 }),
 	}, 12, {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, if small then -10 else -24),
 		Size = UDim2.fromOffset(if small then 230 else 300, 0),
 	}, 6)
+end
+
+function Hud:buildFlatKey()
+	self.flatKey = Kit.button("", colors.panel, FLAT_KEY.height, function() self.handlers.flat() end, { size = 18 })
+	self.flatKey.Name = "FlatKey"
+	self.flatKey.AnchorPoint = Vector2.new(1, 0)
+	self.flatKey.Size = UDim2.fromOffset(FLAT_KEY.width, FLAT_KEY.height)
+	self.flatKey.Visible = false
+	self.flatKey.Parent = self.gui
+	self:addScale(self.flatKey)
+	self:setFlat(self.flat)
+end
+
+function Hud:setFlat(flat)
+	self.flat = flat
+	self.flatKey.Text = if flat then "3D" else "2D"
 end
 
 function Hud:buildWaiting()
@@ -6582,7 +6630,7 @@ function Hud:showToast(message, piece)
 	self.toastToken = token
 	local x = if self.view then UDim.new(0, self.boardMiddle) else UDim.new(0.5, 0)
 	-- Не на дошці внизу стоїть кнопка Play, тож напис з'являється над нею.
-	local lift = if self.view then 20 else 155 * self.scales[1].Scale
+	local lift = if self.view then 20 else 210 * self.scales[1].Scale
 	local shown, hidden = UDim2.new(x, UDim.new(1, -lift)), UDim2.new(x, UDim.new(1, 120))
 	toast.Position = hidden
 	toast.Visible = true
@@ -6997,7 +7045,7 @@ function Hud:open(window)
 	end
 	if last == self.home then
 		HudMotions.stop("play")
-		self:slide(last, 0, 170, 0.3, true)
+		self:slide(last, 0, 225, 0.3, true)
 	elseif last and last == self.match and self.scene then
 		self:slide(last, 420, 0, 0.35, true)
 	elseif last then
@@ -7006,7 +7054,7 @@ function Hud:open(window)
 	end
 
 	if window == self.home then
-		self:slide(window, 0, 150, 0.45)
+		self:slide(window, 0, 205, 0.45)
 		self:invite()
 	elseif window == self.picking then
 		self:slide(window, 420, 0, 0.4)
@@ -7056,6 +7104,7 @@ function Hud:render(view)
 		over = if view and view.review then self.review else self.result,
 	}
 	self:open(if phase then windows[phase] else self.home)
+	self.flatKey.Visible = (phase and windows[phase]) ~= nil
 	local caller = if phase == "over" then view.call else nil
 	self.call.Visible = caller ~= nil
 	if caller then
