@@ -31,6 +31,8 @@ local COMPACT_BELOW = 620
 local WIDE = { compact = false, width = 332, pad = 16, gap = 12, margin = 24, card = 64 }
 local COMPACT = { compact = true, width = 248, pad = 14, gap = 8, margin = 16, card = 52 }
 
+local FLAT_KEY = { width = 48, height = 44, gap = 8 }
+
 local function sign(side)
 	return if side == "w" then 1 else -1
 end
@@ -41,16 +43,17 @@ local MODE_NOTES = {
 	classic = "No traitors. Just chess.",
 }
 
--- handlers: play(), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), betray(),
+-- handlers: play(mode), bot(level), choose(square), leave(), resign(), draw(), rematch(level), camera(), flat(), betray(),
 -- mode(mode) — інший режим дошки, review() — відкрити розбір партії,
 -- reviewJoin(), reviewDecline(), reviewStep(півхід), reviewLead(), reviewSolo(), reviewCall() — спільний розбір,
 -- voice(репліка або nil) — озвучити тренера чи замовкнути; повертає тривалість репліки в секундах або nil, якщо голосу немає,
--- reserve(pixels) — скільки місця праворуч займають вікна, щоб дошка стала лівіше.
+-- reserve(pixels, corner) — скільки місця праворуч займають вікна, щоб дошка стала лівіше, і який кут зайняла кнопка 2D.
 function Hud.new(handlers)
 	local self = setmetatable({
 		handlers = handlers,
 		clocks = { -1, -1 },
 		faces = true, -- чи показувати обличчя суперника
+		flat = false,
 		voice = true, -- чи озвучувати тренера
 	}, Hud)
 	self.gui = make("ScreenGui", {
@@ -90,7 +93,8 @@ function Hud:fit()
 	self.call.Position = UDim2.new(0, self.boardMiddle, 1, -92 * scale) -- над повідомленнями
 	-- Виріз камери праворуч теж не для дошки.
 	local cutout = workspace.CurrentCamera.ViewportSize.X - self.gui.AbsolutePosition.X - screen.X
-	self.handlers.reserve(taken + math.max(0, cutout))
+	self.flatKey.Position = UDim2.new(1, layout.margin - taken - FLAT_KEY.gap, 0, FLAT_KEY.gap)
+	self.handlers.reserve(taken + math.max(0, cutout), FLAT_KEY.width * scale + FLAT_KEY.gap * 2)
 end
 
 function Hud:build()
@@ -108,6 +112,7 @@ function Hud:build()
 	self:buildMatch()
 	self:buildResult()
 	self:buildReview()
+	self:buildFlatKey()
 	self:buildCall()
 	self:buildPromotion()
 	self:buildScene()
@@ -292,7 +297,7 @@ function Hud:buildHome()
 		end, function()
 			self:invite()
 		end)
-		self.handlers.play()
+		self.handlers.play("traitor")
 	end, {
 		font = "title",
 		size = if small then 34 else 42,
@@ -306,11 +311,30 @@ function Hud:buildHome()
 		Kit.label("strong", if small then 14 else 16, colors.lilac, "One of their pieces works for you!", {
 			TextXAlignment = CENTER,
 		}),
+		Kit.button("Classic chess", colors.card, if small then 44 else 48, function()
+			self.handlers.play("classic")
+		end, { size = if small then 17 else 19 }),
 	}, 12, {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, if small then -10 else -24),
 		Size = UDim2.fromOffset(if small then 230 else 300, 0),
 	}, 6)
+end
+
+function Hud:buildFlatKey()
+	self.flatKey = Kit.button("", colors.panel, FLAT_KEY.height, function() self.handlers.flat() end, { size = 18 })
+	self.flatKey.Name = "FlatKey"
+	self.flatKey.AnchorPoint = Vector2.new(1, 0)
+	self.flatKey.Size = UDim2.fromOffset(FLAT_KEY.width, FLAT_KEY.height)
+	self.flatKey.Visible = false
+	self.flatKey.Parent = self.gui
+	self:addScale(self.flatKey)
+	self:setFlat(self.flat)
+end
+
+function Hud:setFlat(flat)
+	self.flat = flat
+	self.flatKey.Text = if flat then "3D" else "2D"
 end
 
 function Hud:buildWaiting()
@@ -946,7 +970,7 @@ function Hud:showToast(message, piece)
 	self.toastToken = token
 	local x = if self.view then UDim.new(0, self.boardMiddle) else UDim.new(0.5, 0)
 	-- Не на дошці внизу стоїть кнопка Play, тож напис з'являється над нею.
-	local lift = if self.view then 20 else 155 * self.scales[1].Scale
+	local lift = if self.view then 20 else 210 * self.scales[1].Scale
 	local shown, hidden = UDim2.new(x, UDim.new(1, -lift)), UDim2.new(x, UDim.new(1, 120))
 	toast.Position = hidden
 	toast.Visible = true
@@ -1361,7 +1385,7 @@ function Hud:open(window)
 	end
 	if last == self.home then
 		HudMotions.stop("play")
-		self:slide(last, 0, 170, 0.3, true)
+		self:slide(last, 0, 225, 0.3, true)
 	elseif last and last == self.match and self.scene then
 		self:slide(last, 420, 0, 0.35, true)
 	elseif last then
@@ -1370,7 +1394,7 @@ function Hud:open(window)
 	end
 
 	if window == self.home then
-		self:slide(window, 0, 150, 0.45)
+		self:slide(window, 0, 205, 0.45)
 		self:invite()
 	elseif window == self.picking then
 		self:slide(window, 420, 0, 0.4)
@@ -1420,6 +1444,7 @@ function Hud:render(view)
 		over = if view and view.review then self.review else self.result,
 	}
 	self:open(if phase then windows[phase] else self.home)
+	self.flatKey.Visible = (phase and windows[phase]) ~= nil
 	local caller = if phase == "over" then view.call else nil
 	self.call.Visible = caller ~= nil
 	if caller then

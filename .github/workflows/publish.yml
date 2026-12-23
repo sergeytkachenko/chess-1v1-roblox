@@ -11,6 +11,7 @@ permissions:
 
 env:
   PLACE_ID: 94036357263849
+  UNIVERSE_ID: 10789375874
   LUAU_URL: https://github.com/luau-lang/luau/releases/download/0.751/luau-windows.zip
   LUAU_SHA256: 07381c4c45006cbf4e26082729163ad89a7dea41430430c5dbb1322ab99e1752
 
@@ -36,7 +37,10 @@ jobs:
       - name: Test
         run: ./tests/run.ps1 -Luau "$env:RUNNER_TEMP\luau\luau.exe" -OutputDirectory "$env:RUNNER_TEMP\chess-tests"
       - name: Test publishing
-        run: ./tests/publish.ps1
+        run: |
+          ./tests/publish.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./tests/describe.ps1
       - name: Build
         run: ./build.ps1
       - name: Upload the game for Studio
@@ -73,6 +77,11 @@ jobs:
       - name: ${{ steps.publish.outputs.result || 'Result' }}
         if: always() && steps.publish.outputs.result
         run: if ('${{ steps.publish.outcome }}' -ne 'success') { exit 1 }
+      - name: Update the game description
+        continue-on-error: true
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: ./tools/describe.ps1
 
   tag:
     needs: publish

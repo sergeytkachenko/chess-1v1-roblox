@@ -59,22 +59,26 @@ function Match.new(site, notify, tellTraitor, announce)
 	return self
 end
 
--- Кнопка «Play»: одразу садить за вільну дошку проти легкого бота, найкраще в режимі «Зрадник».
+-- Кнопки «Play» і «Classic chess»: одразу садять за вільну дошку проти легкого бота в режимі mode.
 -- Повертає false, якщо вільних дощок немає.
-function Match.quickPlay(matches, player)
+function Match.quickPlay(matches, player, mode)
 	if byPlayer[player] then
 		return true
 	end
-	for _, mode in ipairs({ "traitor", "classic" }) do
-		for _, match in ipairs(matches) do
-			if match.mode == mode and match.phase == "idle" then
-				match:join(player, "w")
-				match:addBot(player, "easy")
-				return true
-			end
+	local wanted = if mode and Config.MODE_NAMES[mode] then mode else "traitor"
+	local free
+	for _, match in ipairs(matches) do
+		if match.phase == "idle" and (not free or (match.mode == wanted and free.mode ~= wanted)) then
+			free = match
 		end
 	end
-	return false
+	if not free then
+		return false
+	end
+	free:join(player, "w")
+	free:applyMode(wanted)
+	free:addBot(player, "easy")
+	return true
 end
 
 ---------------------------------------------------------------------------
