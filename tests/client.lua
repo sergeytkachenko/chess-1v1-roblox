@@ -53,8 +53,8 @@ local match = Match.new({ mode = "traitor", model = model, seats = seats, status
 	if player == me then REMOTES.Toast.OnClientEvent:Fire(text) end
 end, function(player, gameId, square)
 	if player == me then REMOTES.Traitor.OnClientEvent:Fire(gameId, square) end
-end, function() end, function(player, gameId, topic, better)
-	if player == me then REMOTES.Coach.OnClientEvent:Fire(gameId, topic, better) end
+end, function() end, function(player, gameId, topic, better, adviceAt)
+	if player == me then REMOTES.Coach.OnClientEvent:Fire(gameId, topic, better, adviceAt) end
 end)
 -- Ті самі назви команд, що й у server/Main.lua.
 local ACTIONS = { rematch = "askRematch", draw = "offerDraw", bot = "addBot", puzzleHint = "hintPuzzle" }
@@ -922,6 +922,25 @@ do
 	check("the coach shows a better move", shown("Better: Nf3") ~= nil, true)
 	check("a mistake is explained", says("en", "mistake"), true)
 	taughtSince()
+
+	local coach = REMOTES.Coach.OnClientEvent
+	coach:Fire(match.gameId, "habit", "", #match.sans)
+	FLUSH()
+	check("advice does not cut the coach off", taughtSince() .. tostring(says("en", "mistake")), "true")
+	LATER(10)
+	FLUSH()
+	check("advice sounds after the previous line", taughtSince() .. tostring(says("en", "habit")), "en habittrue")
+	coach:Fire(match.gameId, "habit", "", #match.sans - 1)
+	LATER(10)
+	FLUSH()
+	check("outdated advice is dropped", taughtSince(), "")
+	coach:Fire(match.gameId, "habit", "", #match.sans)
+	coach:Fire(match.gameId, "mistake", "")
+	FLUSH()
+	check("a comment on a new move sounds at once", taughtSince(), "en mistake")
+	LATER(10)
+	FLUSH()
+	check("and replaces the waiting advice", taughtSince(), "")
 
 	match:resign(me)
 	FLUSH()

@@ -58,7 +58,7 @@ end
 
 -- Голос тренера: одна репліка за раз, нова обриває попередню. name: nil — замовкнути.
 -- Повертає, скільки секунд звучатиме репліка, або nil, якщо голосу для неї немає.
-local lessons, lesson = {}, nil
+local lessons, lesson, lessonEnds = {}, nil, 0
 local coach -- один Sound на всі репліки, тож файл завантажується лише раз
 function Sounds.speak(name)
 	if coach then
@@ -132,7 +132,12 @@ function Sounds.teach(language, topic, variant)
 	lesson.PlaybackRegion = NumberRange.new(start, stop)
 	lesson.TimePosition = start
 	lesson:Play()
+	lessonEnds = os.clock() + stop - start
 	return stop - start
+end
+
+function Sounds.lessonLeft()
+	return if lesson then math.max(0, lessonEnds - os.clock()) else 0
 end
 
 return Sounds

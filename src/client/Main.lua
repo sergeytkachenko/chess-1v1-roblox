@@ -814,13 +814,34 @@ function switchLanguage()
 	scheduleRefresh()
 end
 
-remotes:WaitForChild("Coach").OnClientEvent:Connect(function(gameId, topic, better)
+local function hearCoach(gameId, topic, better)
 	lesson = { gameId = gameId, key = lesson.key + 1, topic = topic, variant = pickPhrase(topic), better = better }
 	if ENDINGS[topic] then
 		hud:sayGoodbye({ language = lessonLanguage, topic = topic, variant = lesson.variant })
 	else
 		scheduleRefresh()
 	end
+end
+
+local function movesPlayed()
+	local _, count = string.gsub(mine.model:GetAttribute("Moves"), "%S+", "")
+	return count
+end
+
+local lastAdvice
+remotes:WaitForChild("Coach").OnClientEvent:Connect(function(gameId, topic, better, adviceAt)
+	local advice = {}
+	lastAdvice = advice
+	local left = if adviceAt and gameId == lesson.gameId then Sounds.lessonLeft() else 0
+	if left == 0 then
+		hearCoach(gameId, topic, better)
+		return
+	end
+	task.delay(left, function()
+		if lastAdvice == advice and mine and mine.gameId == gameId and movesPlayed() == adviceAt then
+			hearCoach(gameId, topic, better)
+		end
+	end)
 end)
 
 -- Зрада на дошці view: на своїй грає ціла сцена, а хто гуляє поруч, чує її тихіше.

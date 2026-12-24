@@ -9,6 +9,7 @@ import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 
 ROOT = Path(__file__).resolve().parent.parent
 VOICES = ROOT / "sounds/lesson"
@@ -76,10 +77,14 @@ def main():
     prints = {path: hashlib.sha256(path.read_bytes()).hexdigest() for paths in files.values() for path in paths}
     fresh = [path for path, digest in prints.items() if digest not in uploaded]
 
+    saving = Lock()
+
     def publish(path):
-        uploaded[prints[path]] = send(path)
-        UPLOADED.write_text(json.dumps(uploaded, indent="\t") + "\n")
-        print(f"{path.name}  {uploaded[prints[path]]}", flush=True)
+        asset = send(path)
+        with saving:
+            uploaded[prints[path]] = asset
+            UPLOADED.write_text(json.dumps(uploaded, indent="\t") + "\n")
+            print(f"{path.name}  {asset}", flush=True)
 
     if fresh:
         publish(fresh[0])

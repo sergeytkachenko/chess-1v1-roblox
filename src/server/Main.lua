@@ -33,8 +33,8 @@ local function tellTraitor(player, gameId, sq)
 	traitorRemote:FireClient(player, gameId, sq)
 end
 
-local function tellCoach(player, gameId, topic, better)
-	coachRemote:FireClient(player, gameId, topic, better)
+local function tellCoach(player, gameId, topic, better, adviceAt)
+	coachRemote:FireClient(player, gameId, topic, better, adviceAt)
 end
 
 -- Новина для тих, хто не за дошкою: гравцям вона закривала б власну партію.

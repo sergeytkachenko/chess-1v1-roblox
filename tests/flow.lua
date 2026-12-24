@@ -44,8 +44,8 @@ local function newMatch(mode)
 		secrets[player] = square
 	end, function(text)
 		news[#news + 1] = text
-	end, function(player, _, topic, better)
-		lessons[#lessons + 1] = { player = player, topic = topic, better = better }
+	end, function(player, _, topic, better, adviceAt)
+		lessons[#lessons + 1] = { player = player, topic = topic, better = better, adviceAt = adviceAt }
 	end)
 	return match, attributes, site
 end
@@ -483,11 +483,22 @@ do
 	play(match, { w = learner }, "e2e4")
 	task.wait = wait
 	check("the coach comments the first move", lessons[2].topic, "center")
+	check("a comment interrupts the coach", lessons[2].adviceAt, nil)
+	do
+		local onTurn, known = LiveCoach.onTurn, #lessons
+		LiveCoach.onTurn = function() return "habit" end
+		match:coachTurn()
+		LiveCoach.onTurn = onTurn
+		check("advice waits for the coach to finish", lessons[known + 1].topic .. lessons[known + 1].adviceAt, "habit2")
+		table.remove(lessons)
+	end
 	check("the coach does not wait to comment", waited, 0)
 	check("the bot still answers", #match.sans, 2)
 	local known = #lessons
 	match:resign(learner)
 	check("the coach comments the result", lessons[known + 1].topic .. #lessons - known, "loss1")
+	match:askRematch(learner)
+	check("the learner keeps white in the next lesson", match:sideOf(learner) .. match.phase .. lessons[#lessons].topic, "wplayingwelcome")
 	match:leave(learner)
 	check("the lesson ends with the learner", tostring(seen.Coached) .. seen.Phase .. seen.Mode, "falseidletraitor")
 

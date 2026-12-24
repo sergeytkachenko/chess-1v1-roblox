@@ -633,10 +633,10 @@ function Match:startLesson()
 	self:coachSays("welcome")
 end
 
-function Match:coachSays(topic, better)
+function Match:coachSays(topic, better, adviceAt)
 	local lesson = self.lesson
 	if topic and lesson and self.tellCoach then
-		self.tellCoach(lesson.player, self.gameId, topic, better or "")
+		self.tellCoach(lesson.player, self.gameId, topic, better or "", adviceAt)
 	end
 end
 
@@ -710,7 +710,8 @@ function Match:coachTurn()
 			return
 		end
 		lesson.score, lesson.wanted, lesson.judged = score, wanted, count
-		self:coachSays(LiveCoach.onTurn(lesson.memory, state, wanted))
+		local topic, better = LiveCoach.onTurn(lesson.memory, state, wanted)
+		self:coachSays(topic, better, #self.sans)
 	end)
 end
 
@@ -770,7 +771,9 @@ function Match:askRematch(player, level)
 	end
 
 	-- У новій партії міняємося кольорами.
-	self.seats.w, self.seats.b = self.seats.b, self.seats.w
+	if not self.coached then
+		self.seats.w, self.seats.b = self.seats.b, self.seats.w
+	end
 	for _, seat in pairs(self.seats) do
 		if seat.player then
 			self:seatCharacter(seat.player)

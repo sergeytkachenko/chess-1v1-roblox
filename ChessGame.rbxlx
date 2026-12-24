@@ -3424,8 +3424,8 @@ local function tellTraitor(player, gameId, sq)
 	traitorRemote:FireClient(player, gameId, sq)
 end
 
-local function tellCoach(player, gameId, topic, better)
-	coachRemote:FireClient(player, gameId, topic, better)
+local function tellCoach(player, gameId, topic, better, adviceAt)
+	coachRemote:FireClient(player, gameId, topic, better, adviceAt)
 end
 
 -- Новина для тих, хто не за дошкою: гравцям вона закривала б власну партію.
@@ -4209,10 +4209,10 @@ function Match:startLesson()
 	self:coachSays("welcome")
 end
 
-function Match:coachSays(topic, better)
+function Match:coachSays(topic, better, adviceAt)
 	local lesson = self.lesson
 	if topic and lesson and self.tellCoach then
-		self.tellCoach(lesson.player, self.gameId, topic, better or "")
+		self.tellCoach(lesson.player, self.gameId, topic, better or "", adviceAt)
 	end
 end
 
@@ -4286,7 +4286,8 @@ function Match:coachTurn()
 			return
 		end
 		lesson.score, lesson.wanted, lesson.judged = score, wanted, count
-		self:coachSays(LiveCoach.onTurn(lesson.memory, state, wanted))
+		local topic, better = LiveCoach.onTurn(lesson.memory, state, wanted)
+		self:coachSays(topic, better, #self.sans)
 	end)
 end
 
@@ -4346,7 +4347,9 @@ function Match:askRematch(player, level)
 	end
 
 	-- У новій партії міняємося кольорами.
-	self.seats.w, self.seats.b = self.seats.b, self.seats.w
+	if not self.coached then
+		self.seats.w, self.seats.b = self.seats.b, self.seats.w
+	end
 	for _, seat in pairs(self.seats) do
 		if seat.player then
 			self:seatCharacter(seat.player)
@@ -9337,13 +9340,34 @@ function switchLanguage()
 	scheduleRefresh()
 end
 
-remotes:WaitForChild("Coach").OnClientEvent:Connect(function(gameId, topic, better)
+local function hearCoach(gameId, topic, better)
 	lesson = { gameId = gameId, key = lesson.key + 1, topic = topic, variant = pickPhrase(topic), better = better }
 	if ENDINGS[topic] then
 		hud:sayGoodbye({ language = lessonLanguage, topic = topic, variant = lesson.variant })
 	else
 		scheduleRefresh()
 	end
+end
+
+local function movesPlayed()
+	local _, count = string.gsub(mine.model:GetAttribute("Moves"), "%S+", "")
+	return count
+end
+
+local lastAdvice
+remotes:WaitForChild("Coach").OnClientEvent:Connect(function(gameId, topic, better, adviceAt)
+	local advice = {}
+	lastAdvice = advice
+	local left = if adviceAt and gameId == lesson.gameId then Sounds.lessonLeft() else 0
+	if left == 0 then
+		hearCoach(gameId, topic, better)
+		return
+	end
+	task.delay(left, function()
+		if lastAdvice == advice and mine and mine.gameId == gameId and movesPlayed() == adviceAt then
+			hearCoach(gameId, topic, better)
+		end
+	end)
 end)
 
 -- Зрада на дошці view: на своїй грає ціла сцена, а хто гуляє поруч, чує її тихіше.
@@ -14624,7 +14648,7 @@ end
 
 -- Голос тренера: одна репліка за раз, нова обриває попередню. name: nil — замовкнути.
 -- Повертає, скільки секунд звучатиме репліка, або nil, якщо голосу для неї немає.
-local lessons, lesson = {}, nil
+local lessons, lesson, lessonEnds = {}, nil, 0
 local coach -- один Sound на всі репліки, тож файл завантажується лише раз
 function Sounds.speak(name)
 	if coach then
@@ -14698,7 +14722,12 @@ function Sounds.teach(language, topic, variant)
 	lesson.PlaybackRegion = NumberRange.new(start, stop)
 	lesson.TimePosition = start
 	lesson:Play()
+	lessonEnds = os.clock() + stop - start
 	return stop - start
+end
+
+function Sounds.lessonLeft()
+	return if lesson then math.max(0, lessonEnds - os.clock()) else 0
 end
 
 return Sounds
