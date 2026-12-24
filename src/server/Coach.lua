@@ -9,10 +9,10 @@ local ChessAI = require(script.Parent.ChessAI)
 local Coach = {}
 
 -- На стільки сотих пішака найкращий хід має поліпшити позицію, щоб його варто було відзначити.
-local GAIN = 150
+Coach.GAIN = 150
 
 -- Оцінка позиції для того, чий хід, і його найкращий хід. Без оцінки — розбір скасовано.
-local function judge(state, options)
+function Coach.judge(state, options)
 	if #Chess.legalMoves(state) == 0 then
 		return if Chess.inCheck(state) then -Review.MATE else 0
 	end
@@ -30,7 +30,7 @@ end
 function Coach.analyse(plies, options)
 	local state = Chess.new()
 	local marks, evals, better = {}, {}, {}
-	local score, best = judge(state, options)
+	local score, best = Coach.judge(state, options)
 	local lastCapture -- куди щойно били: відповідь на тій самій клітинці — звичайний розмін, а не знахідка
 	for index, ply in ipairs(plies) do
 		if not score then
@@ -45,7 +45,7 @@ function Coach.analyse(plies, options)
 		evals[index] = math.round(before * state.turn)
 
 		Review.apply(state, ply)
-		score, best = judge(state, options)
+		score, best = Coach.judge(state, options)
 		if not score then
 			return nil
 		end
@@ -55,7 +55,7 @@ function Coach.analyse(plies, options)
 			mark = "t"
 		elseif move ~= wanted then
 			mark = Review.grade(before, -score)
-		elseif score == -Review.MATE or (before - calm >= GAIN and target ~= lastCapture) then
+		elseif score == -Review.MATE or (before - calm >= Coach.GAIN and target ~= lastCapture) then
 			mark = "b"
 		end
 		marks[index] = mark

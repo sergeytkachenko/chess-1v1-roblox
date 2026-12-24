@@ -33,6 +33,8 @@ $workspace = New-Item3D 'Workspace' 'Workspace' '<bool name="StreamingEnabled">f
 $shared = New-Item3D 'Folder' 'Shared' '' (
     (New-ScriptItem 'ModuleScript' 'Chess' 'src\shared\Chess.lua') +
     (New-ScriptItem 'ModuleScript' 'Config' 'src\shared\Config.lua') +
+    (New-ScriptItem 'ModuleScript' 'CoachVoice' 'src\shared\CoachVoice.lua') +
+    (New-ScriptItem 'ModuleScript' 'Phrases' 'src\shared\Phrases.lua') +
     (New-ScriptItem 'ModuleScript' 'PieceBuilder' 'src\shared\PieceBuilder.lua') +
     (New-ScriptItem 'ModuleScript' 'Review' 'src\shared\Review.lua'))
 $replicated = New-Item3D 'ReplicatedStorage' 'ReplicatedStorage' '' $shared
@@ -43,6 +45,7 @@ $server = New-Item3D 'Folder' 'ChessServer' '' (
     (New-ScriptItem 'ModuleScript' 'ChessAI' 'src\server\ChessAI.lua') +
     (New-ScriptItem 'ModuleScript' 'Coach' 'src\server\Coach.lua') +
     (New-ScriptItem 'ModuleScript' 'Funnel' 'src\server\Funnel.lua') +
+    (New-ScriptItem 'ModuleScript' 'LiveCoach' 'src\server\LiveCoach.lua') +
     (New-ScriptItem 'ModuleScript' 'MapBuilder' 'src\server\MapBuilder.lua') +
     (New-ScriptItem 'ModuleScript' 'PuzzleData' 'src\server\PuzzleData.lua') +
     (New-ScriptItem 'ModuleScript' 'Puzzles' 'src\server\Puzzles.lua') +
@@ -60,6 +63,7 @@ $client = New-Item3D 'Folder' 'ChessClient' '' (
     (New-ScriptItem 'ModuleScript' 'Hud' 'src\client\Hud.lua') +
     (New-ScriptItem 'ModuleScript' 'HudKit' 'src\client\HudKit.lua') +
     (New-ScriptItem 'ModuleScript' 'HudMotions' 'src\client\HudMotions.lua') +
+    (New-ScriptItem 'ModuleScript' 'HudLesson' 'src\client\HudLesson.lua') +
     (New-ScriptItem 'ModuleScript' 'HudPuzzle' 'src\client\HudPuzzle.lua') +
     (New-ScriptItem 'ModuleScript' 'HudReview' 'src\client\HudReview.lua') +
     (New-ScriptItem 'ModuleScript' 'HudTime' 'src\client\HudTime.lua') +

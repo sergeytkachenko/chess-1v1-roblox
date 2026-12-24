@@ -146,7 +146,7 @@ LOCAL_PLAYER.UserId, LOCAL_PLAYER.DisplayName, LOCAL_PLAYER.Character = 1, "Я",
 newInstance("PlayerGui", "PlayerGui", LOCAL_PLAYER)
 
 local REMOTES = newInstance("Folder", "Remotes")
-for _, name in ipairs({ "Action", "Toast", "Traitor" }) do
+for _, name in ipairs({ "Action", "Toast", "Traitor", "Coach" }) do
 	newInstance("RemoteEvent", name, REMOTES).OnClientEvent = newSignal()
 	rawset(REMOTES, name, REMOTES:FindFirstChild(name))
 end
@@ -166,11 +166,22 @@ workspace.CurrentCamera = newInstance("Camera")
 workspace.CurrentCamera.ViewportSize = { X = 1280, Y = 720 }
 local boardsFolder = newInstance("Folder", "Boards", workspace)
 
+local PRELOADED = {}
 local game = {
 	GetService = function(_, name)
 		if name == "RunService" then return RunService end
 		if name == "GuiService" then return GUI_SERVICE end
+		if name == "LocalizationService" then return { RobloxLocaleId = "en-us" } end
 		if name == "UserInputService" then return USER_INPUT end
+		if name == "ContentProvider" then
+			return {
+				PreloadAsync = function(_, items)
+					for _, item in ipairs(items) do
+						PRELOADED[#PRELOADED + 1] = if type(item) == "table" then item.SoundId else item
+					end
+				end,
+			}
+		end
 		if name == "ReplicatedStorage" then return ReplicatedStorage end
 		if name == "Players" then return { LocalPlayer = LOCAL_PLAYER } end
 		return STUB

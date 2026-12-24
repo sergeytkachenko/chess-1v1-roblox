@@ -9,13 +9,16 @@ More than 2,000 chess puzzles. Find the best move, ask for a hint, and get harde
 CLASSIC CHESS
 Just want regular chess? Press "Classic chess" and play right away. No traitors.
 
+LEARN WITH THE COACH
+A talking coach comments on your moves, warns you about threats and gives advice. In English, Ukrainian and Spanish.
+
 - Play 1v1 against a friend or anyone on the server
 - Or against an easy, medium or hard bot
-- Switch between the 3D and 2D board with one button
-- Go through every move with a talking coach after the game, alone or with your opponent
+- Switch between 3D and 2D boards
+- Go through every move with the coach after the game
 - Drag pieces and plan your next move while your opponent thinks
-- Pick your time: from 1 minute to 30, your own custom time, or no clock at all
+- Pick your time: 1 to 30 minutes, custom, or no clock
 
-New to chess? Start with the easy bot!
+New to chess? Start with the coach!
 
 👍 Like and ⭐ favorite the game to see new updates!

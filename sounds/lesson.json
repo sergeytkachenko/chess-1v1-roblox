@@ -1,0 +1,181 @@
+{
+  "model_id": "eleven_v4",
+  "rate": 24000,
+  "settings": {
+    "stability": 0.3,
+    "similarity_boost": 0.75
+  },
+  "voices": {
+    "en": {
+      "id": "pqHfZKP75CvOlQylNhV4",
+      "name": "Bill"
+    },
+    "uk": {
+      "id": "GVRiwBELe0czFUAJj0nX",
+      "name": "Anton"
+    },
+    "es": {
+      "id": "cjVigY5qzO86Huf0OWal",
+      "name": "Eric"
+    }
+  },
+  "moods": {
+    "welcome": [
+      "cheerful",
+      "warmly",
+      "excited"
+    ],
+    "win": [
+      "excited",
+      "laughs happily",
+      "proud"
+    ],
+    "loss": [
+      "gently",
+      "sympathetic",
+      "encouraging"
+    ],
+    "draw": [
+      "surprised",
+      "warmly"
+    ],
+    "missed_mate": [
+      "gasps",
+      "disappointed",
+      "amazed"
+    ],
+    "mate_danger": [
+      "alarmed",
+      "worried",
+      "urgent"
+    ],
+    "hang": [
+      "sighs",
+      "worried",
+      "sympathetic"
+    ],
+    "blunder": [
+      "gasps",
+      "shocked",
+      "dismayed"
+    ],
+    "mistake": [
+      "sighs",
+      "concerned",
+      "gently"
+    ],
+    "inaccuracy": [
+      "thoughtful",
+      "curious",
+      "gently"
+    ],
+    "best": [
+      "amazed",
+      "excited",
+      "proud"
+    ],
+    "win_piece": [
+      "delighted",
+      "excited",
+      "mischievously"
+    ],
+    "recapture": [
+      "confident",
+      "satisfied"
+    ],
+    "castled": [
+      "relieved",
+      "pleased"
+    ],
+    "promoted": [
+      "thrilled",
+      "amazed",
+      "excited"
+    ],
+    "gave_check": [
+      "excited",
+      "mischievously",
+      "confident"
+    ],
+    "saved": [
+      "relieved",
+      "impressed"
+    ],
+    "queen_early": [
+      "cautious",
+      "concerned"
+    ],
+    "again": [
+      "curious",
+      "thoughtful"
+    ],
+    "developed": [
+      "pleased",
+      "cheerful"
+    ],
+    "center": [
+      "pleased",
+      "confident",
+      "cheerful"
+    ],
+    "steady": [
+      "calm",
+      "warmly",
+      "pleased"
+    ],
+    "in_check": [
+      "alarmed",
+      "urgent",
+      "serious"
+    ],
+    "chance_mate": [
+      "excited",
+      "whispers excitedly",
+      "thrilled"
+    ],
+    "mate_threat": [
+      "alarmed",
+      "worried",
+      "urgent"
+    ],
+    "chance_win": [
+      "mischievously",
+      "curious",
+      "excited"
+    ],
+    "threat": [
+      "worried",
+      "cautious",
+      "urgent"
+    ],
+    "castle_tip": [
+      "warmly",
+      "thoughtful"
+    ],
+    "develop_tip": [
+      "encouraging",
+      "warmly"
+    ],
+    "king_tip": [
+      "encouraging",
+      "confident"
+    ],
+    "pawn_tip": [
+      "excited",
+      "curious"
+    ],
+    "ahead": [
+      "pleased",
+      "confident"
+    ],
+    "behind": [
+      "encouraging",
+      "determined"
+    ],
+    "habit": [
+      "warmly",
+      "curious",
+      "thoughtful"
+    ]
+  }
+}

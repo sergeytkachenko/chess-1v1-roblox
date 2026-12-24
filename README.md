@@ -25,7 +25,9 @@ The **Play** button starts a traitor game, **Classic chess** starts regular ches
 
 **Puzzles** gives you positions from the open [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0): find the best move, ask for a hint, and get harder puzzles as you improve. How it works is in [ADR 0002](docs/adr/0002-lichess-puzzles.md).
 
-Why the rules are what they are is in [ADR 0001](docs/adr/0001-traitor-mode.md).
+**Learn with the coach** starts a calm game against the easy bot. The coach comments on your moves, warns you about threats and gives advice in English, Ukrainian or Spanish.
+
+Why the rules are what they are is in [ADR 0001](docs/adr/0001-traitor-mode.md), how the coach works in [ADR 0003](docs/adr/0003-coach-mode.md).
 
 ## What is where
 

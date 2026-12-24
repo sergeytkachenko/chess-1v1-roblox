@@ -53,7 +53,9 @@ local match = Match.new({ mode = "traitor", model = model, seats = seats, status
 	if player == me then REMOTES.Toast.OnClientEvent:Fire(text) end
 end, function(player, gameId, square)
 	if player == me then REMOTES.Traitor.OnClientEvent:Fire(gameId, square) end
-end, function() end)
+end, function() end, function(player, gameId, topic, better)
+	if player == me then REMOTES.Coach.OnClientEvent:Fire(gameId, topic, better) end
+end)
 -- Ті самі назви команд, що й у server/Main.lua.
 local ACTIONS = { rematch = "askRematch", draw = "offerDraw", bot = "addBot", puzzleHint = "hintPuzzle" }
 function REMOTES.Action:FireServer(name, ...)
@@ -125,8 +127,18 @@ local function press(caption)
 	STEP()
 end
 
+local realVoices = {}
+for index, language in ipairs(Phrases.LANGUAGES) do
+	realVoices[language] = Config.COACH_VOICES[language]
+	Config.COACH_VOICES[language] = { 900 + index }
+end
+local function preloaded(id)
+	return table.find(PRELOADED, "rbxassetid://" .. id) ~= nil
+end
 CLIENT_MAIN()
 FLUSH()
+check("the coach's voice loads before anyone needs it", preloaded(901), true)
+check("other languages do not load for everyone", preloaded(902) or preloaded(903), false)
 gui = LOCAL_PLAYER.PlayerGui:FindFirstChild("ChessHud")
 
 check("no window away from the board", shown("Find an opponent"), nil)
@@ -853,5 +865,90 @@ check("a line sounds for its own length", Sounds.speak("check"), check_[2] - che
 check("no voice for an unknown line", Sounds.speak("nonsense"), nil)
 Config.VOICE.id = 0
 check("no voice without the file", Sounds.speak("check"), nil)
+
+do
+	match:leave(me)
+	match:leave(rival)
+	FLUSH()
+	local taught = {}
+	local teach = Sounds.teach
+	Sounds.teach = function(language, topic, variant)
+		if language then
+			taught[#taught + 1] = language .. " " .. topic
+		end
+		return teach(language, topic, variant)
+	end
+	local function says(language, topic)
+		for _, line in ipairs(Phrases.LINES[language][topic]) do
+			if shown(line) then return true end
+		end
+		return false
+	end
+	local function taughtSince()
+		local text = table.concat(taught, ", ")
+		table.clear(taught)
+		return text
+	end
+
+	match.botTurn = nil
+	press("Learn with the coach")
+	check("other languages load once a lesson starts", preloaded(902) and preloaded(903), true)
+	for language, files in realVoices do
+		Config.COACH_VOICES[language] = files
+	end
+	check("a lesson starts at once", model:GetAttribute("Phase") .. " " .. model:GetAttribute("Mode") .. " " .. tostring(model:GetAttribute("Coached")), "playing classic true")
+	check("the coach greets in words", says("en", "welcome"), true)
+	check("the coach greets aloud", taughtSince(), "en welcome")
+	check("no rival face during a lesson", shown("Faces"), nil)
+	check("keys of the lesson", shown("Voice on") ~= nil and shown("EN") ~= nil and shown("Resign") ~= nil, true)
+	press("EN")
+	check("the same thought in Ukrainian", says("uk", "welcome"), true)
+	check("Ukrainian voice", taughtSince(), "uk welcome")
+	press("UA")
+	check("the same thought in Spanish", says("es", "welcome"), true)
+	press("ES")
+	check("back to English", says("en", "welcome"), true)
+	taughtSince()
+
+	press("Voice on")
+	tap("e2")
+	tap("e4")
+	check("the coach comments the move", says("en", "center"), true)
+	check("a muted coach is silent", taughtSince(), "")
+	press("Voice off")
+
+	REMOTES.Coach.OnClientEvent:Fire(match.gameId, "mistake", "Nf3")
+	FLUSH()
+	check("the coach shows a better move", shown("Better: Nf3") ~= nil, true)
+	check("a mistake is explained", says("en", "mistake"), true)
+	taughtSince()
+
+	match:resign(me)
+	FLUSH()
+	check("the coach comments the defeat", says("en", "loss"), true)
+	check("and says it aloud", taughtSince(), "en loss")
+	match:leave(me)
+	FLUSH()
+	press("Classic chess")
+	check("no coach in a usual game", shown("Voice"), nil)
+	match:leave(me)
+	FLUSH()
+	Sounds.teach = teach
+
+	for _, language in ipairs(Phrases.LANGUAGES) do
+		local files = 0
+		for _, topics in CoachVoice[language] do
+			for _, region in ipairs(topics) do files = math.max(files, region[1]) end
+		end
+		local uploaded = #Config.COACH_VOICES[language]
+		check(language .. " voice files", uploaded == 0 or uploaded == files, true)
+		Config.COACH_VOICES[language] = {}
+		check(language .. " coach is silent without files", Sounds.teach(language, "win", 1), nil)
+		for file = 1, files do Config.COACH_VOICES[language][file] = 100 + file end
+		local region = CoachVoice[language].win[1]
+		check(language .. " line address", (Sounds.lesson(language, "win", 1)), "rbxassetid://" .. 100 + region[1])
+		check(language .. " line length", Sounds.teach(language, "win", 1), region[3] - region[2])
+	end
+end
 
 print("passed " .. passed .. ", failed " .. failed)

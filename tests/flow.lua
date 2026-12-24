@@ -30,6 +30,7 @@ local function newSite(mode)
 	end
 	return { mode = mode, model = model, seats = { w = seat(), b = seat() }, status = {}, index = 1 }, attributes
 end
+local lessons = {}
 local nextId = 0
 local function newPlayer(name)
 	nextId += 1
@@ -43,6 +44,8 @@ local function newMatch(mode)
 		secrets[player] = square
 	end, function(text)
 		news[#news + 1] = text
+	end, function(player, _, topic, better)
+		lessons[#lessons + 1] = { player = player, topic = topic, better = better }
 	end)
 	return match, attributes, site
 end
@@ -462,6 +465,42 @@ do
 	check("and turns back afterwards", seen[1].Phase .. seen[1].Mode, "idletraitor")
 	Match.quickPlay(boards, second, "nonsense")
 	check("unknown mode means the usual game", seen[1].Phase .. seen[1].Mode, "choosingtraitor")
+end
+
+do
+	local match, seen = newMatch("traitor")
+	local learner = newPlayer("Учень")
+	check("a lesson finds a board", Match.quickPlay({ match }, learner, "traitor", 60, 0, true), true)
+	check("a lesson is a calm classic game", seen.Phase .. seen.Mode .. seen.TimeLimit .. seen.BlackName, "playingclassic0Bot · Easy")
+	check("the board knows about the lesson", seen.Coached, true)
+	check("the coach greets the learner", lessons[1].topic .. #lessons, "welcome1")
+	check("the coach speaks to the learner only", lessons[1].player, learner)
+	local wait, waited = task.wait, 0
+	task.wait = function(seconds)
+		waited += if #lessons == 1 and seconds then seconds else 0
+		return wait(seconds)
+	end
+	play(match, { w = learner }, "e2e4")
+	task.wait = wait
+	check("the coach comments the first move", lessons[2].topic, "center")
+	check("the coach does not wait to comment", waited, 0)
+	check("the bot still answers", #match.sans, 2)
+	local known = #lessons
+	match:resign(learner)
+	check("the coach comments the result", lessons[known + 1].topic .. #lessons - known, "loss1")
+	match:leave(learner)
+	check("the lesson ends with the learner", tostring(seen.Coached) .. seen.Phase .. seen.Mode, "falseidletraitor")
+
+	table.clear(lessons)
+	Match.quickPlay({ match }, learner, "classic")
+	play(match, { w = learner }, "e2e4")
+	check("no coach in a usual game", #lessons, 0)
+	match:leave(learner)
+
+	Match.quickPlay({ match }, learner, nil, nil, nil, true)
+	table.clear(lessons)
+	match:leave(learner)
+	check("the coach is silent when the learner leaves", #lessons, 0)
 end
 
 -- 5. Показ дошки: після кожного ходу фігури збігаються з позицією сервера без повного перерозставляння.
