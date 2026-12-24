@@ -1006,7 +1006,7 @@ function Hud:showToast(message, piece)
 	self.toastToken = token
 	local x = if self.view then UDim.new(0, self.boardMiddle) else UDim.new(0.5, 0)
 	-- Не на дошці внизу стоїть кнопка Play, тож напис з'являється над нею.
-	local lift = if self.view then 20 else 210 * self.scales[1].Scale
+	local lift = if self.view then 20 else 270 * self.scales[1].Scale
 	local shown, hidden = UDim2.new(x, UDim.new(1, -lift)), UDim2.new(x, UDim.new(1, 120))
 	toast.Position = hidden
 	toast.Visible = true

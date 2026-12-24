@@ -1,5 +1,6 @@
 -- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
@@ -96,6 +97,7 @@ function Sounds.lesson(language, topic, variant)
 end
 
 function Sounds.prepareLessons(language)
+	local fresh = {}
 	for _, id in ipairs(Config.COACH_VOICES[language]) do
 		local address = "rbxassetid://" .. id
 		if id ~= 0 and not lessons[address] then
@@ -106,7 +108,11 @@ function Sounds.prepareLessons(language)
 			sound.SoundId = address
 			sound.Parent = SoundService
 			lessons[address] = sound
+			fresh[#fresh + 1] = sound
 		end
+	end
+	if #fresh > 0 then
+		pcall(ContentProvider.PreloadAsync, ContentProvider, fresh)
 	end
 end
 
@@ -119,7 +125,9 @@ function Sounds.teach(language, topic, variant)
 	if not address then
 		return nil
 	end
-	Sounds.prepareLessons(language)
+	if not lessons[address] then
+		task.spawn(Sounds.prepareLessons, language)
+	end
 	lesson = lessons[address]
 	lesson.PlaybackRegion = NumberRange.new(start, stop)
 	lesson.TimePosition = start

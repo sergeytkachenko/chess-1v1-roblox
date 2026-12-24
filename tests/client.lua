@@ -127,8 +127,18 @@ local function press(caption)
 	STEP()
 end
 
+local realVoices = {}
+for index, language in ipairs(Phrases.LANGUAGES) do
+	realVoices[language] = Config.COACH_VOICES[language]
+	Config.COACH_VOICES[language] = { 900 + index }
+end
+local function preloaded(id)
+	return table.find(PRELOADED, "rbxassetid://" .. id) ~= nil
+end
 CLIENT_MAIN()
 FLUSH()
+check("the coach's voice loads before anyone needs it", preloaded(901), true)
+check("other languages do not load for everyone", preloaded(902) or preloaded(903), false)
 gui = LOCAL_PLAYER.PlayerGui:FindFirstChild("ChessHud")
 
 check("no window away from the board", shown("Find an opponent"), nil)
@@ -880,7 +890,12 @@ do
 		return text
 	end
 
+	match.botTurn = nil
 	press("Learn with the coach")
+	check("other languages load once a lesson starts", preloaded(902) and preloaded(903), true)
+	for language, files in realVoices do
+		Config.COACH_VOICES[language] = files
+	end
 	check("a lesson starts at once", model:GetAttribute("Phase") .. " " .. model:GetAttribute("Mode") .. " " .. tostring(model:GetAttribute("Coached")), "playing classic true")
 	check("the coach greets in words", says("en", "welcome"), true)
 	check("the coach greets aloud", taughtSince(), "en welcome")

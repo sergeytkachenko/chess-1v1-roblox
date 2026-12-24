@@ -118,7 +118,7 @@ local Config = {
 		mistakeSeconds = 1,
 	},
 
-	COACH_PAUSE = 2.5,
+	COACH_PAUSE = 3.5,
 	COACH_VOICES = {
 		volume = 0.9,
 		en = {},

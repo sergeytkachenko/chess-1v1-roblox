@@ -798,14 +798,19 @@ remotes:WaitForChild("Traitor").OnClientEvent:Connect(function(gameId, sq)
 	scheduleRefresh()
 end)
 
+task.spawn(Sounds.prepareLessons, lessonLanguage)
+
 function learn()
-	Sounds.prepareLessons(lessonLanguage)
 	action:FireServer("play", "classic", 0, 0, true)
+	task.spawn(function()
+		for _, language in ipairs(Phrases.LANGUAGES) do
+			Sounds.prepareLessons(language)
+		end
+	end)
 end
 
 function switchLanguage()
 	lessonLanguage = Phrases.nextLanguage(lessonLanguage)
-	Sounds.prepareLessons(lessonLanguage)
 	scheduleRefresh()
 end
 

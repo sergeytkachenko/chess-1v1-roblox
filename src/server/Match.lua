@@ -585,7 +585,9 @@ function Match:botTurn()
 		local started = os.clock()
 		local moveTime = self:moveTime(side)
 		-- Даємо дограти анімацію попереднього ходу або сцену зради.
-		task.wait(math.min(0.4, moveTime / 5) + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
+		if not self.coached then
+			task.wait(math.min(0.4, moveTime / 5) + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
+		end
 		if cancelled() then
 			return
 		end
@@ -702,10 +704,6 @@ function Match:coachTurn()
 		return self.gameId ~= gameId or self.phase ~= "playing" or #self.plies ~= count
 	end
 	task.spawn(function()
-		task.wait(0.4)
-		if cancelled() then
-			return
-		end
 		local state = Chess.clone(self.state)
 		local score, wanted = Coach.judge(state, patiently(cancelled))
 		if not score or cancelled() then

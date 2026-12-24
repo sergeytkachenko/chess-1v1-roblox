@@ -475,8 +475,15 @@ do
 	check("the board knows about the lesson", seen.Coached, true)
 	check("the coach greets the learner", lessons[1].topic .. #lessons, "welcome1")
 	check("the coach speaks to the learner only", lessons[1].player, learner)
+	local wait, waited = task.wait, 0
+	task.wait = function(seconds)
+		waited += if #lessons == 1 and seconds then seconds else 0
+		return wait(seconds)
+	end
 	play(match, { w = learner }, "e2e4")
+	task.wait = wait
 	check("the coach comments the first move", lessons[2].topic, "center")
+	check("the coach does not wait to comment", waited, 0)
 	check("the bot still answers", #match.sans, 2)
 	local known = #lessons
 	match:resign(learner)
