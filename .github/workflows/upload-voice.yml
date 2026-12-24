@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Upload
+      - name: Upload and share with the game
         run: python3 sounds/upload.py
         env:
           ROBLOX_ASSETS_KEY: ${{ secrets.ROBLOX_API_KEY }}
