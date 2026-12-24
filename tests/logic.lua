@@ -367,17 +367,6 @@ do
 		return topic
 	end
 
-	for _, fen in ipairs({
-		"r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
-		"r2q1rk1/ppp2ppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP2PPP/R2Q1RK1 w - - 0 8",
-		"r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 8",
-		"2r3k1/pp3ppp/4p3/3pP3/3P4/P4N2/1P3PPP/2R3K1 w - - 0 24",
-	}) do
-		local started = os.clock()
-		Coach.judge(Chess.fromFen(fen), {})
-		print(string.format("coach thinks %.0f ms, passed", (os.clock() - started) * 1000))
-	end
-
 	local START = Chess.toFen(Chess.new())
 	local BACK_RANK = "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 20"
 	local KNIGHT_HANGS = "4k3/8/8/3n4/8/8/8/3QK3 w - - 0 20"
