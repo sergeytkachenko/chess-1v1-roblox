@@ -375,7 +375,7 @@ do
 	}) do
 		local started = os.clock()
 		Coach.judge(Chess.fromFen(fen), {})
-		print(string.format("coach thinks %.0f ms", (os.clock() - started) * 1000))
+		print(string.format("coach thinks %.0f ms, passed", (os.clock() - started) * 1000))
 	end
 
 	local START = Chess.toFen(Chess.new())
