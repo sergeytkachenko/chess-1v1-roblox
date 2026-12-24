@@ -21,6 +21,10 @@ LANGUAGES = ("en", "uk", "es")
 PATIENCE = 600
 
 
+class Refused(Exception):
+    pass
+
+
 def call(method, path, body=None, kind="application/json"):
     headers = {"x-api-key": os.environ["ROBLOX_ASSETS_KEY"]}
     if body is not None:
@@ -32,7 +36,7 @@ def call(method, path, body=None, kind="application/json"):
                 return json.load(response)
         except urllib.error.HTTPError as error:
             if error.code != 429 or attempt == 5:
-                sys.exit(f"Roblox answered {error.code} to {method} {path}: {error.read().decode()[:400]}")
+                raise Refused(f"Roblox answered {error.code} to {method} {path}: {error.read().decode()[:400]}")
             time.sleep(5 * 2**attempt)
 
 
@@ -89,10 +93,6 @@ def main():
         "action": "Use",
         "requests": [{"assetId": asset} for asset in ids],
     }
-    answer = call("PATCH", "/asset-permissions-api/v1/assets/permissions", json.dumps(grant).encode())
-    if answer.get("errors"):
-        sys.exit(f"The game may not use some files: {answer['errors']}")
-
     config = CONFIG.read_text(encoding="utf-8")
     for language, paths in files.items():
         row = ", ".join(str(uploaded[prints[path]]) for path in paths)
@@ -101,8 +101,15 @@ def main():
             sys.exit(f"Config.COACH_VOICES has no single row for {language}")
     CONFIG.write_text(config, encoding="utf-8")
     for asset in ids:
-        print(f"{asset}  {moderation(asset)}")
+        print(f"{asset}  {moderation(asset)}", flush=True)
+    answer = call("PATCH", "/asset-permissions-api/v1/assets/permissions", json.dumps(grant).encode())
+    if answer.get("errors"):
+        raise Refused(f"The game may not use some files: {answer['errors']}")
+    print("The game may use every file")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Refused as problem:
+        sys.exit(str(problem))
