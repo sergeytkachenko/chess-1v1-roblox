@@ -2,8 +2,8 @@
 <Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>300</X><Y>4</Y><Z>300</Z></Vector3><Color3uint8 name="Color3uint8">4284783438</Color3uint8><token name="Material">1280</token><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
 <Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.2</Y><Z>2</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>0.4</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4292264362</Color3uint8><token name="Material">784</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
 </Item>
-<Item class="Lighting" referent="RBX39"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
-<Item class="ReplicatedStorage" referent="RBX9"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX8"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
+<Item class="Lighting" referent="RBX43"><Properties><string name="Name">Lighting</string><token name="Technology">4</token><token name="LightingStyle">0</token><bool name="PrioritizeLightingQuality">true</bool><bool name="GlobalShadows">true</bool></Properties></Item>
+<Item class="ReplicatedStorage" referent="RBX11"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX10"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Chess</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Правила шахів. Чиста логіка без Roblox API: один модуль для сервера, клієнта й бота.
 --
@@ -800,6 +800,14 @@ local Config = {
 		mistakeSeconds = 1,
 	},
 
+	COACH_PAUSE = 3.5,
+	COACH_VOICES = {
+		volume = 0.9,
+		en = {},
+		uk = {},
+		es = {},
+	},
+
 	-- Голос тренера в розборі партії. Усі репліки стоять підряд в одному аудіофайлі (sounds/coach.wav,
 	-- його робить sounds/voice.ps1), і гра програє з нього потрібний шматок.
 	-- id — номер цього файлу в Roblox; з 0 тренер показує текст і мовчить. Після нового запису файл
@@ -869,7 +877,2140 @@ end
 
 return Config
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">PieceBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує 3D-фігури зі звичайних деталей, без сторонніх моделей.
+<Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">CoachVoice</string><ProtectedString name="Source"><![CDATA[return {
+	en = {
+		welcome = {
+			{ 1, 0.08, 2.99 },
+			{ 1, 3.42, 6.38 },
+			{ 1, 6.81, 9.45 },
+			{ 1, 9.88, 13.54 },
+			{ 1, 13.97, 17.18 },
+			{ 1, 17.61, 21.17 },
+			{ 1, 21.60, 27.14 },
+			{ 1, 27.57, 31.11 },
+		},
+		win = {
+			{ 1, 31.54, 34.47 },
+			{ 1, 34.90, 39.27 },
+			{ 1, 39.70, 42.50 },
+			{ 1, 42.93, 46.72 },
+			{ 1, 47.15, 51.63 },
+			{ 1, 52.06, 55.24 },
+			{ 1, 55.67, 58.80 },
+			{ 1, 59.23, 63.86 },
+		},
+		loss = {
+			{ 1, 64.29, 68.15 },
+			{ 1, 68.58, 72.16 },
+			{ 1, 72.59, 76.44 },
+			{ 1, 76.87, 79.87 },
+			{ 1, 80.30, 83.73 },
+			{ 1, 84.16, 87.50 },
+			{ 1, 87.93, 91.59 },
+			{ 1, 92.02, 95.62 },
+		},
+		draw = {
+			{ 1, 96.05, 98.77 },
+			{ 1, 99.20, 101.82 },
+			{ 1, 102.25, 105.29 },
+			{ 1, 105.72, 108.74 },
+			{ 1, 109.17, 112.35 },
+			{ 1, 112.78, 116.34 },
+			{ 1, 116.77, 120.28 },
+			{ 1, 120.71, 123.57 },
+		},
+		missed_mate = {
+			{ 1, 124.00, 128.46 },
+			{ 1, 128.89, 132.74 },
+			{ 1, 133.17, 137.89 },
+			{ 1, 138.32, 141.49 },
+			{ 1, 141.92, 145.11 },
+			{ 1, 145.54, 148.41 },
+			{ 1, 148.84, 152.97 },
+			{ 1, 153.40, 158.98 },
+		},
+		mate_danger = {
+			{ 1, 159.41, 162.60 },
+			{ 1, 163.03, 166.23 },
+			{ 1, 166.66, 168.93 },
+			{ 1, 169.36, 172.41 },
+			{ 1, 172.84, 176.85 },
+			{ 1, 177.28, 179.55 },
+			{ 1, 179.98, 184.14 },
+			{ 1, 184.57, 188.58 },
+		},
+		hang = {
+			{ 1, 189.01, 192.78 },
+			{ 1, 193.21, 196.23 },
+			{ 1, 196.66, 199.18 },
+			{ 1, 199.61, 204.06 },
+			{ 1, 204.49, 206.46 },
+			{ 1, 206.89, 210.57 },
+			{ 1, 211.00, 215.10 },
+			{ 1, 215.53, 219.64 },
+		},
+		blunder = {
+			{ 1, 220.07, 224.08 },
+			{ 1, 224.51, 227.30 },
+			{ 1, 227.73, 231.19 },
+			{ 1, 231.62, 234.50 },
+			{ 1, 234.93, 238.61 },
+			{ 1, 239.04, 242.36 },
+			{ 1, 242.79, 246.26 },
+			{ 1, 246.69, 251.17 },
+		},
+		mistake = {
+			{ 1, 251.60, 256.23 },
+			{ 1, 256.66, 259.27 },
+			{ 1, 259.70, 261.48 },
+			{ 1, 261.91, 265.24 },
+			{ 1, 265.67, 268.41 },
+			{ 1, 268.84, 272.59 },
+			{ 1, 273.02, 275.72 },
+			{ 1, 276.15, 279.03 },
+		},
+		inaccuracy = {
+			{ 1, 279.46, 282.44 },
+			{ 1, 282.87, 286.26 },
+			{ 1, 286.69, 289.92 },
+			{ 1, 290.35, 293.04 },
+			{ 1, 293.47, 295.72 },
+			{ 1, 296.15, 299.31 },
+			{ 1, 299.74, 302.85 },
+			{ 1, 303.28, 306.79 },
+		},
+		best = {
+			{ 1, 307.22, 310.32 },
+			{ 1, 310.75, 313.43 },
+			{ 1, 313.86, 317.09 },
+			{ 1, 317.52, 319.61 },
+			{ 1, 320.04, 323.31 },
+			{ 1, 323.74, 326.77 },
+			{ 1, 327.20, 330.45 },
+			{ 1, 330.88, 334.02 },
+		},
+		win_piece = {
+			{ 1, 334.45, 337.30 },
+			{ 1, 337.73, 340.97 },
+			{ 1, 341.40, 344.80 },
+			{ 1, 345.23, 348.19 },
+			{ 1, 348.62, 351.45 },
+			{ 1, 351.88, 355.28 },
+			{ 1, 355.71, 358.91 },
+			{ 1, 359.34, 361.69 },
+		},
+		recapture = {
+			{ 1, 362.12, 365.67 },
+			{ 1, 366.10, 369.15 },
+			{ 1, 369.58, 373.19 },
+			{ 1, 373.62, 376.71 },
+			{ 1, 377.14, 380.32 },
+			{ 1, 380.75, 384.25 },
+			{ 1, 384.68, 387.37 },
+			{ 1, 387.80, 391.55 },
+		},
+		castled = {
+			{ 1, 391.98, 395.29 },
+			{ 1, 395.72, 399.21 },
+			{ 2, 0.08, 3.44 },
+			{ 2, 3.87, 7.20 },
+			{ 2, 7.63, 11.48 },
+			{ 2, 11.91, 14.32 },
+			{ 2, 14.75, 18.46 },
+			{ 2, 18.89, 23.55 },
+		},
+		promoted = {
+			{ 2, 23.98, 27.52 },
+			{ 2, 27.95, 31.54 },
+			{ 2, 31.97, 35.71 },
+			{ 2, 36.14, 39.37 },
+			{ 2, 39.80, 43.12 },
+			{ 2, 43.55, 47.07 },
+			{ 2, 47.50, 50.44 },
+			{ 2, 50.87, 54.82 },
+		},
+		gave_check = {
+			{ 2, 55.25, 58.01 },
+			{ 2, 58.44, 62.07 },
+			{ 2, 62.50, 65.41 },
+			{ 2, 65.84, 68.47 },
+			{ 2, 68.90, 72.03 },
+			{ 2, 72.46, 75.42 },
+			{ 2, 75.85, 79.13 },
+			{ 2, 79.56, 84.02 },
+		},
+		saved = {
+			{ 2, 84.45, 87.11 },
+			{ 2, 87.54, 90.62 },
+			{ 2, 91.05, 94.08 },
+			{ 2, 94.51, 98.41 },
+			{ 2, 98.84, 101.60 },
+			{ 2, 102.03, 104.32 },
+			{ 2, 104.75, 107.93 },
+			{ 2, 108.36, 110.84 },
+		},
+		queen_early = {
+			{ 2, 111.27, 115.35 },
+			{ 2, 115.78, 119.91 },
+			{ 2, 120.34, 124.11 },
+			{ 2, 124.54, 127.86 },
+			{ 2, 128.29, 131.87 },
+			{ 2, 132.30, 135.41 },
+			{ 2, 135.84, 138.92 },
+			{ 2, 139.35, 142.86 },
+		},
+		again = {
+			{ 2, 143.29, 147.14 },
+			{ 2, 147.57, 151.50 },
+			{ 2, 151.93, 153.99 },
+			{ 2, 154.42, 157.55 },
+			{ 2, 157.98, 161.41 },
+			{ 2, 161.84, 165.40 },
+			{ 2, 165.83, 168.97 },
+			{ 2, 169.40, 172.05 },
+		},
+		developed = {
+			{ 2, 172.48, 175.41 },
+			{ 2, 175.84, 178.18 },
+			{ 2, 178.61, 180.30 },
+			{ 2, 180.73, 183.36 },
+			{ 2, 183.79, 186.76 },
+			{ 2, 187.19, 189.40 },
+			{ 2, 189.83, 192.09 },
+			{ 2, 192.52, 196.20 },
+		},
+		center = {
+			{ 2, 196.63, 199.20 },
+			{ 2, 199.63, 202.86 },
+			{ 2, 203.29, 206.91 },
+			{ 2, 207.34, 211.32 },
+			{ 2, 211.75, 214.86 },
+			{ 2, 215.29, 219.32 },
+			{ 2, 219.75, 223.60 },
+			{ 2, 224.03, 227.61 },
+		},
+		steady = {
+			{ 2, 228.04, 229.29 },
+			{ 2, 229.72, 232.16 },
+			{ 2, 232.59, 235.34 },
+			{ 2, 235.77, 236.77 },
+			{ 2, 237.20, 239.79 },
+			{ 2, 240.22, 242.47 },
+			{ 2, 242.90, 245.35 },
+			{ 2, 245.78, 248.80 },
+		},
+		in_check = {
+			{ 2, 249.23, 252.89 },
+			{ 2, 253.32, 256.03 },
+			{ 2, 256.46, 260.51 },
+			{ 2, 260.94, 263.72 },
+			{ 2, 264.15, 266.16 },
+			{ 2, 266.59, 269.56 },
+			{ 2, 269.99, 272.68 },
+			{ 2, 273.11, 275.83 },
+		},
+		chance_mate = {
+			{ 2, 276.26, 279.14 },
+			{ 2, 279.57, 282.20 },
+			{ 2, 282.63, 286.17 },
+			{ 2, 286.60, 289.74 },
+			{ 2, 290.17, 293.11 },
+			{ 2, 293.54, 297.30 },
+			{ 2, 297.73, 300.43 },
+			{ 2, 300.86, 304.69 },
+		},
+		mate_threat = {
+			{ 2, 305.12, 307.97 },
+			{ 2, 308.40, 311.82 },
+			{ 2, 312.25, 315.05 },
+			{ 2, 315.48, 319.12 },
+			{ 2, 319.55, 322.65 },
+			{ 2, 323.08, 325.77 },
+			{ 2, 326.20, 329.24 },
+			{ 2, 329.67, 333.60 },
+		},
+		chance_win = {
+			{ 2, 334.03, 337.04 },
+			{ 2, 337.47, 339.95 },
+			{ 2, 340.38, 342.98 },
+			{ 2, 343.41, 346.95 },
+			{ 2, 347.38, 350.46 },
+			{ 2, 350.89, 353.04 },
+			{ 2, 353.47, 357.74 },
+			{ 2, 358.17, 361.19 },
+		},
+		threat = {
+			{ 2, 361.62, 364.51 },
+			{ 2, 364.94, 368.90 },
+			{ 2, 369.33, 372.35 },
+			{ 2, 372.78, 376.71 },
+			{ 2, 377.14, 379.86 },
+			{ 2, 380.29, 382.78 },
+			{ 2, 383.21, 386.35 },
+			{ 2, 386.78, 389.57 },
+		},
+		castle_tip = {
+			{ 2, 390.00, 393.06 },
+			{ 2, 393.49, 396.36 },
+			{ 2, 396.79, 398.84 },
+			{ 3, 0.08, 4.24 },
+			{ 3, 4.67, 7.93 },
+			{ 3, 8.36, 10.68 },
+			{ 3, 11.11, 14.10 },
+			{ 3, 14.53, 18.08 },
+		},
+		develop_tip = {
+			{ 3, 18.51, 21.18 },
+			{ 3, 21.61, 25.04 },
+			{ 3, 25.47, 28.56 },
+			{ 3, 28.99, 31.32 },
+			{ 3, 31.75, 34.39 },
+			{ 3, 34.82, 37.00 },
+			{ 3, 37.43, 40.32 },
+			{ 3, 40.75, 44.52 },
+		},
+		king_tip = {
+			{ 3, 44.95, 48.58 },
+			{ 3, 49.01, 52.48 },
+			{ 3, 52.91, 56.21 },
+			{ 3, 56.64, 59.39 },
+			{ 3, 59.82, 62.81 },
+			{ 3, 63.24, 65.64 },
+			{ 3, 66.07, 69.23 },
+			{ 3, 69.66, 72.71 },
+		},
+		pawn_tip = {
+			{ 3, 73.14, 76.99 },
+			{ 3, 77.42, 79.74 },
+			{ 3, 80.17, 82.96 },
+			{ 3, 83.39, 86.91 },
+			{ 3, 87.34, 90.15 },
+			{ 3, 90.58, 93.46 },
+			{ 3, 93.89, 97.09 },
+			{ 3, 97.52, 100.96 },
+		},
+		ahead = {
+			{ 3, 101.39, 105.08 },
+			{ 3, 105.51, 108.73 },
+			{ 3, 109.16, 112.08 },
+			{ 3, 112.51, 116.16 },
+			{ 3, 116.59, 120.43 },
+			{ 3, 120.86, 124.35 },
+			{ 3, 124.78, 127.95 },
+			{ 3, 128.38, 131.99 },
+		},
+		behind = {
+			{ 3, 132.42, 136.13 },
+			{ 3, 136.56, 140.56 },
+			{ 3, 140.99, 144.10 },
+			{ 3, 144.53, 147.99 },
+			{ 3, 148.42, 151.20 },
+			{ 3, 151.63, 154.95 },
+			{ 3, 155.38, 158.64 },
+			{ 3, 159.07, 162.41 },
+		},
+		habit = {
+			{ 3, 162.84, 166.95 },
+			{ 3, 167.38, 170.47 },
+			{ 3, 170.90, 173.90 },
+			{ 3, 174.33, 177.80 },
+			{ 3, 178.23, 180.64 },
+			{ 3, 181.07, 184.00 },
+			{ 3, 184.43, 187.43 },
+			{ 3, 187.86, 190.68 },
+		},
+	},
+	uk = {
+		welcome = {
+			{ 1, 0.08, 2.99 },
+			{ 1, 3.42, 6.95 },
+			{ 1, 7.38, 10.74 },
+			{ 1, 11.17, 15.44 },
+			{ 1, 15.87, 18.93 },
+			{ 1, 19.36, 23.53 },
+			{ 1, 23.96, 29.09 },
+			{ 1, 29.52, 33.83 },
+		},
+		win = {
+			{ 1, 34.26, 37.39 },
+			{ 1, 37.82, 41.92 },
+			{ 1, 42.35, 45.02 },
+			{ 1, 45.45, 49.00 },
+			{ 1, 49.43, 54.33 },
+			{ 1, 54.76, 58.10 },
+			{ 1, 58.53, 62.02 },
+			{ 1, 62.45, 67.51 },
+		},
+		loss = {
+			{ 1, 67.94, 72.26 },
+			{ 1, 72.69, 76.25 },
+			{ 1, 76.68, 80.60 },
+			{ 1, 81.03, 83.91 },
+			{ 1, 84.34, 88.30 },
+			{ 1, 88.73, 92.36 },
+			{ 1, 92.79, 96.72 },
+			{ 1, 97.15, 100.58 },
+		},
+		draw = {
+			{ 1, 101.01, 103.91 },
+			{ 1, 104.34, 106.94 },
+			{ 1, 107.37, 110.38 },
+			{ 1, 110.81, 113.79 },
+			{ 1, 114.22, 117.53 },
+			{ 1, 117.96, 122.09 },
+			{ 1, 122.52, 126.11 },
+			{ 1, 126.54, 129.92 },
+		},
+		missed_mate = {
+			{ 1, 130.35, 134.29 },
+			{ 1, 134.72, 138.86 },
+			{ 1, 139.29, 143.61 },
+			{ 1, 144.04, 147.32 },
+			{ 1, 147.75, 150.75 },
+			{ 1, 151.18, 154.66 },
+			{ 1, 155.09, 158.69 },
+			{ 1, 159.12, 164.04 },
+		},
+		mate_danger = {
+			{ 1, 164.47, 167.89 },
+			{ 1, 168.32, 171.64 },
+			{ 1, 172.07, 174.68 },
+			{ 1, 175.11, 177.67 },
+			{ 1, 178.10, 182.35 },
+			{ 1, 182.78, 185.27 },
+			{ 1, 185.70, 189.30 },
+			{ 1, 189.73, 193.75 },
+		},
+		hang = {
+			{ 1, 194.18, 198.24 },
+			{ 1, 198.67, 201.36 },
+			{ 1, 201.79, 204.72 },
+			{ 1, 205.15, 209.48 },
+			{ 1, 209.91, 213.23 },
+			{ 1, 213.66, 217.30 },
+			{ 1, 217.73, 222.01 },
+			{ 1, 222.44, 226.79 },
+		},
+		blunder = {
+			{ 1, 227.22, 231.31 },
+			{ 1, 231.74, 234.51 },
+			{ 1, 234.94, 237.82 },
+			{ 1, 238.25, 241.31 },
+			{ 1, 241.74, 245.15 },
+			{ 1, 245.58, 248.94 },
+			{ 1, 249.37, 253.15 },
+			{ 1, 253.58, 257.97 },
+		},
+		mistake = {
+			{ 1, 258.40, 262.25 },
+			{ 1, 262.68, 265.02 },
+			{ 1, 265.45, 266.97 },
+			{ 1, 267.40, 270.98 },
+			{ 1, 271.41, 274.31 },
+			{ 1, 274.74, 278.23 },
+			{ 1, 278.66, 282.04 },
+			{ 1, 282.47, 285.37 },
+		},
+		inaccuracy = {
+			{ 1, 285.80, 289.50 },
+			{ 1, 289.93, 292.76 },
+			{ 1, 293.19, 296.37 },
+			{ 1, 296.80, 299.89 },
+			{ 1, 300.32, 302.07 },
+			{ 1, 302.50, 306.01 },
+			{ 1, 306.44, 309.21 },
+			{ 1, 309.64, 313.24 },
+		},
+		best = {
+			{ 1, 313.67, 316.68 },
+			{ 1, 317.11, 320.06 },
+			{ 1, 320.49, 323.35 },
+			{ 1, 323.78, 326.15 },
+			{ 1, 326.58, 329.92 },
+			{ 1, 330.35, 333.29 },
+			{ 1, 333.72, 336.77 },
+			{ 1, 337.20, 339.99 },
+		},
+		win_piece = {
+			{ 1, 340.42, 343.48 },
+			{ 1, 343.91, 346.94 },
+			{ 1, 347.37, 350.83 },
+			{ 1, 351.26, 354.89 },
+			{ 1, 355.32, 358.66 },
+			{ 1, 359.09, 362.50 },
+			{ 1, 362.93, 365.97 },
+			{ 1, 366.40, 369.05 },
+		},
+		recapture = {
+			{ 1, 369.48, 372.85 },
+			{ 1, 373.28, 376.05 },
+			{ 1, 376.48, 379.91 },
+			{ 1, 380.34, 383.32 },
+			{ 1, 383.75, 386.58 },
+			{ 1, 387.01, 390.36 },
+			{ 1, 390.79, 393.74 },
+			{ 1, 394.17, 398.04 },
+		},
+		castled = {
+			{ 2, 0.08, 3.53 },
+			{ 2, 3.96, 8.07 },
+			{ 2, 8.50, 11.71 },
+			{ 2, 12.14, 15.56 },
+			{ 2, 15.99, 19.43 },
+			{ 2, 19.86, 22.74 },
+			{ 2, 23.17, 27.04 },
+			{ 2, 27.47, 32.02 },
+		},
+		promoted = {
+			{ 2, 32.45, 35.94 },
+			{ 2, 36.37, 40.02 },
+			{ 2, 40.45, 43.90 },
+			{ 2, 44.33, 48.20 },
+			{ 2, 48.63, 52.28 },
+			{ 2, 52.71, 56.75 },
+			{ 2, 57.18, 60.38 },
+			{ 2, 60.81, 64.50 },
+		},
+		gave_check = {
+			{ 2, 64.93, 68.08 },
+			{ 2, 68.51, 72.43 },
+			{ 2, 72.86, 75.82 },
+			{ 2, 76.25, 78.73 },
+			{ 2, 79.16, 82.40 },
+			{ 2, 82.83, 85.39 },
+			{ 2, 85.82, 88.98 },
+			{ 2, 89.41, 94.20 },
+		},
+		saved = {
+			{ 2, 94.63, 96.99 },
+			{ 2, 97.42, 100.44 },
+			{ 2, 100.87, 104.06 },
+			{ 2, 104.49, 108.46 },
+			{ 2, 108.89, 111.99 },
+			{ 2, 112.42, 114.57 },
+			{ 2, 115.00, 118.54 },
+			{ 2, 118.97, 121.77 },
+		},
+		queen_early = {
+			{ 2, 122.20, 126.17 },
+			{ 2, 126.60, 130.72 },
+			{ 2, 131.15, 134.73 },
+			{ 2, 135.16, 138.64 },
+			{ 2, 139.07, 142.93 },
+			{ 2, 143.36, 146.60 },
+			{ 2, 147.03, 150.41 },
+			{ 2, 150.84, 154.01 },
+		},
+		again = {
+			{ 2, 154.44, 157.87 },
+			{ 2, 158.30, 162.08 },
+			{ 2, 162.51, 164.55 },
+			{ 2, 164.98, 168.12 },
+			{ 2, 168.55, 171.97 },
+			{ 2, 172.40, 176.32 },
+			{ 2, 176.75, 180.33 },
+			{ 2, 180.76, 183.32 },
+		},
+		developed = {
+			{ 2, 183.75, 186.79 },
+			{ 2, 187.22, 189.31 },
+			{ 2, 189.74, 191.68 },
+			{ 2, 192.11, 194.70 },
+			{ 2, 195.13, 198.53 },
+			{ 2, 198.96, 201.37 },
+			{ 2, 201.80, 204.37 },
+			{ 2, 204.80, 208.13 },
+		},
+		center = {
+			{ 2, 208.56, 211.13 },
+			{ 2, 211.56, 214.71 },
+			{ 2, 215.14, 218.84 },
+			{ 2, 219.27, 222.72 },
+			{ 2, 223.15, 226.37 },
+			{ 2, 226.80, 230.16 },
+			{ 2, 230.59, 234.23 },
+			{ 2, 234.66, 238.01 },
+		},
+		steady = {
+			{ 2, 238.44, 239.54 },
+			{ 2, 239.97, 242.73 },
+			{ 2, 243.16, 246.30 },
+			{ 2, 246.73, 248.30 },
+			{ 2, 248.73, 251.09 },
+			{ 2, 251.52, 253.42 },
+			{ 2, 253.85, 256.56 },
+			{ 2, 256.99, 259.37 },
+		},
+		in_check = {
+			{ 2, 259.80, 264.07 },
+			{ 2, 264.50, 267.34 },
+			{ 2, 267.77, 271.54 },
+			{ 2, 271.97, 275.39 },
+			{ 2, 275.82, 278.35 },
+			{ 2, 278.78, 282.15 },
+			{ 2, 282.58, 285.87 },
+			{ 2, 286.30, 289.14 },
+		},
+		chance_mate = {
+			{ 2, 289.57, 293.15 },
+			{ 2, 293.58, 296.06 },
+			{ 2, 296.49, 299.86 },
+			{ 2, 300.29, 303.19 },
+			{ 2, 303.62, 305.99 },
+			{ 2, 306.42, 309.89 },
+			{ 2, 310.32, 312.49 },
+			{ 2, 312.92, 316.50 },
+		},
+		mate_threat = {
+			{ 2, 316.93, 319.66 },
+			{ 2, 320.09, 323.76 },
+			{ 2, 324.19, 326.64 },
+			{ 2, 327.07, 330.37 },
+			{ 2, 330.80, 333.88 },
+			{ 2, 334.31, 336.72 },
+			{ 2, 337.15, 340.06 },
+			{ 2, 340.49, 344.37 },
+		},
+		chance_win = {
+			{ 2, 344.80, 347.78 },
+			{ 2, 348.21, 350.64 },
+			{ 2, 351.07, 353.77 },
+			{ 2, 354.20, 358.49 },
+			{ 2, 358.92, 361.91 },
+			{ 2, 362.34, 364.82 },
+			{ 2, 365.25, 369.18 },
+			{ 2, 369.61, 372.83 },
+		},
+		threat = {
+			{ 2, 373.26, 376.10 },
+			{ 2, 376.53, 380.04 },
+			{ 2, 380.47, 383.45 },
+			{ 2, 383.88, 387.61 },
+			{ 2, 388.04, 391.28 },
+			{ 2, 391.71, 394.66 },
+			{ 2, 395.09, 398.33 },
+			{ 3, 0.08, 3.04 },
+		},
+		castle_tip = {
+			{ 3, 3.47, 6.93 },
+			{ 3, 7.36, 10.58 },
+			{ 3, 11.01, 13.04 },
+			{ 3, 13.47, 17.64 },
+			{ 3, 18.07, 21.32 },
+			{ 3, 21.75, 24.36 },
+			{ 3, 24.79, 28.68 },
+			{ 3, 29.11, 32.76 },
+		},
+		develop_tip = {
+			{ 3, 33.19, 36.16 },
+			{ 3, 36.59, 39.88 },
+			{ 3, 40.31, 43.22 },
+			{ 3, 43.65, 45.91 },
+			{ 3, 46.34, 49.04 },
+			{ 3, 49.47, 51.91 },
+			{ 3, 52.34, 55.36 },
+			{ 3, 55.79, 59.59 },
+		},
+		king_tip = {
+			{ 3, 60.02, 63.76 },
+			{ 3, 64.19, 67.02 },
+			{ 3, 67.45, 70.56 },
+			{ 3, 70.99, 73.85 },
+			{ 3, 74.28, 77.10 },
+			{ 3, 77.53, 79.55 },
+			{ 3, 79.98, 83.02 },
+			{ 3, 83.45, 86.17 },
+		},
+		pawn_tip = {
+			{ 3, 86.60, 90.57 },
+			{ 3, 91.00, 93.94 },
+			{ 3, 94.37, 97.38 },
+			{ 3, 97.81, 101.47 },
+			{ 3, 101.90, 105.07 },
+			{ 3, 105.50, 108.79 },
+			{ 3, 109.22, 112.66 },
+			{ 3, 113.09, 116.81 },
+		},
+		ahead = {
+			{ 3, 117.24, 121.12 },
+			{ 3, 121.55, 124.34 },
+			{ 3, 124.77, 128.07 },
+			{ 3, 128.50, 132.15 },
+			{ 3, 132.58, 136.12 },
+			{ 3, 136.55, 140.48 },
+			{ 3, 140.91, 144.42 },
+			{ 3, 144.85, 148.97 },
+		},
+		behind = {
+			{ 3, 149.40, 153.29 },
+			{ 3, 153.72, 157.05 },
+			{ 3, 157.48, 160.21 },
+			{ 3, 160.64, 164.42 },
+			{ 3, 164.85, 167.76 },
+			{ 3, 168.19, 171.67 },
+			{ 3, 172.10, 175.36 },
+			{ 3, 175.79, 179.04 },
+		},
+		habit = {
+			{ 3, 179.47, 182.92 },
+			{ 3, 183.35, 186.21 },
+			{ 3, 186.64, 189.79 },
+			{ 3, 190.22, 193.66 },
+			{ 3, 194.09, 196.19 },
+			{ 3, 196.62, 199.89 },
+			{ 3, 200.32, 203.65 },
+			{ 3, 204.08, 207.37 },
+		},
+	},
+	es = {
+		welcome = {
+			{ 1, 0.08, 3.11 },
+			{ 1, 3.54, 6.68 },
+			{ 1, 7.11, 10.27 },
+			{ 1, 10.70, 14.50 },
+			{ 1, 14.93, 18.03 },
+			{ 1, 18.46, 21.97 },
+			{ 1, 22.40, 27.32 },
+			{ 1, 27.75, 30.71 },
+		},
+		win = {
+			{ 1, 31.14, 33.87 },
+			{ 1, 34.30, 38.45 },
+			{ 1, 38.88, 41.44 },
+			{ 1, 41.87, 45.36 },
+			{ 1, 45.79, 50.32 },
+			{ 1, 50.75, 54.59 },
+			{ 1, 55.02, 57.78 },
+			{ 1, 58.21, 63.30 },
+		},
+		loss = {
+			{ 1, 63.73, 67.61 },
+			{ 1, 68.04, 71.56 },
+			{ 1, 71.99, 75.57 },
+			{ 1, 76.00, 79.28 },
+			{ 1, 79.71, 83.06 },
+			{ 1, 83.49, 86.52 },
+			{ 1, 86.95, 90.56 },
+			{ 1, 90.99, 94.45 },
+		},
+		draw = {
+			{ 1, 94.88, 97.37 },
+			{ 1, 97.80, 101.43 },
+			{ 1, 101.86, 104.50 },
+			{ 1, 104.93, 107.75 },
+			{ 1, 108.18, 111.38 },
+			{ 1, 111.81, 115.12 },
+			{ 1, 115.55, 118.87 },
+			{ 1, 119.30, 122.20 },
+		},
+		missed_mate = {
+			{ 1, 122.63, 127.03 },
+			{ 1, 127.46, 131.39 },
+			{ 1, 131.82, 136.13 },
+			{ 1, 136.56, 139.86 },
+			{ 1, 140.29, 143.38 },
+			{ 1, 143.81, 147.17 },
+			{ 1, 147.60, 151.51 },
+			{ 1, 151.94, 157.08 },
+		},
+		mate_danger = {
+			{ 1, 157.51, 160.37 },
+			{ 1, 160.80, 163.76 },
+			{ 1, 164.19, 166.33 },
+			{ 1, 166.76, 169.61 },
+			{ 1, 170.04, 173.79 },
+			{ 1, 174.22, 176.65 },
+			{ 1, 177.08, 180.74 },
+			{ 1, 181.17, 184.90 },
+		},
+		hang = {
+			{ 1, 185.33, 189.43 },
+			{ 1, 189.86, 192.44 },
+			{ 1, 192.87, 195.84 },
+			{ 1, 196.27, 200.07 },
+			{ 1, 200.50, 203.63 },
+			{ 1, 204.06, 207.47 },
+			{ 1, 207.90, 212.11 },
+			{ 1, 212.54, 216.52 },
+		},
+		blunder = {
+			{ 1, 216.95, 221.24 },
+			{ 1, 221.67, 224.53 },
+			{ 1, 224.96, 228.30 },
+			{ 1, 228.73, 231.43 },
+			{ 1, 231.86, 235.35 },
+			{ 1, 235.78, 239.35 },
+			{ 1, 239.78, 243.69 },
+			{ 1, 244.12, 247.92 },
+		},
+		mistake = {
+			{ 1, 248.35, 252.51 },
+			{ 1, 252.94, 255.60 },
+			{ 1, 256.03, 257.98 },
+			{ 1, 258.41, 261.81 },
+			{ 1, 262.24, 264.36 },
+			{ 1, 264.79, 267.85 },
+			{ 1, 268.28, 271.47 },
+			{ 1, 271.90, 274.77 },
+		},
+		inaccuracy = {
+			{ 1, 275.20, 279.16 },
+			{ 1, 279.59, 282.36 },
+			{ 1, 282.79, 286.20 },
+			{ 1, 286.63, 289.27 },
+			{ 1, 289.70, 291.88 },
+			{ 1, 292.31, 295.38 },
+			{ 1, 295.81, 298.56 },
+			{ 1, 298.99, 302.06 },
+		},
+		best = {
+			{ 1, 302.49, 305.69 },
+			{ 1, 306.12, 308.94 },
+			{ 1, 309.37, 312.71 },
+			{ 1, 313.14, 315.40 },
+			{ 1, 315.83, 318.59 },
+			{ 1, 319.02, 322.02 },
+			{ 1, 322.45, 325.41 },
+			{ 1, 325.84, 328.83 },
+		},
+		win_piece = {
+			{ 1, 329.26, 332.08 },
+			{ 1, 332.51, 335.40 },
+			{ 1, 335.83, 338.93 },
+			{ 1, 339.36, 342.35 },
+			{ 1, 342.78, 345.75 },
+			{ 1, 346.18, 349.71 },
+			{ 1, 350.14, 352.83 },
+			{ 1, 353.26, 355.78 },
+		},
+		recapture = {
+			{ 1, 356.21, 359.96 },
+			{ 1, 360.39, 363.02 },
+			{ 1, 363.45, 366.55 },
+			{ 1, 366.98, 369.55 },
+			{ 1, 369.98, 372.99 },
+			{ 1, 373.42, 376.94 },
+			{ 1, 377.37, 380.20 },
+			{ 1, 380.63, 384.14 },
+		},
+		castled = {
+			{ 1, 384.57, 387.62 },
+			{ 1, 388.05, 391.67 },
+			{ 1, 392.10, 395.14 },
+			{ 1, 395.57, 399.00 },
+			{ 2, 0.08, 3.18 },
+			{ 2, 3.61, 6.43 },
+			{ 2, 6.86, 10.52 },
+			{ 2, 10.95, 15.11 },
+		},
+		promoted = {
+			{ 2, 15.54, 18.83 },
+			{ 2, 19.26, 22.47 },
+			{ 2, 22.90, 26.33 },
+			{ 2, 26.76, 29.77 },
+			{ 2, 30.20, 33.45 },
+			{ 2, 33.88, 37.22 },
+			{ 2, 37.65, 40.48 },
+			{ 2, 40.91, 44.67 },
+		},
+		gave_check = {
+			{ 2, 45.10, 48.05 },
+			{ 2, 48.48, 51.59 },
+			{ 2, 52.02, 54.48 },
+			{ 2, 54.91, 57.48 },
+			{ 2, 57.91, 60.40 },
+			{ 2, 60.83, 63.65 },
+			{ 2, 64.08, 67.35 },
+			{ 2, 67.78, 71.83 },
+		},
+		saved = {
+			{ 2, 72.26, 74.56 },
+			{ 2, 74.99, 78.00 },
+			{ 2, 78.43, 81.55 },
+			{ 2, 81.98, 85.77 },
+			{ 2, 86.20, 88.85 },
+			{ 2, 89.28, 91.37 },
+			{ 2, 91.80, 95.21 },
+			{ 2, 95.64, 97.89 },
+		},
+		queen_early = {
+			{ 2, 98.32, 102.33 },
+			{ 2, 102.76, 106.91 },
+			{ 2, 107.34, 110.63 },
+			{ 2, 111.06, 114.18 },
+			{ 2, 114.61, 118.57 },
+			{ 2, 119.00, 121.92 },
+			{ 2, 122.35, 125.84 },
+			{ 2, 126.27, 129.45 },
+		},
+		again = {
+			{ 2, 129.88, 133.27 },
+			{ 2, 133.70, 137.92 },
+			{ 2, 138.35, 140.95 },
+			{ 2, 141.38, 144.15 },
+			{ 2, 144.58, 147.60 },
+			{ 2, 148.03, 152.04 },
+			{ 2, 152.47, 155.65 },
+			{ 2, 156.08, 158.28 },
+		},
+		developed = {
+			{ 2, 158.71, 161.52 },
+			{ 2, 161.95, 164.17 },
+			{ 2, 164.60, 166.62 },
+			{ 2, 167.05, 169.59 },
+			{ 2, 170.02, 173.38 },
+			{ 2, 173.81, 175.95 },
+			{ 2, 176.38, 178.53 },
+			{ 2, 178.96, 183.06 },
+		},
+		center = {
+			{ 2, 183.49, 185.97 },
+			{ 2, 186.40, 189.49 },
+			{ 2, 189.92, 193.47 },
+			{ 2, 193.90, 197.48 },
+			{ 2, 197.91, 201.35 },
+			{ 2, 201.78, 205.33 },
+			{ 2, 205.76, 209.96 },
+			{ 2, 210.39, 213.99 },
+		},
+		steady = {
+			{ 2, 214.42, 215.93 },
+			{ 2, 216.36, 219.21 },
+			{ 2, 219.64, 222.22 },
+			{ 2, 222.65, 223.79 },
+			{ 2, 224.22, 226.83 },
+			{ 2, 227.26, 229.29 },
+			{ 2, 229.72, 232.20 },
+			{ 2, 232.63, 235.65 },
+		},
+		in_check = {
+			{ 2, 236.08, 239.81 },
+			{ 2, 240.24, 242.73 },
+			{ 2, 243.16, 246.88 },
+			{ 2, 247.31, 249.91 },
+			{ 2, 250.34, 252.56 },
+			{ 2, 252.99, 256.01 },
+			{ 2, 256.44, 259.01 },
+			{ 2, 259.44, 261.98 },
+		},
+		chance_mate = {
+			{ 2, 262.41, 265.29 },
+			{ 2, 265.72, 268.37 },
+			{ 2, 268.80, 272.62 },
+			{ 2, 273.05, 275.73 },
+			{ 2, 276.16, 278.53 },
+			{ 2, 278.96, 282.00 },
+			{ 2, 282.43, 284.84 },
+			{ 2, 285.27, 288.94 },
+		},
+		mate_threat = {
+			{ 2, 289.37, 291.67 },
+			{ 2, 292.10, 295.24 },
+			{ 2, 295.67, 298.16 },
+			{ 2, 298.59, 301.82 },
+			{ 2, 302.25, 304.81 },
+			{ 2, 305.24, 307.66 },
+			{ 2, 308.09, 310.87 },
+			{ 2, 311.30, 314.84 },
+		},
+		chance_win = {
+			{ 2, 315.27, 318.39 },
+			{ 2, 318.82, 320.78 },
+			{ 2, 321.21, 323.73 },
+			{ 2, 324.16, 327.60 },
+			{ 2, 328.03, 331.05 },
+			{ 2, 331.48, 333.91 },
+			{ 2, 334.34, 338.27 },
+			{ 2, 338.70, 341.67 },
+		},
+		threat = {
+			{ 2, 342.10, 344.60 },
+			{ 2, 345.03, 348.04 },
+			{ 2, 348.47, 351.31 },
+			{ 2, 351.74, 355.22 },
+			{ 2, 355.65, 358.36 },
+			{ 2, 358.79, 361.92 },
+			{ 2, 362.35, 365.54 },
+			{ 2, 365.97, 368.32 },
+		},
+		castle_tip = {
+			{ 2, 368.75, 371.73 },
+			{ 2, 372.16, 375.63 },
+			{ 2, 376.06, 378.14 },
+			{ 2, 378.57, 381.56 },
+			{ 2, 381.99, 385.58 },
+			{ 2, 386.01, 388.21 },
+			{ 2, 388.64, 392.02 },
+			{ 2, 392.45, 395.71 },
+		},
+		develop_tip = {
+			{ 2, 396.14, 398.83 },
+			{ 3, 0.08, 3.53 },
+			{ 3, 3.96, 6.77 },
+			{ 3, 7.20, 9.88 },
+			{ 3, 10.31, 12.52 },
+			{ 3, 12.95, 15.40 },
+			{ 3, 15.83, 18.90 },
+			{ 3, 19.33, 23.07 },
+		},
+		king_tip = {
+			{ 3, 23.50, 27.08 },
+			{ 3, 27.51, 30.61 },
+			{ 3, 31.04, 34.21 },
+			{ 3, 34.64, 37.40 },
+			{ 3, 37.83, 40.68 },
+			{ 3, 41.11, 43.03 },
+			{ 3, 43.46, 46.09 },
+			{ 3, 46.52, 49.12 },
+		},
+		pawn_tip = {
+			{ 3, 49.55, 53.37 },
+			{ 3, 53.80, 56.12 },
+			{ 3, 56.55, 59.15 },
+			{ 3, 59.58, 62.86 },
+			{ 3, 63.29, 65.95 },
+			{ 3, 66.38, 69.18 },
+			{ 3, 69.61, 72.89 },
+			{ 3, 73.32, 76.93 },
+		},
+		ahead = {
+			{ 3, 77.36, 80.66 },
+			{ 3, 81.09, 84.16 },
+			{ 3, 84.59, 87.38 },
+			{ 3, 87.81, 91.11 },
+			{ 3, 91.54, 95.01 },
+			{ 3, 95.44, 98.93 },
+			{ 3, 99.36, 102.66 },
+			{ 3, 103.09, 106.53 },
+		},
+		behind = {
+			{ 3, 106.96, 110.79 },
+			{ 3, 111.22, 114.67 },
+			{ 3, 115.10, 118.84 },
+			{ 3, 119.27, 122.72 },
+			{ 3, 123.15, 125.75 },
+			{ 3, 126.18, 129.59 },
+			{ 3, 130.02, 133.17 },
+			{ 3, 133.60, 137.06 },
+		},
+		habit = {
+			{ 3, 137.49, 141.28 },
+			{ 3, 141.71, 144.12 },
+			{ 3, 144.55, 147.55 },
+			{ 3, 147.98, 150.73 },
+			{ 3, 151.16, 153.31 },
+			{ 3, 153.74, 156.91 },
+			{ 3, 157.34, 160.23 },
+			{ 3, 160.66, 163.53 },
+		},
+	},
+}
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Phrases</string><ProtectedString name="Source"><![CDATA[local Phrases = {}
+
+Phrases.LANGUAGES = { "en", "uk", "es" }
+Phrases.LABELS = { en = "EN", uk = "UA", es = "ES" }
+Phrases.BETTER = { en = "Better: ", uk = "Краще: ", es = "Mejor: " }
+
+Phrases.FACES = {
+	welcome = "happy",
+	win = "happy",
+	loss = "sad",
+	draw = "idle",
+	missed_mate = "surprised",
+	mate_danger = "surprised",
+	hang = "sad",
+	blunder = "surprised",
+	mistake = "sad",
+	inaccuracy = "thinking",
+	best = "happy",
+	win_piece = "happy",
+	recapture = "talking",
+	castled = "happy",
+	promoted = "happy",
+	gave_check = "talking",
+	saved = "happy",
+	queen_early = "thinking",
+	again = "thinking",
+	developed = "happy",
+	center = "happy",
+	steady = "talking",
+	in_check = "surprised",
+	chance_mate = "surprised",
+	mate_threat = "surprised",
+	chance_win = "thinking",
+	threat = "surprised",
+	castle_tip = "talking",
+	develop_tip = "talking",
+	king_tip = "talking",
+	pawn_tip = "talking",
+	ahead = "talking",
+	behind = "talking",
+	habit = "talking",
+}
+
+Phrases.LINES = {
+	en = {
+		welcome = {
+			"Welcome! Let's play and learn together.",
+			"Good to see you! I'll comment as we go.",
+			"Ready? Start with a pawn in the center.",
+			"Let's begin! Take your time with every move.",
+			"A new game, a new lesson. Your move!",
+			"I'm your coach today. Play, and I'll help you think.",
+			"Hello! Remember: center first, then your pieces, then castle.",
+			"Let's have some fun. I'll watch every move with you.",
+		},
+		win = {
+			"You won! That was a great game.",
+			"Victory! All that careful thinking paid off.",
+			"Well played! The game is yours.",
+			"You did it! Your king is safe and theirs is not.",
+			"A win! Remember how it felt and play another.",
+			"Excellent work! You earned this victory.",
+			"Bravo! You played like a real fighter.",
+			"That's a win! Let's look at the game and learn even more.",
+		},
+		loss = {
+			"You lost this one, but every loss teaches something.",
+			"Don't worry. Even world champions lose games.",
+			"Not this time. Let's review the game and find the moment.",
+			"A tough game. The next one will be better.",
+			"Losing is part of learning. Shall we try again?",
+			"Chin up! Now you know one more trap to avoid.",
+			"Your opponent won, but you gained experience.",
+			"It happens. Take a breath and play once more.",
+		},
+		draw = {
+			"It's a draw. Nobody lost today.",
+			"Half a point each. A fair fight!",
+			"A draw! Sometimes that's a good result.",
+			"The game ends in peace. Want another one?",
+			"No winner this time. You both held on.",
+			"A draw. Let's see where you could have pressed harder.",
+			"Equal in the end. That was a stubborn game.",
+			"It's a tie. Good defense counts too.",
+		},
+		missed_mate = {
+			"Oh, there was a checkmate here! Look for checks first.",
+			"You had a mate on the board. Try to spot it next time.",
+			"Checkmate was so close! Always look at every check.",
+			"You missed a winning blow against the king.",
+			"The king was trapped, but you let it go.",
+			"There was a move that ended the game at once.",
+			"So close! One check would have finished it.",
+			"Before you move, ask: can I give checkmate? This time, yes.",
+		},
+		mate_danger = {
+			"Danger! Now your opponent can checkmate you.",
+			"Careful, your king is in deadly danger now.",
+			"That move opens the way to your king.",
+			"Oh no, there is a checkmate against you now.",
+			"Your king needed help. Always check its safety first.",
+			"This lets your opponent finish the game.",
+			"Before every move, look at your own king. It's in trouble.",
+			"Your opponent now has a mating move. Let's hope they miss it.",
+		},
+		hang = {
+			"Careful! Your opponent can win a piece now.",
+			"One of your pieces is left without enough protection.",
+			"Oops, you are about to lose a piece.",
+			"Look again: something of yours can be taken.",
+			"That leaves a piece in danger.",
+			"Before you let go, check that all your pieces are safe.",
+			"Your opponent can grab a piece. Count the defenders!",
+			"A piece is hanging. It happens, just keep an eye on it.",
+		},
+		blunder = {
+			"That's a serious mistake. Slow down a little.",
+			"Ouch! That move gives away a lot.",
+			"A big slip. Let's stay focused.",
+			"That hurts your position badly.",
+			"This move changes the game, and not in your favor.",
+			"Too fast! Look at the whole board first.",
+			"That was a blunder. Now fight back!",
+			"A costly move. Try to see your opponent's reply first.",
+		},
+		mistake = {
+			"Not the best choice. There was something stronger.",
+			"A mistake, but the game goes on.",
+			"You had a better move here.",
+			"Hmm, that makes things harder for you.",
+			"That helps your opponent a bit too much.",
+			"Think about what your opponent wants, then decide.",
+			"This one weakens your position.",
+			"Good idea, but the timing is wrong.",
+		},
+		inaccuracy = {
+			"Playable, but you could do a little better.",
+			"Close! There was a slightly better move.",
+			"Not bad, but not the most exact.",
+			"A small slip. Nothing terrible.",
+			"There was a more useful move here.",
+			"Okay, but your pieces can do more.",
+			"Almost! Look for a more active idea.",
+			"A bit slow. Try to make every move count.",
+		},
+		best = {
+			"Excellent! That's the strongest move.",
+			"Wow, you found the best idea!",
+			"Brilliant! That's exactly what I would play.",
+			"Perfect! You saw it.",
+			"What a move! Your opponent is in trouble.",
+			"Great vision! That changes everything.",
+			"Yes! That's the move I was hoping for.",
+			"Superb! You're thinking like a master.",
+		},
+		win_piece = {
+			"You won material. Nice catch!",
+			"That capture wins material. Well done!",
+			"Great! Your opponent lost something valuable.",
+			"Well spotted! A good trade for you.",
+			"Yummy! That capture was worth it.",
+			"Good eyes! Their army is smaller now.",
+			"You punished the mistake. Well done!",
+			"A profitable capture. Keep it up!",
+		},
+		recapture = {
+			"Good, you took back. Everything is fair again.",
+			"Right! Always take back when you can.",
+			"A trade. Count the pieces after every exchange.",
+			"Well done, you didn't let them get away with it.",
+			"You recaptured. That's how an exchange works.",
+			"Good answer! They took, and you took.",
+			"Correct. Your defender did its job.",
+			"An exchange. Now see whose pieces stand better.",
+		},
+		castled = {
+			"You castled! Your king is much safer now.",
+			"Great! The king hides and the rook wakes up.",
+			"Castling is always a good habit. Well done!",
+			"Your king found a home. Now you can attack.",
+			"Nice castling! Keep the pawns near the king at home.",
+			"Safe king, happy coach!",
+			"That's right: castle early, then make plans.",
+			"One move, two jobs: a safe king and an active rook.",
+		},
+		promoted = {
+			"Your pawn made it! It has a new life now.",
+			"Promotion! That little pawn became a hero.",
+			"From a small pawn to a big piece. Beautiful!",
+			"The pawn reached the end. What a journey!",
+			"A new piece on the board. Use it well!",
+			"Promotion changes everything. Now finish the job.",
+			"See? Never underestimate a pawn.",
+			"Your pawn is promoted. Watch out for stalemate now.",
+		},
+		gave_check = {
+			"Check! Now the king has to react.",
+			"A good check. Your opponent must answer it.",
+			"Check! What will you do after the reply?",
+			"You attack the king. Keep up the pressure.",
+			"Check! Bring more pieces to the attack.",
+			"The king feels the heat. Well done!",
+			"A check with a purpose. Think one step ahead.",
+			"Check! Remember, a check is best when it helps your plan.",
+		},
+		saved = {
+			"Well done, you saved your piece.",
+			"You saw the threat. Great attention!",
+			"Good defense! Nothing is hanging now.",
+			"Right! First stop the threat, then attack.",
+			"Your piece is safe again. Good job!",
+			"You noticed the danger in time.",
+			"Smart! Your opponent hoped you wouldn't see it.",
+			"That's how you take care of your pieces.",
+		},
+		queen_early = {
+			"The queen is out early. Smaller pieces may chase her.",
+			"Not so fast! Bring out knights and bishops before the queen.",
+			"Careful, an early queen often becomes a target.",
+			"The queen is strong, but she likes to join later.",
+			"Develop the small pieces first, then the queen.",
+			"An early queen loses time when she's attacked.",
+			"Keep the queen home a bit longer next time.",
+			"Your queen is alone out there. She needs friends.",
+		},
+		again = {
+			"You moved the same piece again. Others are still sleeping.",
+			"In the opening, try to move each piece only once.",
+			"Give the other pieces a chance too.",
+			"Your army is waiting. Bring out someone new!",
+			"One piece can't win alone. Develop the others.",
+			"Time matters in the opening. Wake up a new piece.",
+			"That piece already moved. Who else can help?",
+			"Try to get everyone into the game first.",
+		},
+		developed = {
+			"Good, a new piece joins the game.",
+			"Nice development! Keep going.",
+			"Your army is waking up.",
+			"That's the way: bring your pieces out.",
+			"Good! Active pieces win games.",
+			"One more piece is ready to fight.",
+			"Well developed. Who's next?",
+			"Right idea! Pieces first, attacks later.",
+		},
+		center = {
+			"Great! You're fighting for the center.",
+			"A pawn in the center opens the way for your pieces.",
+			"Good start. The center is the heart of the board.",
+			"Yes! Control the center and you control the game.",
+			"The center is yours. Now bring out the pieces.",
+			"A classic move. Strong players love the center.",
+			"Good! From the center, pieces reach everywhere.",
+			"That pawn takes important squares. Well done!",
+		},
+		steady = {
+			"A solid move.",
+			"Good. Nothing is lost here.",
+			"Calm and careful. I like it.",
+			"That works well.",
+			"Fine move. What's your plan now?",
+			"You keep everything under control.",
+			"Good thinking. Let's see the reply.",
+			"Steady play. Keep looking for chances.",
+		},
+		in_check = {
+			"Check! Move the king, block, or capture the attacker.",
+			"Your king is attacked. You have to answer it.",
+			"You're in check. Stay calm and look at all the options.",
+			"Check! Can you capture the attacking piece?",
+			"Your king needs help right now.",
+			"It's check. Find the safest answer.",
+			"Check! Could another piece stand in the way?",
+			"Protect your king. Don't rush the choice.",
+		},
+		chance_mate = {
+			"Stop and look: you can win the game now!",
+			"There's a checkmate here. Can you find it?",
+			"Look at all your checks. One of them is special.",
+			"The enemy king is in big trouble. Finish it!",
+			"This is the moment! Search for checkmate.",
+			"Take your time. A winning attack is on the board.",
+			"I see a checkmate. Do you see it too?",
+			"Their king has nowhere to hide. Find the final blow.",
+		},
+		mate_threat = {
+			"Careful! Your opponent threatens checkmate.",
+			"Your king is in danger. Stop the threat first!",
+			"Watch out! One more move and it's checkmate.",
+			"Defend now! Your opponent wants to finish the game.",
+			"Look at your king. Can you see the danger?",
+			"This is urgent: there's a checkmate threat.",
+			"Forget the attack for a moment. Save your king!",
+			"Your opponent is one move from checkmate. Find a defense.",
+		},
+		chance_win = {
+			"Look closely: you can win a piece now.",
+			"Your opponent left something unprotected.",
+			"There's a gift on the board. Can you find it?",
+			"Check the captures! One of them is very good.",
+			"An opponent's piece is in trouble. Take a look.",
+			"You have a chance to win material.",
+			"Count attackers and defenders. Something is wrong there.",
+			"Your opponent made a mistake. Can you use it?",
+		},
+		threat = {
+			"Careful, one of your pieces is under attack.",
+			"Your opponent wants to win a piece. Do you see which one?",
+			"Look around the board. Which of your pieces is attacked?",
+			"Something of yours is in danger. Protect it or move it.",
+			"There's a threat. Deal with it first.",
+			"Watch your pieces! One of them needs help.",
+			"Your opponent is attacking. Find a good defense.",
+			"Before you attack, save your piece.",
+		},
+		castle_tip = {
+			"You can castle now. Your king will thank you.",
+			"Think about castling. Safety first!",
+			"The way is clear for castling.",
+			"Your king is still in the middle. Maybe it's time to castle?",
+			"Castling is ready. It also wakes up your rook.",
+			"A good moment to hide your king.",
+			"Remember castling? You can do it right now.",
+			"The king doesn't like the center. Castle when you can.",
+		},
+		develop_tip = {
+			"Some of your knights and bishops are still at home.",
+			"Bring out another piece. Your army is not complete.",
+			"Which piece hasn't moved yet? Start with that one.",
+			"Knights and bishops want to play too.",
+			"Finish your development before you attack.",
+			"Try to give every piece a job.",
+			"A sleeping piece can't help you. Wake it up!",
+			"Develop with every move and you'll get a strong position.",
+		},
+		king_tip = {
+			"It's the endgame. Now your king can join the fight.",
+			"With few pieces left, the king becomes strong.",
+			"Bring your king to the center. It's safe enough now.",
+			"In the endgame, the king is a fighter.",
+			"Your king has rested enough. Time to work!",
+			"Walk your king closer to the pawns.",
+			"No queens left. Let your king step forward.",
+			"An active king often decides the endgame.",
+		},
+		pawn_tip = {
+			"You have a passed pawn. No enemy pawn can stop it.",
+			"Push your passed pawn when it's safe.",
+			"One of your pawns has an open road ahead.",
+			"A passed pawn dreams of promotion. Help it!",
+			"Protect your passed pawn and move it forward.",
+			"Your pawn can run. Is the way safe?",
+			"Passed pawns must be pushed, but carefully.",
+			"Look at your pawns. One of them can become a queen.",
+		},
+		ahead = {
+			"You have more material. Trading pieces helps you now.",
+			"You're ahead. Keep it simple and stay careful.",
+			"You have the bigger army. Use it together.",
+			"You're winning. Don't rush, just avoid mistakes.",
+			"With extra material, every fair trade is good for you.",
+			"A big advantage! Now think about their threats.",
+			"You're in front. Look for a safe way to finish.",
+			"More pieces, more power. Attack with all of them.",
+		},
+		behind = {
+			"You're behind, but don't give up. Set some problems.",
+			"Your opponent has more pieces. Avoid simple trades.",
+			"It's harder now. Look for checks and tricks.",
+			"Keep fighting! One mistake can turn the game around.",
+			"Defend well and wait for your chance.",
+			"Fewer pieces, so each one must work harder.",
+			"Stay calm. Many games are saved from here.",
+			"Keep your pieces active. That gives you chances.",
+		},
+		habit = {
+			"Before each move look at checks, captures and threats.",
+			"Ask yourself: what does my opponent want?",
+			"Found a good move? Look for an even better one.",
+			"Which of your pieces is doing nothing? Improve it.",
+			"Make a plan, even a small one.",
+			"Check that your move is safe before you play it.",
+			"Look at the whole board, not just one corner.",
+			"Pieces work best when they protect each other.",
+		},
+	},
+	uk = {
+		welcome = {
+			"Вітаю! Граймо і вчімося разом.",
+			"Радий тебе бачити! Я коментуватиму по ходу гри.",
+			"Починаймо! Найкраще почати з пішака в центрі.",
+			"Гра почалася! Не поспішай, думай над кожним ходом.",
+			"Нова партія — новий урок. Твій хід!",
+			"Сьогодні я твій тренер. Грай, а я допоможу думати.",
+			"Привіт! Пам'ятай: спершу центр, потім фігури, далі рокіровка.",
+			"Нумо грати! Я стежитиму за кожним ходом разом із тобою.",
+		},
+		win = {
+			"Перемога! Це була чудова партія.",
+			"Ти перемагаєш! Уважність дала результат.",
+			"Чудова гра! Ця партія твоя.",
+			"Є! Твій король у безпеці, а чужий ні.",
+			"Перемога! Запам'ятай це відчуття і грай далі.",
+			"Відмінна робота! Ця перемога заслужена.",
+			"Браво! Це була гра справжнього бійця.",
+			"Перемога! Переглянь партію, і навчишся ще більшого.",
+		},
+		loss = {
+			"Цього разу поразка, але кожна поразка чогось учить.",
+			"Не засмучуйся. Навіть чемпіони світу програють.",
+			"Не цього разу. Переглянемо партію і знайдемо той момент.",
+			"Важка партія. Наступна буде кращою.",
+			"Програвати — це частина навчання. Спробуємо ще?",
+			"Вище носа! Тепер ти знаєш ще одну пастку.",
+			"Суперник переміг, але досвід лишається з тобою.",
+			"Таке буває. Перепочинь і зіграй ще раз.",
+		},
+		draw = {
+			"Нічия. Сьогодні ніхто не програв.",
+			"По пів очка кожному. Чесний бій!",
+			"Нічия! Іноді це добрий результат.",
+			"Партія закінчилася миром. Зіграємо ще?",
+			"Цього разу без переможця. Обидва встояли.",
+			"Нічия. Погляньмо, де можна було натиснути сильніше.",
+			"Зрештою порівну. Це була вперта боротьба.",
+			"Нічия. Добрий захист теж чогось вартий.",
+		},
+		missed_mate = {
+			"Ой, тут був мат! Спершу дивися на шахи.",
+			"На дошці був мат. Спробуй помітити його наступного разу.",
+			"Мат був так близько! Завжди перевіряй кожен шах.",
+			"Тут був вирішальний удар по королю.",
+			"Король був у пастці, але вислизнув.",
+			"Був хід, який одразу закінчував партію.",
+			"Майже! Один шах вирішив би все.",
+			"Перед ходом питай себе: чи можу я поставити мат? Зараз так.",
+		},
+		mate_danger = {
+			"Небезпека! Тепер суперник може поставити мат.",
+			"Обережно, твій король у смертельній небезпеці.",
+			"Цей хід відкриває дорогу до твого короля.",
+			"Ой, тепер тобі загрожує мат.",
+			"Король потребував допомоги. Спершу думай про його безпеку.",
+			"Тепер суперник може закінчити партію.",
+			"Перед кожним ходом дивися на свого короля. Він у біді.",
+			"Суперник має матовий хід. Сподіваймося, що не помітить.",
+		},
+		hang = {
+			"Обережно! Тепер суперник може виграти фігуру.",
+			"Одній з твоїх фігур бракує захисту.",
+			"Ой, зараз можна втратити фігуру.",
+			"Подивися ще раз: щось твоє можна забрати.",
+			"Після цього ходу фігура лишається в небезпеці.",
+			"Перш ніж ходити, перевір, чи всі фігури захищені.",
+			"Суперник може забрати фігуру. Рахуй захисників!",
+			"Фігура під боєм. Таке буває, просто стеж за нею.",
+		},
+		blunder = {
+			"Це серйозна помилка. Грай трохи повільніше.",
+			"Ой! Цей хід віддає забагато.",
+			"Великий промах. Зосередьмося.",
+			"Це дуже шкодить твоїй позиції.",
+			"Цей хід міняє гру, і не на твою користь.",
+			"Зашвидко! Спершу оглянь усю дошку.",
+			"Це був грубий промах. Тепер борися!",
+			"Дорогий хід. Спробуй спершу побачити відповідь суперника.",
+		},
+		mistake = {
+			"Не найкращий вибір. Був сильніший хід.",
+			"Помилка, але гра триває.",
+			"Тут був кращий хід.",
+			"Гм, тепер тобі буде важче.",
+			"Це трохи задуже допомагає супернику.",
+			"Подумай, чого хоче суперник, а тоді вирішуй.",
+			"Цей хід послаблює твою позицію.",
+			"Ідея добра, але момент не той.",
+		},
+		inaccuracy = {
+			"Так можна, але є трохи кращий хід.",
+			"Майже! Був хід трішки кращий.",
+			"Непогано, але не зовсім точно.",
+			"Маленька неточність. Нічого страшного.",
+			"Тут був корисніший хід.",
+			"Гаразд, але твої фігури можуть більше.",
+			"Майже! Шукай активнішу ідею.",
+			"Трохи повільно. Хай кожен хід буде корисним.",
+		},
+		best = {
+			"Чудово! Це найсильніший хід.",
+			"Ого, це найкраща ідея в позиції!",
+			"Блискуче! Я зіграв би так само.",
+			"Ідеально! Ти це бачиш.",
+			"Оце хід! Супернику тепер непросто.",
+			"Чудове бачення! Це міняє все.",
+			"Так! Саме на цей хід я й чекав.",
+			"Прекрасно! Ти думаєш як майстер.",
+		},
+		win_piece = {
+			"Виграш матеріалу. Гарно помічено!",
+			"Це взяття приносить матеріал. Чудово!",
+			"Чудово! Суперник втрачає щось цінне.",
+			"Гарно помічено! Цей розмін вигідний для тебе.",
+			"Смакота! Це взяття того варте.",
+			"Гостре око! Чуже військо поменшало.",
+			"Помилку суперника покарано. Молодець!",
+			"Вигідне взяття. Так тримати!",
+		},
+		recapture = {
+			"Добре, відібрали своє. Знову все чесно.",
+			"Правильно! Бий у відповідь, коли можеш.",
+			"Розмін. Рахуй фігури після кожного обміну.",
+			"Молодець, без відповіді не лишилося.",
+			"Удар у відповідь. Так і працює розмін.",
+			"Гарна відповідь! Вони б'ють, і ти б'єш.",
+			"Правильно. Захисник зробив свою справу.",
+			"Розмін. Тепер дивися, чиї фігури стоять краще.",
+		},
+		castled = {
+			"Рокіровка! Тепер король у більшій безпеці.",
+			"Чудово! Король ховається, а тура прокидається.",
+			"Рокіровка — добра звичка. Молодець!",
+			"Король має дім. Тепер можна атакувати.",
+			"Гарна рокіровка! Бережи пішаків біля короля.",
+			"Король у безпеці — тренер щасливий!",
+			"Саме так: спершу рокіровка, а потім плани.",
+			"Один хід — дві справи: безпечний король і активна тура.",
+		},
+		promoted = {
+			"Пішак дійшов! Тепер у нього нове життя.",
+			"Перетворення! Маленький пішак став героєм.",
+			"Від пішака до великої фігури. Краса!",
+			"Пішак дістався краю дошки. Оце подорож!",
+			"На дошці нова фігура. Використай її добре!",
+			"Перетворення міняє все. Тепер доведи справу до кінця.",
+			"Бачиш? Ніколи не недооцінюй пішака.",
+			"Пішак перетворився. Тепер стережися пату.",
+		},
+		gave_check = {
+			"Шах! Тепер король мусить реагувати.",
+			"Гарний шах. Суперник мусить відповісти.",
+			"Шах! А що ти зіграєш після відповіді?",
+			"Ти атакуєш короля. Тисни далі.",
+			"Шах! Клич до атаки більше фігур.",
+			"Королю стає гаряче. Молодець!",
+			"Шах із задумом. Думай на крок уперед.",
+			"Шах! Пам'ятай: він найкращий, коли допомагає плану.",
+		},
+		saved = {
+			"Молодець, фігуру врятовано.",
+			"Загрозу помічено. Чудова увага!",
+			"Гарний захист! Тепер усе прикрито.",
+			"Правильно! Спершу зупини загрозу, потім атакуй.",
+			"Твоя фігура знову в безпеці. Добре!",
+			"Небезпеку помічено вчасно.",
+			"Розумно! Суперник сподівався, що ти не помітиш.",
+			"Саме так і треба берегти свої фігури.",
+		},
+		queen_early = {
+			"Ферзь вийшов зарано. Менші фігури можуть його ганяти.",
+			"Не так швидко! Спершу коні та слони, потім ферзь.",
+			"Обережно, ранній ферзь часто стає мішенню.",
+			"Ферзь сильний, але йому краще вступати пізніше.",
+			"Спершу виведи легкі фігури, а тоді ферзя.",
+			"Ранній ферзь губить час, коли на нього нападають.",
+			"Наступного разу потримай ферзя вдома довше.",
+			"Твій ферзь там сам. Йому потрібні друзі.",
+		},
+		again = {
+			"Знову та сама фігура. А інші ще сплять.",
+			"На початку старайся ходити кожною фігурою лише раз.",
+			"Дай шанс і іншим фігурам.",
+			"Твоє військо чекає. Виведи когось нового!",
+			"Одна фігура сама не переможе. Розвивай інші.",
+			"На початку важливий час. Розбуди нову фігуру.",
+			"Ця фігура вже ходила. Хто ще може допомогти?",
+			"Спершу залучи до гри всіх.",
+		},
+		developed = {
+			"Добре, у гру вступає нова фігура.",
+			"Гарний розвиток! Продовжуй.",
+			"Твоє військо прокидається.",
+			"Саме так: виводь свої фігури.",
+			"Добре! Активні фігури виграють партії.",
+			"Ще одна фігура готова до бою.",
+			"Гарно виведено. Хто наступний?",
+			"Правильно! Спершу фігури, атака потім.",
+		},
+		center = {
+			"Чудово! Ти борешся за центр.",
+			"Пішак у центрі відкриває дорогу твоїм фігурам.",
+			"Добрий початок. Центр — це серце дошки.",
+			"Так! Хто тримає центр, той керує грою.",
+			"Пішак уже в центрі. Тепер виводь фігури.",
+			"Класичний хід. Сильні гравці люблять центр.",
+			"Добре! Із центру фігури дістають усюди.",
+			"Цей пішак тримає важливі клітинки. Молодець!",
+		},
+		steady = {
+			"Надійний хід.",
+			"Добре. Тут нічого не втрачено.",
+			"Спокійно й уважно. Мені подобається.",
+			"Так цілком добре.",
+			"Гарний хід. Який у тебе план?",
+			"У тебе все під контролем.",
+			"Добра думка. Подивімося на відповідь.",
+			"Рівна гра. Шукай свої шанси.",
+		},
+		in_check = {
+			"Шах! Відійди королем, закрийся або побий нападника.",
+			"На твого короля напали. Треба відповісти.",
+			"Тобі шах. Спокійно розглянь усі варіанти.",
+			"Шах! Чи можна побити фігуру, яка нападає?",
+			"Твоєму королю зараз потрібна допомога.",
+			"Це шах. Знайди найбезпечнішу відповідь.",
+			"Шах! Може, інша фігура стане на захист?",
+			"Захисти короля. Не поспішай із вибором.",
+		},
+		chance_mate = {
+			"Зупинися й подивися: зараз можна виграти партію!",
+			"Тут є мат. Зможеш його знайти?",
+			"Переглянь усі шахи. Один із них особливий.",
+			"Чужий король у великій біді. Закінчуй!",
+			"Ось цей момент! Шукай мат.",
+			"Не поспішай. На дошці є переможна атака.",
+			"Я бачу мат. А ти бачиш?",
+			"Королю нікуди сховатися. Знайди останній удар.",
+		},
+		mate_threat = {
+			"Обережно! Суперник загрожує матом.",
+			"Твій король у небезпеці. Спершу зупини загрозу!",
+			"Увага! Ще один хід — і мат.",
+			"Захищайся! Суперник хоче закінчити партію.",
+			"Подивися на свого короля. Бачиш небезпеку?",
+			"Це терміново: тобі загрожує мат.",
+			"Забудь на мить про атаку. Рятуй короля!",
+			"Супернику лишився один хід до мату. Шукай захист.",
+		},
+		chance_win = {
+			"Придивися: зараз можна виграти фігуру.",
+			"Суперник лишив щось без захисту.",
+			"На дошці є подарунок. Знайдеш його?",
+			"Перевір, що можна побити. Одне взяття дуже добре.",
+			"Чужа фігура в біді. Подивися уважно.",
+			"У тебе є шанс виграти матеріал.",
+			"Порахуй нападників і захисників. Там щось не так.",
+			"Суперник помилився. Зможеш цим скористатися?",
+		},
+		threat = {
+			"Обережно, одна з твоїх фігур під боєм.",
+			"Суперник хоче виграти фігуру. Бачиш яку?",
+			"Оглянь дошку. На яку з твоїх фігур нападають?",
+			"Щось твоє в небезпеці. Захисти або відведи.",
+			"Є загроза. Спершу розберися з нею.",
+			"Стеж за фігурами! Одній потрібна допомога.",
+			"Суперник нападає. Знайди добрий захист.",
+			"Перш ніж атакувати, врятуй свою фігуру.",
+		},
+		castle_tip = {
+			"Зараз можна зробити рокіровку. Король подякує.",
+			"Подумай про рокіровку. Безпека передусім!",
+			"Шлях для рокіровки вільний.",
+			"Король досі посередині. Може, час на рокіровку?",
+			"Рокіровка готова. Вона ще й розбудить туру.",
+			"Гарний момент, щоб сховати короля.",
+			"Пам'ятаєш про рокіровку? Її можна зробити просто зараз.",
+			"Король не любить центру. Роби рокіровку, коли можеш.",
+		},
+		develop_tip = {
+			"Дехто з твоїх коней і слонів досі вдома.",
+			"Виведи ще одну фігуру. Військо ще не в зборі.",
+			"Яка фігура ще не ходила? Почни з неї.",
+			"Коні та слони теж хочуть грати.",
+			"Закінчи розвиток, перш ніж атакувати.",
+			"Спробуй дати роботу кожній фігурі.",
+			"Сонна фігура не допоможе. Розбуди її!",
+			"Розвивай фігури щоходу, і позиція стане сильною.",
+		},
+		king_tip = {
+			"Це ендшпіль. Тепер король може вступити в бій.",
+			"Коли фігур мало, король стає сильним.",
+			"Веди короля до центру. Тепер там безпечніше.",
+			"В ендшпілі король — справжній боєць.",
+			"Король досить відпочив. Час працювати!",
+			"Підведи короля ближче до пішаків.",
+			"Ферзів уже немає. Хай король іде вперед.",
+			"Активний король часто вирішує ендшпіль.",
+		},
+		pawn_tip = {
+			"У тебе є прохідний пішак. Чужі пішаки його не зупинять.",
+			"Просувай прохідного пішака, коли це безпечно.",
+			"Одному з твоїх пішаків відкрита дорога вперед.",
+			"Прохідний пішак мріє про перетворення. Допоможи йому!",
+			"Захищай прохідного пішака й веди його вперед.",
+			"Твій пішак може бігти. Чи безпечний шлях?",
+			"Прохідних пішаків треба просувати, але обережно.",
+			"Подивися на пішаків. Один із них може стати ферзем.",
+		},
+		ahead = {
+			"У тебе більше сил. Тепер розміни тобі на користь.",
+			"Ти попереду. Грай просто й уважно.",
+			"Твоє військо більше. Хай фігури діють разом.",
+			"Ти виграєш. Не поспішай, просто уникай помилок.",
+			"Коли фігур більше, кожен рівний розмін на користь.",
+			"Велика перевага! А тепер подумай про чужі загрози.",
+			"Ти попереду. Шукай безпечний шлях до перемоги.",
+			"Більше фігур — більше сили. Атакуй усіма разом.",
+		},
+		behind = {
+			"Сил у тебе менше, але не здавайся. Створюй проблеми.",
+			"У суперника більше фігур. Уникай простих розмінів.",
+			"Тепер важче. Шукай шахи й пастки.",
+			"Борися далі! Одна помилка може все перевернути.",
+			"Захищайся добре й чекай свого шансу.",
+			"Фігур менше, тож кожна мусить працювати більше.",
+			"Спокійно. Багато партій рятують і звідси.",
+			"Хай фігури будуть активні. Це дає шанси.",
+		},
+		habit = {
+			"Перед ходом дивися на шахи, взяття та загрози.",
+			"Запитай себе: чого хоче суперник?",
+			"Є добрий хід? Пошукай іще кращий.",
+			"Яка з твоїх фігур нічого не робить? Поліпши її.",
+			"Склади план, хоча б маленький.",
+			"Перш ніж ходити, перевір, чи хід безпечний.",
+			"Дивися на всю дошку, а не лише на один куток.",
+			"Фігури найсильніші, коли захищають одна одну.",
+		},
+	},
+	es = {
+		welcome = {
+			"¡Hola! Vamos a jugar y aprender juntos.",
+			"¡Qué gusto verte! Comentaré la partida contigo.",
+			"¡Empecemos! Lo mejor es un peón en el centro.",
+			"¡Comienza la partida! Piensa cada jugada con calma.",
+			"Nueva partida, nueva lección. ¡Te toca!",
+			"Hoy soy tu entrenador. Juega, y te ayudo a pensar.",
+			"¡Hola! Recuerda: primero el centro, luego las piezas y el enroque.",
+			"¡A jugar! Seguiré cada jugada contigo.",
+		},
+		win = {
+			"¡Ganaste! Fue una gran partida.",
+			"¡Victoria! Pensar con cuidado dio resultado.",
+			"¡Bien jugado! La partida es tuya.",
+			"¡Lo lograste! Tu rey está a salvo y el otro no.",
+			"¡Victoria! Recuerda esta sensación y juega otra.",
+			"¡Excelente trabajo! Esta victoria es merecida.",
+			"¡Bravo! Has luchado hasta el final.",
+			"¡Ganaste! Repasa la partida y aprenderás aún más.",
+		},
+		loss = {
+			"Esta vez perdiste, pero cada derrota enseña algo.",
+			"No te preocupes. Hasta los campeones del mundo pierden.",
+			"Esta vez no. Repasemos la partida y busquemos el momento.",
+			"Una partida difícil. La próxima será mejor.",
+			"Perder es parte de aprender. ¿Lo intentamos otra vez?",
+			"¡Ánimo! Ahora conoces una trampa más.",
+			"Ganó tu rival, pero tú ganaste experiencia.",
+			"A veces pasa. Respira y juega otra vez.",
+		},
+		draw = {
+			"Tablas. Hoy no pierde nadie.",
+			"Medio punto para cada uno. ¡Una lucha justa!",
+			"¡Tablas! A veces es un buen resultado.",
+			"La partida termina en paz. ¿Jugamos otra?",
+			"Esta vez no hay ganador. Los dos resistieron.",
+			"Tablas. Veamos dónde se podía apretar más.",
+			"Igualdad al final. Fue una lucha tenaz.",
+			"Tablas. Una buena defensa también cuenta.",
+		},
+		missed_mate = {
+			"¡Uy, aquí había jaque mate! Mira primero los jaques.",
+			"Había un mate en el tablero. Intenta verlo la próxima vez.",
+			"¡El mate estaba tan cerca! Revisa siempre cada jaque.",
+			"Aquí había un golpe decisivo contra el rey.",
+			"El rey estaba atrapado, pero se escapó.",
+			"Había una jugada que terminaba la partida al instante.",
+			"¡Casi! Un jaque lo habría decidido todo.",
+			"Antes de mover, pregúntate: ¿puedo dar mate? Esta vez, sí.",
+		},
+		mate_danger = {
+			"¡Peligro! Ahora tu rival puede darte mate.",
+			"Cuidado, tu rey corre un peligro mortal.",
+			"Esa jugada abre el camino hacia tu rey.",
+			"Oh, no. Ahora hay un mate contra ti.",
+			"Tu rey necesitaba ayuda. Piensa primero en su seguridad.",
+			"Esto permite a tu rival terminar la partida.",
+			"Antes de cada jugada, mira a tu rey. Está en apuros.",
+			"Tu rival tiene una jugada de mate. Ojalá no la vea.",
+		},
+		hang = {
+			"¡Cuidado! Ahora tu rival puede ganar una pieza.",
+			"A una de tus piezas le falta protección.",
+			"Uy, estás a punto de perder una pieza.",
+			"Mira otra vez: pueden capturar algo tuyo.",
+			"Con esa jugada, una pieza queda en peligro.",
+			"Antes de mover, comprueba que tus piezas estén a salvo.",
+			"Tu rival puede llevarse una pieza. ¡Cuenta los defensores!",
+			"Hay una pieza colgada. Pasa a veces, solo vigílala.",
+		},
+		blunder = {
+			"Es un error grave. Juega un poco más despacio.",
+			"¡Ay! Esa jugada regala demasiado.",
+			"Un gran descuido. Mantengamos la concentración.",
+			"Eso daña mucho tu posición.",
+			"Esta jugada cambia la partida, y no a tu favor.",
+			"¡Demasiado rápido! Mira antes todo el tablero.",
+			"Fue un error grande. ¡Ahora, a luchar!",
+			"Una jugada cara. Intenta ver antes la respuesta del rival.",
+		},
+		mistake = {
+			"No es la mejor opción. Había algo más fuerte.",
+			"Un error, pero la partida sigue.",
+			"Aquí tenías una jugada mejor.",
+			"Mmm, eso te complica las cosas.",
+			"Eso ayuda demasiado a tu rival.",
+			"Piensa qué quiere tu rival y luego decide.",
+			"Esta jugada debilita tu posición.",
+			"Buena idea, pero no es el momento.",
+		},
+		inaccuracy = {
+			"Se puede jugar, pero había algo un poco mejor.",
+			"¡Cerca! Había una jugada algo mejor.",
+			"No está mal, pero no es lo más preciso.",
+			"Un pequeño desliz. Nada terrible.",
+			"Aquí había una jugada más útil.",
+			"Bien, pero tus piezas pueden hacer más.",
+			"¡Casi! Busca una idea más activa.",
+			"Un poco lento. Que cada jugada cuente.",
+		},
+		best = {
+			"¡Excelente! Es la jugada más fuerte.",
+			"¡Guau, encontraste la mejor idea!",
+			"¡Brillante! Yo jugaría exactamente eso.",
+			"¡Perfecto! Lo has visto.",
+			"¡Qué jugada! Tu rival está en apuros.",
+			"¡Gran visión! Eso lo cambia todo.",
+			"¡Sí! Esa es la jugada que esperaba.",
+			"¡Magnífico! Piensas como un maestro.",
+		},
+		win_piece = {
+			"Ganaste material. ¡Bien visto!",
+			"Esa captura gana material. ¡Muy bien!",
+			"¡Genial! Tu rival pierde algo valioso.",
+			"¡Bien visto! Un cambio bueno para ti.",
+			"¡Qué rico! Esa captura valió la pena.",
+			"¡Buen ojo! Su ejército ahora es más pequeño.",
+			"Castigaste el error. ¡Muy bien!",
+			"Una captura rentable. ¡Sigue así!",
+		},
+		recapture = {
+			"Bien, recuperaste lo tuyo. Todo vuelve a ser justo.",
+			"¡Correcto! Captura de vuelta cuando puedas.",
+			"Un cambio. Cuenta las piezas después de cada uno.",
+			"Muy bien, no se fueron sin respuesta.",
+			"Capturaste de vuelta. Así funciona un cambio.",
+			"¡Buena respuesta! Ellos capturan y tú también.",
+			"Correcto. Tu defensor hizo su trabajo.",
+			"Un cambio. Ahora mira qué piezas están mejor.",
+		},
+		castled = {
+			"¡Enroque! Tu rey está mucho más seguro.",
+			"¡Genial! El rey se esconde y la torre despierta.",
+			"Enrocar es una buena costumbre. ¡Muy bien!",
+			"Tu rey encontró su casa. Ahora puedes atacar.",
+			"¡Buen enroque! Cuida los peones cerca del rey.",
+			"¡Rey seguro, entrenador feliz!",
+			"Así es: primero el enroque, luego los planes.",
+			"Una jugada, dos tareas: rey seguro y torre activa.",
+		},
+		promoted = {
+			"¡Tu peón llegó! Ahora tiene una nueva vida.",
+			"¡Coronación! Ese peoncito es un héroe.",
+			"De pequeño peón a gran pieza. ¡Precioso!",
+			"El peón llegó al final. ¡Qué viaje!",
+			"Una nueva pieza en el tablero. ¡Úsala bien!",
+			"La coronación lo cambia todo. Ahora remata.",
+			"¿Ves? Nunca subestimes a un peón.",
+			"Tu peón coronó. Ahora cuidado con el ahogado.",
+		},
+		gave_check = {
+			"¡Jaque! Ahora el rey tiene que reaccionar.",
+			"Buen jaque. Tu rival debe responder.",
+			"¡Jaque! ¿Qué harás después de la respuesta?",
+			"Atacas al rey. Mantén la presión.",
+			"¡Jaque! Trae más piezas al ataque.",
+			"El rey siente el calor. ¡Muy bien!",
+			"Un jaque con intención. Piensa un paso adelante.",
+			"¡Jaque! Recuerda: es mejor cuando ayuda a tu plan.",
+		},
+		saved = {
+			"Muy bien, salvaste tu pieza.",
+			"Viste la amenaza. ¡Gran atención!",
+			"¡Buena defensa! Ahora no hay nada colgado.",
+			"¡Correcto! Primero para la amenaza, luego ataca.",
+			"Tu pieza está a salvo otra vez. ¡Bien!",
+			"Notaste el peligro a tiempo.",
+			"¡Inteligente! Tu rival esperaba que no lo vieras.",
+			"Así se cuidan las piezas.",
+		},
+		queen_early = {
+			"La dama salió pronto. Las piezas menores pueden perseguirla.",
+			"¡No tan rápido! Primero caballos y alfiles, luego la dama.",
+			"Cuidado, una dama temprana suele ser un blanco.",
+			"La dama es fuerte, pero prefiere entrar más tarde.",
+			"Desarrolla primero las piezas menores, después la dama.",
+			"Una dama temprana pierde tiempo cuando la atacan.",
+			"La próxima vez deja la dama en casa un poco más.",
+			"Tu dama está sola ahí. Necesita amigos.",
+		},
+		again = {
+			"Otra vez la misma pieza. Las demás aún duermen.",
+			"En la apertura, mueve cada pieza una sola vez si puedes.",
+			"Dales una oportunidad a las otras piezas.",
+			"Tu ejército espera. ¡Saca a alguien nuevo!",
+			"Una pieza sola no gana. Desarrolla las demás.",
+			"En la apertura el tiempo importa. Despierta otra pieza.",
+			"Esa pieza ya se movió. ¿Quién más puede ayudar?",
+			"Primero mete a todos en el juego.",
+		},
+		developed = {
+			"Bien, una nueva pieza entra en juego.",
+			"¡Buen desarrollo! Sigue así.",
+			"Tu ejército está despertando.",
+			"Así se hace: saca tus piezas.",
+			"¡Bien! Las piezas activas ganan partidas.",
+			"Otra pieza lista para luchar.",
+			"Buen desarrollo. ¿Quién sigue?",
+			"¡Buena idea! Primero las piezas, luego los ataques.",
+		},
+		center = {
+			"¡Genial! Luchas por el centro.",
+			"Un peón en el centro abre camino a tus piezas.",
+			"Buen comienzo. El centro es el corazón del tablero.",
+			"¡Sí! Quien controla el centro controla la partida.",
+			"Ya hay un peón en el centro. Ahora saca las piezas.",
+			"Una jugada clásica. A los fuertes les gusta el centro.",
+			"¡Bien! Desde el centro, las piezas llegan a todas partes.",
+			"Ese peón controla casillas importantes. ¡Muy bien!",
+		},
+		steady = {
+			"Una jugada sólida.",
+			"Bien. Aquí no se pierde nada.",
+			"Con calma y cuidado. Me gusta.",
+			"Eso funciona bien.",
+			"Buena jugada. ¿Cuál es tu plan ahora?",
+			"Lo tienes todo bajo control.",
+			"Bien pensado. Veamos la respuesta.",
+			"Juego firme. Sigue buscando oportunidades.",
+		},
+		in_check = {
+			"¡Jaque! Mueve el rey, cúbrete o captura al atacante.",
+			"Atacan a tu rey. Tienes que responder.",
+			"Estás en jaque. Mira con calma todas las opciones.",
+			"¡Jaque! ¿Puedes capturar la pieza que ataca?",
+			"Tu rey necesita ayuda ahora mismo.",
+			"Es jaque. Busca la respuesta más segura.",
+			"¡Jaque! ¿Puede otra pieza ponerse en medio?",
+			"Protege a tu rey. Elige sin prisa.",
+		},
+		chance_mate = {
+			"Para y mira: ¡ahora puedes ganar la partida!",
+			"Aquí hay jaque mate. ¿Puedes encontrarlo?",
+			"Mira todos tus jaques. Uno de ellos es especial.",
+			"El rey rival está en apuros. ¡Remata!",
+			"¡Este es el momento! Busca el mate.",
+			"Sin prisa. Hay un ataque ganador en el tablero.",
+			"Yo veo un mate. ¿Tú también lo ves?",
+			"Su rey no tiene dónde esconderse. Busca el golpe final.",
+		},
+		mate_threat = {
+			"¡Cuidado! Tu rival amenaza mate.",
+			"Tu rey está en peligro. ¡Primero para la amenaza!",
+			"¡Ojo! Una jugada más y es mate.",
+			"¡Defiende ya! Tu rival quiere terminar la partida.",
+			"Mira a tu rey. ¿Ves el peligro?",
+			"Es urgente: hay una amenaza de mate.",
+			"Olvida el ataque un momento. ¡Salva a tu rey!",
+			"Tu rival está a una jugada del mate. Busca una defensa.",
+		},
+		chance_win = {
+			"Mira bien: ahora puedes ganar una pieza.",
+			"Tu rival dejó algo sin proteger.",
+			"Hay un regalo en el tablero. ¿Lo encuentras?",
+			"¡Revisa las capturas! Una de ellas es muy buena.",
+			"Una pieza rival está en apuros. Échale un vistazo.",
+			"Tienes la oportunidad de ganar material.",
+			"Cuenta atacantes y defensores. Algo no cuadra ahí.",
+			"Tu rival cometió un error. ¿Puedes aprovecharlo?",
+		},
+		threat = {
+			"Cuidado, atacan una de tus piezas.",
+			"Tu rival quiere ganar una pieza. ¿Ves cuál?",
+			"Recorre el tablero. ¿Qué pieza tuya está atacada?",
+			"Algo tuyo está en peligro. Protégelo o muévelo.",
+			"Hay una amenaza. Resuélvela primero.",
+			"¡Vigila tus piezas! Una de ellas necesita ayuda.",
+			"Tu rival está atacando. Busca una buena defensa.",
+			"Antes de atacar, salva tu pieza.",
+		},
+		castle_tip = {
+			"Ya puedes enrocar. Tu rey te lo agradecerá.",
+			"Piensa en el enroque. ¡La seguridad es lo primero!",
+			"El camino para el enroque está libre.",
+			"Tu rey sigue en el medio. ¿Será hora de enrocar?",
+			"El enroque está listo. Además despierta la torre.",
+			"Un buen momento para esconder a tu rey.",
+			"¿Recuerdas el enroque? Puedes hacerlo ahora mismo.",
+			"Al rey no le gusta el centro. Enroca cuando puedas.",
+		},
+		develop_tip = {
+			"Algunos caballos y alfiles siguen en casa.",
+			"Saca otra pieza. Tu ejército no está completo.",
+			"¿Qué pieza no se ha movido aún? Empieza por ella.",
+			"Los caballos y alfiles también quieren jugar.",
+			"Termina el desarrollo antes de atacar.",
+			"Intenta darle un trabajo a cada pieza.",
+			"Una pieza dormida no te ayuda. ¡Despiértala!",
+			"Desarrolla en cada jugada y tendrás una posición fuerte.",
+		},
+		king_tip = {
+			"Es el final. Ahora tu rey puede entrar en la lucha.",
+			"Con pocas piezas, el rey se vuelve fuerte.",
+			"Lleva tu rey al centro. Ahora es más seguro.",
+			"En el final, el rey es un luchador.",
+			"Tu rey ya descansó bastante. ¡A trabajar!",
+			"Acerca tu rey a los peones.",
+			"Ya no hay damas. Deja que tu rey avance.",
+			"Un rey activo suele decidir el final.",
+		},
+		pawn_tip = {
+			"Tienes un peón pasado. Ningún peón rival puede pararlo.",
+			"Avanza tu peón pasado cuando sea seguro.",
+			"Uno de tus peones tiene el camino abierto.",
+			"Un peón pasado sueña con coronar. ¡Ayúdalo!",
+			"Protege tu peón pasado y llévalo adelante.",
+			"Tu peón puede correr. ¿Es seguro el camino?",
+			"Los peones pasados deben avanzar, pero con cuidado.",
+			"Mira tus peones. Uno de ellos puede convertirse en dama.",
+		},
+		ahead = {
+			"Tienes más material. Ahora los cambios te ayudan.",
+			"Llevas ventaja. Juega simple y con cuidado.",
+			"Tu ejército es mayor. Úsalo en equipo.",
+			"Vas ganando. Sin prisa, solo evita errores.",
+			"Con material de más, cada cambio justo te conviene.",
+			"¡Gran ventaja! Ahora piensa en sus amenazas.",
+			"Vas por delante. Busca un camino seguro para ganar.",
+			"Más piezas, más poder. Ataca con todas.",
+		},
+		behind = {
+			"Vas por detrás, pero no te rindas. Crea problemas.",
+			"Tu rival tiene más piezas. Evita los cambios simples.",
+			"Ahora es más difícil. Busca jaques y trampas.",
+			"¡Sigue luchando! Un error puede cambiarlo todo.",
+			"Defiende bien y espera tu oportunidad.",
+			"Con menos piezas, cada una debe trabajar más.",
+			"Calma. Muchas partidas se salvan desde aquí.",
+			"Mantén tus piezas activas. Eso te da opciones.",
+		},
+		habit = {
+			"Antes de mover, mira jaques, capturas y amenazas.",
+			"Pregúntate: ¿qué quiere mi rival?",
+			"¿Encontraste una buena jugada? Busca otra mejor.",
+			"¿Cuál de tus piezas no hace nada? Mejórala.",
+			"Haz un plan, aunque sea pequeño.",
+			"Comprueba que tu jugada sea segura antes de hacerla.",
+			"Mira todo el tablero, no solo una esquina.",
+			"Las piezas rinden más cuando se protegen entre sí.",
+		},
+	},
+}
+
+function Phrases.languageOf(locale)
+	local language = string.sub(string.lower(locale or ""), 1, 2)
+	return if Phrases.LINES[language] then language else "en"
+end
+
+function Phrases.nextLanguage(language)
+	local index = table.find(Phrases.LANGUAGES, language) or 0
+	return Phrases.LANGUAGES[index % #Phrases.LANGUAGES + 1]
+end
+
+function Phrases.picker()
+	local bags, last = {}, {}
+	return function(topic)
+		local bag = bags[topic]
+		if not bag or #bag == 0 then
+			bag = {}
+			for variant = 1, #Phrases.LINES.en[topic] do
+				bag[variant] = variant
+			end
+			bags[topic] = bag
+		end
+		local index = math.random(#bag)
+		if bag[index] == last[topic] then
+			index = index % #bag + 1
+		end
+		last[topic] = table.remove(bag, index)
+		return last[topic]
+	end
+end
+
+return Phrases
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">PieceBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує 3D-фігури зі звичайних деталей, без сторонніх моделей.
 -- Точка опори кожної фігури — центр основи, «обличчя» дивиться в -Z.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -1011,7 +3152,7 @@ end
 
 return PieceBuilder
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Review</string><ProtectedString name="Source"><![CDATA[-- Розбір партії після гри: запис півходів, позначки, підсумок і репліки тренера.
+<Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Review</string><ProtectedString name="Source"><![CDATA[-- Розбір партії після гри: запис півходів, позначки, підсумок і репліки тренера.
 -- Чиста логіка без Roblox API. Оцінки рахує сервер (server/Coach), клієнт лише показує.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -1248,7 +3389,7 @@ return Review
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX20"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX19"><Properties><string name="Name">ChessServer</string></Properties><Item class="Script" referent="RBX10"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу сервера: будує карту, створює партії та приймає команди гравців.
+<Item class="ServerScriptService" referent="RBX23"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX22"><Properties><string name="Name">ChessServer</string></Properties><Item class="Script" referent="RBX12"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу сервера: будує карту, створює партії та приймає команди гравців.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -1264,6 +3405,9 @@ toastRemote.Parent = remotes
 local traitorRemote = Instance.new("RemoteEvent")
 traitorRemote.Name = "Traitor"
 traitorRemote.Parent = remotes
+local coachRemote = Instance.new("RemoteEvent")
+coachRemote.Name = "Coach"
+coachRemote.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
 local Funnel = require(script.Parent.Funnel)
@@ -1280,6 +3424,10 @@ local function tellTraitor(player, gameId, sq)
 	traitorRemote:FireClient(player, gameId, sq)
 end
 
+local function tellCoach(player, gameId, topic, better)
+	coachRemote:FireClient(player, gameId, topic, better)
+end
+
 -- Новина для тих, хто не за дошкою: гравцям вона закривала б власну партію.
 local function announce(text)
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -1291,7 +3439,7 @@ end
 
 local matches = {}
 for index, site in ipairs(MapBuilder.build()) do
-	matches[index] = Match.new(site, notify, tellTraitor, announce)
+	matches[index] = Match.new(site, notify, tellTraitor, announce, tellCoach)
 end
 
 local function isInteger(value, low, high)
@@ -1373,8 +3521,9 @@ local ACTIONS = {
 
 actionRemote.OnServerEvent:Connect(function(player, name, ...)
 	if name == "play" then
-		local mode, limit, increment = ...
-		if not Match.quickPlay(matches, player, if type(mode) == "string" then mode else nil, limit, increment) then
+		local mode, limit, increment, coached = ...
+		local wanted = if type(mode) == "string" then mode else nil
+		if not Match.quickPlay(matches, player, wanted, limit, increment, coached == true) then
 			notify(player, "All boards are busy. Try again in a minute!")
 		end
 		return
@@ -1425,7 +3574,7 @@ while true do
 	end
 end
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Match</string><ProtectedString name="Source"><![CDATA[-- Одна дошка: місця гравців, партія, годинник, бот. Усі ходи перевіряє сервер.
+<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Match</string><ProtectedString name="Source"><![CDATA[-- Одна дошка: місця гравців, партія, годинник, бот. Усі ходи перевіряє сервер.
 --
 -- Стан партії лежить в атрибутах моделі дошки, тож його бачать усі клієнти, зокрема глядачі
 -- й ті, хто зайшов посеред партії. Тому вибір зрадника туди не потрапляє: його через tellTraitor
@@ -1438,6 +3587,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local ChessAI = require(script.Parent.ChessAI)
 local Coach = require(script.Parent.Coach)
 local Funnel = require(script.Parent.Funnel)
+local LiveCoach = require(script.Parent.LiveCoach)
 local Puzzles = require(script.Parent.Puzzles)
 local Stats = require(script.Parent.Stats)
 
@@ -1467,13 +3617,15 @@ function Match.of(player)
 end
 
 -- notify(player, text) — повідомлення одному гравцеві, announce(text) — усім, хто зараз не грає.
-function Match.new(site, notify, tellTraitor, announce)
+function Match.new(site, notify, tellTraitor, announce, tellCoach)
 	local self = setmetatable({
 		site = site,
 		model = site.model,
 		notify = notify,
 		tellTraitor = tellTraitor,
 		announce = announce,
+		tellCoach = tellCoach,
+		coached = false,
 		mode = site.mode or "classic", -- classic, traitor
 		limit = Config.CLOCK_SECONDS,
 		increment = Config.CLOCK_INCREMENT,
@@ -1495,11 +3647,11 @@ end
 
 -- Кнопки «Play» і «Classic chess»: одразу садять за вільну дошку проти легкого бота в режимі mode.
 -- Повертає false, якщо вільних дощок немає.
-function Match.quickPlay(matches, player, mode, limit, increment)
+function Match.quickPlay(matches, player, mode, limit, increment, coached)
 	if byPlayer[player] then
 		return true
 	end
-	local wanted = if mode and Config.MODE_NAMES[mode] then mode else "traitor"
+	local wanted = if coached then "classic" elseif mode and Config.MODE_NAMES[mode] then mode else "traitor"
 	local free
 	for _, match in ipairs(matches) do
 		if match.phase == "idle" and (not free or (match.mode == wanted and free.mode ~= wanted)) then
@@ -1511,7 +3663,8 @@ function Match.quickPlay(matches, player, mode, limit, increment)
 	end
 	free:join(player, "w")
 	free:applyMode(wanted)
-	if Config.isTime(limit, increment) then
+	free.coached = coached == true
+	if not coached and Config.isTime(limit, increment) then
 		free:applyTime(limit, increment)
 	else
 		free:applyTime(0, 0)
@@ -1575,6 +3728,7 @@ function Match:publish()
 	model:SetAttribute("Winner", self.winner or "")
 	model:SetAttribute("Moves", table.concat(self.sans, " "))
 	model:SetAttribute("Mode", self.mode)
+	model:SetAttribute("Coached", self.coached)
 	model:SetAttribute("TimeLimit", self.limit)
 	model:SetAttribute("TimeIncrement", self.increment)
 	model:SetAttribute("Phase", self.phase)
@@ -1618,6 +3772,7 @@ function Match:resetBoard()
 	self.chosen, self.betrayed = {}, {}
 	self.hired = {} -- [сторона] = { kind, home, fate, move }: історія її зрадника
 	self.chooseEnds = 0
+	self.lesson = nil
 	self.sceneEnds = 0 -- доки триває сцена зради: ніхто не ходить, годинник стоїть
 end
 
@@ -1744,6 +3899,7 @@ function Match:leave(player)
 	end
 	if not other then
 		self.phase = "idle"
+		self.coached = false
 		self:resetBoard()
 		self:applyMode(self.site.mode or "classic") -- вільна дошка повертається до свого режиму
 		self:applyTime(Config.CLOCK_SECONDS, Config.CLOCK_INCREMENT)
@@ -1793,6 +3949,8 @@ function Match:begin()
 		end
 	end
 	self:publish()
+	self:startLesson()
+	self:coachTurn()
 	self:botTurn()
 end
 
@@ -1822,6 +3980,9 @@ function Match:finish(winner, text, quitter)
 		end
 	end
 	self:publish()
+	if self.lesson and self.lesson.player ~= quitter then
+		self:coachSays(LiveCoach.onEnd(winner, self.lesson.side))
+	end
 end
 
 function Match:play(move)
@@ -1831,6 +3992,7 @@ function Match:play(move)
 	self.sans[#self.sans + 1] = Chess.san(self.state, move, Config.LETTERS)
 	self.plies[#self.plies + 1] = "m" .. move
 	self.lastFrom, self.lastTo = from, to
+	self:noteMove(side, move)
 	Chess.make(self.state, move)
 
 	if self.traitors[side] == to then
@@ -1876,6 +4038,7 @@ function Match:endTurn(side, scene)
 		self:finish(nil, DRAW_REASONS[status])
 	else
 		self:publish()
+		self:coachTurn()
 		self:botTurn()
 	end
 end
@@ -1998,7 +4161,13 @@ function Match:botTurn()
 		local started = os.clock()
 		local moveTime = self:moveTime(side)
 		-- Даємо дограти анімацію попереднього ходу або сцену зради.
-		task.wait(math.min(0.4, moveTime / 5) + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
+		if not self.coached then
+			task.wait(math.min(0.4, moveTime / 5) + math.max(0, self.sceneEnds - workspace:GetServerTimeNow()))
+		end
+		if cancelled() then
+			return
+		end
+		local spokeAt = if self:coachMove(cancelled) then os.clock() else -math.huge
 		if cancelled() then
 			return
 		end
@@ -2016,7 +4185,8 @@ function Match:botTurn()
 			and self:canBetray(side)
 			and self.state.full >= self.botPatience
 			and ChessAI.prefersDefect(self.state, self.traitors[side], seat.bot, info.score, options)
-		task.wait(math.max(0, math.min(1, moveTime) - (os.clock() - started)))
+		local now = os.clock()
+		task.wait(math.max(0, started + math.min(1, moveTime) - now, spokeAt + Config.COACH_PAUSE - now))
 		if cancelled() then
 			return
 		elseif betrays then
@@ -2024,6 +4194,99 @@ function Match:botTurn()
 		elseif move then
 			self:play(move)
 		end
+	end)
+end
+
+function Match:startLesson()
+	if not self.coached then
+		return
+	end
+	for side, seat in pairs(self.seats) do
+		if seat.player then
+			self.lesson = { side = side, player = seat.player, memory = LiveCoach.new(), judged = -1 }
+		end
+	end
+	self:coachSays("welcome")
+end
+
+function Match:coachSays(topic, better)
+	local lesson = self.lesson
+	if topic and lesson and self.tellCoach then
+		self.tellCoach(lesson.player, self.gameId, topic, better or "")
+	end
+end
+
+function Match:noteMove(side, move)
+	local lesson = self.lesson
+	if not lesson then
+		return
+	end
+	local _, to = Chess.decode(move)
+	lesson.last = {
+		side = side,
+		move = move,
+		before = Chess.clone(self.state),
+		lastCapture = lesson.captured,
+	}
+	lesson.captured = if self.state.board[to] ~= 0 then to else nil
+end
+
+local function patiently(cancelled)
+	return {
+		cancelled = cancelled,
+		pause = function()
+			task.wait()
+		end,
+	}
+end
+
+function Match:coachMove(cancelled)
+	local lesson = self.lesson
+	local last = lesson and lesson.last
+	if not last or last.side ~= lesson.side then
+		return false
+	end
+	local options = patiently(cancelled)
+	local score, wanted = lesson.score, lesson.wanted
+	if lesson.judged ~= #self.plies - 1 then
+		score, wanted = Coach.judge(last.before, options)
+	end
+	local after = Chess.clone(self.state)
+	local reply = score and Coach.judge(after, options)
+	if not reply then
+		return false
+	end
+	local topic, better = LiveCoach.onMove(lesson.memory, {
+		before = last.before,
+		after = after,
+		move = last.move,
+		score = score,
+		wanted = wanted,
+		reply = reply,
+		lastCapture = last.lastCapture,
+		letters = Config.LETTERS,
+	})
+	self:coachSays(topic, better)
+	return topic ~= nil
+end
+
+function Match:coachTurn()
+	local lesson = self.lesson
+	if self.phase ~= "playing" or not lesson or self:turnSide() ~= lesson.side then
+		return
+	end
+	local gameId, count = self.gameId, #self.plies
+	local function cancelled()
+		return self.gameId ~= gameId or self.phase ~= "playing" or #self.plies ~= count
+	end
+	task.spawn(function()
+		local state = Chess.clone(self.state)
+		local score, wanted = Coach.judge(state, patiently(cancelled))
+		if not score or cancelled() then
+			return
+		end
+		lesson.score, lesson.wanted, lesson.judged = score, wanted, count
+		self:coachSays(LiveCoach.onTurn(lesson.memory, state, wanted))
 	end)
 end
 
@@ -2298,7 +4561,7 @@ end
 
 return Match
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">ChessAI</string><ProtectedString name="Source"><![CDATA[--!native
+<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">ChessAI</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Бот: перебір ходів з альфа-бета відсіканням і оцінкою матеріалу та розташування фігур.
 
@@ -2738,7 +5001,7 @@ end
 
 return ChessAI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Coach</string><ProtectedString name="Source"><![CDATA[-- Тренер: перечитує зіграну партію й оцінює кожен хід тим самим пошуком, що й бот.
+<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">Coach</string><ProtectedString name="Source"><![CDATA[-- Тренер: перечитує зіграну партію й оцінює кожен хід тим самим пошуком, що й бот.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -2749,10 +5012,10 @@ local ChessAI = require(script.Parent.ChessAI)
 local Coach = {}
 
 -- На стільки сотих пішака найкращий хід має поліпшити позицію, щоб його варто було відзначити.
-local GAIN = 150
+Coach.GAIN = 150
 
 -- Оцінка позиції для того, чий хід, і його найкращий хід. Без оцінки — розбір скасовано.
-local function judge(state, options)
+function Coach.judge(state, options)
 	if #Chess.legalMoves(state) == 0 then
 		return if Chess.inCheck(state) then -Review.MATE else 0
 	end
@@ -2770,7 +5033,7 @@ end
 function Coach.analyse(plies, options)
 	local state = Chess.new()
 	local marks, evals, better = {}, {}, {}
-	local score, best = judge(state, options)
+	local score, best = Coach.judge(state, options)
 	local lastCapture -- куди щойно били: відповідь на тій самій клітинці — звичайний розмін, а не знахідка
 	for index, ply in ipairs(plies) do
 		if not score then
@@ -2785,7 +5048,7 @@ function Coach.analyse(plies, options)
 		evals[index] = math.round(before * state.turn)
 
 		Review.apply(state, ply)
-		score, best = judge(state, options)
+		score, best = Coach.judge(state, options)
 		if not score then
 			return nil
 		end
@@ -2795,7 +5058,7 @@ function Coach.analyse(plies, options)
 			mark = "t"
 		elseif move ~= wanted then
 			mark = Review.grade(before, -score)
-		elseif score == -Review.MATE or (before - calm >= GAIN and target ~= lastCapture) then
+		elseif score == -Review.MATE or (before - calm >= Coach.GAIN and target ~= lastCapture) then
 			mark = "b"
 		end
 		marks[index] = mark
@@ -2818,7 +5081,7 @@ end
 
 return Coach
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Funnel</string><ProtectedString name="Source"><![CDATA[-- Лічильник кроків новачка: видно, де саме люди кидають гру.
+<Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Funnel</string><ProtectedString name="Source"><![CDATA[-- Лічильник кроків новачка: видно, де саме люди кидають гру.
 -- Цифри з'являються на сторінці гри в Creator Hub (Analytics → Funnel). У Studio Roblox їх не записує.
 
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -2868,7 +5131,320 @@ end
 
 return Funnel
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує карту: дошки з місцями для гравців, доріжки, дерева, ліхтарі та світло.
+<Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">LiveCoach</string><ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Chess = require(ReplicatedStorage.Shared.Chess)
+local Review = require(ReplicatedStorage.Shared.Review)
+local ChessAI = require(script.Parent.ChessAI)
+local Coach = require(script.Parent.Coach)
+
+local LiveCoach = {}
+
+local VALUES = { 100, 320, 330, 500, 900, 100000 }
+local PIECE_GAIN = 200
+local MATE_SOON = Review.MATE - 1000
+local LEAD = 500
+local LIGHT_ARMY = 1300
+
+local OPENING_ENDS = 10
+local QUEEN_WAITS = 5
+local CASTLE_FROM, DEVELOP_FROM, DEVELOP_UNTIL = 4, 4, 12
+
+local HOME = {
+	[Chess.WHITE] = { [2] = Chess.KNIGHT, [7] = Chess.KNIGHT, [3] = Chess.BISHOP, [6] = Chess.BISHOP, [4] = Chess.QUEEN },
+	[Chess.BLACK] = { [58] = Chess.KNIGHT, [63] = Chess.KNIGHT, [59] = Chess.BISHOP, [62] = Chess.BISHOP, [60] = Chess.QUEEN },
+}
+local CENTER = {
+	[Chess.WHITE] = { [28] = true, [29] = true },
+	[Chess.BLACK] = { [36] = true, [37] = true },
+}
+
+local LIMITS = {
+	inaccuracy = { gap = 4, times = 6 },
+	steady = { gap = 6, times = 8 },
+	developed = { gap = 2, times = 3 },
+	center = { gap = 2, times = 2 },
+	again = { gap = 2, times = 2 },
+	queen_early = { gap = 2, times = 1 },
+	castle_tip = { gap = 4, times = 2 },
+	develop_tip = { gap = 4, times = 2 },
+	king_tip = { gap = 4, times = 2 },
+	pawn_tip = { gap = 4, times = 3 },
+	ahead = { gap = 6, times = 2 },
+	behind = { gap = 6, times = 2 },
+	habit = { gap = 6, times = 6 },
+}
+
+function LiveCoach.new()
+	return { spokeAt = 0, times = {} }
+end
+
+local function plyOf(state)
+	return state.full * 2 + (if state.turn == Chess.BLACK then 1 else 0)
+end
+
+local function allowed(memory, topic, ply)
+	local limit = LIMITS[topic]
+	return not limit or (ply - memory.spokeAt >= limit.gap and (memory.times[topic] or 0) < limit.times)
+end
+
+local function say(memory, ply, topic, better)
+	if not topic or not allowed(memory, topic, ply) then
+		return nil
+	end
+	memory.spokeAt = ply
+	memory.times[topic] = (memory.times[topic] or 0) + 1
+	return topic, better
+end
+
+local function gain(state, sq)
+	local target = state.board[sq]
+	if target == 0 then
+		return 0
+	end
+	local cheapest, price = nil, math.huge
+	for _, move in ipairs(Chess.generate(state, true)) do
+		local from, to = Chess.decode(move)
+		local value = VALUES[math.abs(state.board[from])]
+		if to == sq and value < price then
+			Chess.make(state, move)
+			if not Chess.leftKingInCheck(state) then
+				cheapest, price = move, value
+			end
+			Chess.unmake(state)
+		end
+	end
+	if not cheapest then
+		return 0
+	end
+	Chess.make(state, cheapest)
+	local answer = gain(state, sq)
+	Chess.unmake(state)
+	return math.max(0, VALUES[math.abs(target)] - answer)
+end
+
+local function losesPiece(state)
+	for sq = 1, 64 do
+		local piece = -state.board[sq] * state.turn
+		if piece >= Chess.KNIGHT and piece <= Chess.QUEEN and gain(state, sq) >= PIECE_GAIN then
+			return true
+		end
+	end
+	return false
+end
+
+local function passTurn(state)
+	local fields = string.split(Chess.toFen(state), " ")
+	fields[2] = if fields[2] == "w" then "b" else "w"
+	fields[4] = "-"
+	return Chess.fromFen(table.concat(fields, " "))
+end
+
+local function canMate(state)
+	for _, move in ipairs(Chess.legalMoves(state)) do
+		Chess.make(state, move)
+		local mate = Chess.inCheck(state) and #Chess.legalMoves(state) == 0
+		Chess.unmake(state)
+		if mate then
+			return true
+		end
+	end
+	return false
+end
+
+local function minorsAtHome(state, color)
+	local count = 0
+	for sq, kind in pairs(HOME[color]) do
+		if kind ~= Chess.QUEEN and state.board[sq] == kind * color then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function armyOf(state, color)
+	local total, pieces, queens = 0, 0, 0
+	for sq = 1, 64 do
+		local piece = state.board[sq] * color
+		if piece > 0 and piece < Chess.KING then
+			total += VALUES[piece]
+			pieces += if piece == Chess.PAWN then 0 else VALUES[piece]
+			queens += if piece == Chess.QUEEN then 1 else 0
+		end
+	end
+	return total, pieces, queens
+end
+
+local function hasPassedPawn(state, color)
+	for sq = 1, 64 do
+		if state.board[sq] == Chess.PAWN * color then
+			local free = true
+			for other = 1, 64 do
+				if state.board[other] == -Chess.PAWN * color
+					and math.abs(Chess.fileOf(other) - Chess.fileOf(sq)) <= 1
+					and (Chess.rankOf(other) - Chess.rankOf(sq)) * color > 0
+				then
+					free = false
+					break
+				end
+			end
+			if free then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function isCastling(state, move)
+	local from, to = Chess.decode(move)
+	return math.abs(state.board[from]) == Chess.KING and math.abs(to - from) == 2
+end
+
+local function canCastle(state)
+	for _, move in ipairs(Chess.legalMoves(state)) do
+		if isCastling(state, move) then
+			return true
+		end
+	end
+	return false
+end
+
+local function openingTopic(before, move, wanted)
+	local color = before.turn
+	local from, to = Chess.decode(move)
+	local kind = math.abs(before.board[from])
+	local fromHome = HOME[color][from] == kind
+	local quiet = before.board[to] == 0
+	if before.full > OPENING_ENDS then
+		return nil
+	elseif kind == Chess.PAWN then
+		return if CENTER[color][to] and quiet then "center" else nil
+	elseif kind == Chess.QUEEN then
+		local early = fromHome and quiet and move ~= wanted and before.full <= QUEEN_WAITS
+		return if early and minorsAtHome(before, color) >= 3 then "queen_early" else nil
+	elseif kind == Chess.KNIGHT or kind == Chess.BISHOP then
+		if fromHome then
+			return "developed"
+		end
+		return if quiet and move ~= wanted and minorsAtHome(before, color) >= 2 then "again" else nil
+	end
+	return nil
+end
+
+local function moveTopic(turn)
+	local before, after, move = turn.before, turn.after, turn.move
+	local _, to, promotion = Chess.decode(move)
+	local mark = if move == turn.wanted then "-" else Review.grade(turn.score, -turn.reply)
+
+	if canMate(before) then
+		return "missed_mate", true
+	elseif turn.score > -MATE_SOON and canMate(after) then
+		return "mate_danger", true
+	elseif (mark == "x" or mark == "m") and losesPiece(after) then
+		return "hang", true
+	elseif mark == "x" then
+		return "blunder", true
+	elseif mark == "m" then
+		return "mistake", true
+	elseif mark == "i" then
+		return "inaccuracy", true
+	end
+
+	local taken = before.board[to]
+	if taken ~= 0 and to == turn.lastCapture then
+		return "recapture"
+	elseif taken ~= 0 and VALUES[math.abs(taken)] - gain(after, to) >= PIECE_GAIN then
+		return "win_piece"
+	elseif promotion ~= 0 then
+		return "promoted"
+	elseif move == turn.wanted and turn.score - ChessAI.evaluate(before) >= Coach.GAIN then
+		return "best"
+	elseif isCastling(before, move) then
+		return "castled"
+	elseif Chess.inCheck(after) then
+		return "gave_check"
+	elseif not Chess.inCheck(before) and losesPiece(passTurn(before)) and not losesPiece(after) then
+		return "saved"
+	end
+	return openingTopic(before, move, turn.wanted) or "steady"
+end
+
+function LiveCoach.onMove(memory, turn)
+	local topic, corrects = moveTopic(turn)
+	local better = if corrects and turn.wanted then Chess.san(turn.before, turn.wanted, turn.letters) else nil
+	return say(memory, plyOf(turn.before), topic, better)
+end
+
+local function urgentTopic(state, best)
+	if Chess.inCheck(state) then
+		return "in_check"
+	elseif canMate(state) then
+		return "chance_mate"
+	end
+	local passed = passTurn(state)
+	if canMate(passed) then
+		return "mate_threat"
+	end
+	local _, target = Chess.decode(best)
+	if gain(state, target) >= PIECE_GAIN then
+		return "chance_win"
+	elseif losesPiece(passed) then
+		return "threat"
+	end
+	return nil
+end
+
+local function tips(state)
+	local color = state.turn
+	local mine, myPieces, myQueens = armyOf(state, color)
+	local theirs, theirPieces, theirQueens = armyOf(state, -color)
+	local endgame = myQueens + theirQueens == 0 and math.max(myPieces, theirPieces) <= LIGHT_ARMY
+	local kingRank = Chess.rankOf(Chess.kingSquare(state, color))
+	local kingAtHome = if color == Chess.WHITE then kingRank <= 2 else kingRank >= 7
+	local list = {}
+	local function add(topic, fits)
+		if fits then
+			list[#list + 1] = topic
+		end
+	end
+	add("castle_tip", state.full >= CASTLE_FROM and canCastle(state))
+	add(
+		"develop_tip",
+		state.full >= DEVELOP_FROM and state.full <= DEVELOP_UNTIL and minorsAtHome(state, color) >= 2
+	)
+	add("king_tip", endgame and kingAtHome)
+	add("pawn_tip", hasPassedPawn(state, color))
+	add("ahead", mine - theirs >= LEAD)
+	add("behind", theirs - mine >= LEAD)
+	add("habit", true)
+	return list
+end
+
+function LiveCoach.onTurn(memory, state, best)
+	local ply = plyOf(state)
+	local topic = urgentTopic(state, best)
+	if topic then
+		return say(memory, ply, topic)
+	end
+	for _, tip in ipairs(tips(state)) do
+		if allowed(memory, tip, ply) then
+			return say(memory, ply, tip)
+		end
+	end
+	return nil
+end
+
+function LiveCoach.onEnd(winner, side)
+	if winner == nil then
+		return "draw"
+	end
+	return if winner == side then "win" else "loss"
+end
+
+return LiveCoach
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- Будує карту: дошки з місцями для гравців, доріжки, дерева, ліхтарі та світло.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -3177,7 +5753,7 @@ end
 
 return MapBuilder
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">PuzzleData</string><ProtectedString name="Source"><![CDATA[return [[
+<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">PuzzleData</string><ProtectedString name="Source"><![CDATA[return [[
 600|2kr1b1r/1p2pppp/R4n2/1B1P4/5B2/1PP2P2/4KP1P/7R b - -|f6d5 a6a8
 602|8/2k5/8/1P1Kp1p1/3pP1Pp/3B4/8/8 w - -|d5e5 h4h3 e5d4 h3h2 e4e5 h2h1q
 603|8/P4Bk1/4Q3/2b2pp1/7K/2P3rP/1P6/6r1 w - -|h4h5 g3h3
@@ -5610,7 +8186,7 @@ return MapBuilder
 2399|4rk1r/p4qp1/1p6/4n2p/1P5P/6Q1/2P2PP1/3RR1K1 b - -|e5g4 e1e8 f7e8 g3c7 h8h6 d1d8
 ]]
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Puzzles</string><ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Puzzles</string><ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Chess = require(ReplicatedStorage.Shared.Chess)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -5817,7 +8393,7 @@ end
 
 return Puzzles
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">Stats</string><ProtectedString name="Source"><![CDATA[-- Перемоги гравців: таблиця лідерів і збереження між сесіями.
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Stats</string><ProtectedString name="Source"><![CDATA[-- Перемоги гравців: таблиця лідерів і збереження між сесіями.
 -- Збереження працює лише в опублікованій грі; у звичайному тесті в Studio лічильник починається з нуля.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -5945,9 +8521,10 @@ return Stats
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX38"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX37"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX36"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX21"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
+<Item class="StarterPlayer" referent="RBX42"><Properties><string name="Name">StarterPlayer</string><float name="CharacterWalkSpeed">22</float></Properties><Item class="StarterPlayerScripts" referent="RBX41"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX40"><Properties><string name="Name">ChessClient</string></Properties><Item class="LocalScript" referent="RBX24"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Точка входу клієнта: показує всі дошки, а на своїй дає ходити.
 
 local GuiService = game:GetService("GuiService")
+local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -5956,6 +8533,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Chess = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chess"))
 local Config = require(ReplicatedStorage.Shared:WaitForChild("Config"))
+local Phrases = require(ReplicatedStorage.Shared:WaitForChild("Phrases"))
 local Board2D = require(script.Parent:WaitForChild("Board2D"))
 local Review = require(ReplicatedStorage.Shared:WaitForChild("Review"))
 local BoardView = require(script.Parent:WaitForChild("BoardView"))
@@ -5996,7 +8574,7 @@ local OTHER = { w = "b", b = "w" }
 local EASIER = { hard = "medium", medium = "easy" }
 local PIECES = { [Chess.KNIGHT] = "knight", [Chess.BISHOP] = "bishop" }
 local flat = Board2D.new() -- плоска дошка: показує ту саму партію картинками
-local hud, betray, choose, send, findMove
+local hud, betray, choose, send, findMove, learn, switchLanguage
 
 local function showCamera(mode)
 	flat:setEnabled(mode == "flat")
@@ -6026,6 +8604,9 @@ hud = Hud.new({
 	reviewSolo = function() action:FireServer("soloReview") end,
 	reviewCall = function() action:FireServer("callReview") end,
 	voice = function(line) return Sounds.speak(line) end,
+	learn = function() learn() end,
+	teach = function(language, topic, variant) return Sounds.teach(language, topic, variant) end,
+	language = function() switchLanguage() end,
 	camera = function() showCamera(CameraRig.nextMode()) end,
 	flat = function() showCamera(CameraRig.toggleFlat()) end,
 	reserve = function(pixels, corner)
@@ -6348,8 +8929,31 @@ local function describeReview(model, winner)
 	}
 end
 
+local ENDINGS = { win = true, loss = true, draw = true }
+local lesson: any = { gameId = 0, key = 0, better = "" }
+local lessonLanguage = Phrases.languageOf(LocalizationService.RobloxLocaleId)
+local pickPhrase = Phrases.picker()
+
+local function describeLesson(model)
+	if not model:GetAttribute("Coached") then
+		return nil
+	end
+	local current = lesson.gameId == mine.gameId
+	return {
+		language = lessonLanguage,
+		key = lesson.key,
+		topic = if current then lesson.topic else nil,
+		variant = lesson.variant,
+		better = if current then lesson.better else "",
+	}
+end
+
 local function refreshHud()
 	if not mine then
+		if lesson.topic then
+			lesson.topic = nil
+			Sounds.teach(nil)
+		end
 		hud:render(nil)
 		return
 	end
@@ -6386,6 +8990,7 @@ local function refreshHud()
 		secret = if mySecret() then describeSecret() else nil,
 		betrayal = betrayal(),
 		hint = hint(),
+		lesson = describeLesson(model),
 		outcome = outcome,
 		result = model:GetAttribute("Result"),
 		highlight = if over then highlight(model:GetAttribute("Moves")) else "",
@@ -6716,6 +9321,31 @@ remotes:WaitForChild("Traitor").OnClientEvent:Connect(function(gameId, sq)
 	scheduleRefresh()
 end)
 
+task.spawn(Sounds.prepareLessons, lessonLanguage)
+
+function learn()
+	action:FireServer("play", "classic", 0, 0, true)
+	task.spawn(function()
+		for _, language in ipairs(Phrases.LANGUAGES) do
+			Sounds.prepareLessons(language)
+		end
+	end)
+end
+
+function switchLanguage()
+	lessonLanguage = Phrases.nextLanguage(lessonLanguage)
+	scheduleRefresh()
+end
+
+remotes:WaitForChild("Coach").OnClientEvent:Connect(function(gameId, topic, better)
+	lesson = { gameId = gameId, key = lesson.key + 1, topic = topic, variant = pickPhrase(topic), better = better }
+	if ENDINGS[topic] then
+		hud:sayGoodbye({ language = lessonLanguage, topic = topic, variant = lesson.variant })
+	else
+		scheduleRefresh()
+	end
+end)
+
 -- Зрада на дошці view: на своїй грає ціла сцена, а хто гуляє поруч, чує її тихіше.
 local function onDefect(view, sq, piece)
 	if view ~= mine then
@@ -6802,7 +9432,7 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Board2D</string><ProtectedString name="Source"><![CDATA[-- Плоска дошка (2D): та сама партія картинками на екрані, як у шахових застосунках.
+<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">Board2D</string><ProtectedString name="Source"><![CDATA[-- Плоска дошка (2D): та сама партія картинками на екрані, як у шахових застосунках.
 -- Виглядає за компонентом ChessBoard дизайн-системи Traitor Chess: її фігури й кольори клітинок
 -- (картинки в art/board2d). Поводиться як дошка lichess: фігури можна перетягувати, ходи — задумувати наперед.
 -- Позицію, вибір і позначки їй передає BoardView своєї дошки.
@@ -7441,7 +10071,7 @@ end
 
 return Board2D
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Animals</string><ProtectedString name="Source"><![CDATA[-- Звірятка: боти (їжак, лис, вовк) і тренер (сова), а ще портрет суперника-людини.
+<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Animals</string><ProtectedString name="Source"><![CDATA[-- Звірятка: боти (їжак, лис, вовк) і тренер (сова), а ще портрет суперника-людини.
 -- Звірятко складене з округлих прямокутників у сітці 120 x 120, тож підлаштовується
 -- під будь-який розмір і рухається без жодної картинки.
 
@@ -7776,7 +10406,7 @@ end
 
 return Animals
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
+<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">BoardView</string><ProtectedString name="Source"><![CDATA[-- Показує фігури однієї дошки: розставляє, анімує ходи, підсвічує клітинки.
 -- Позицію бере з атрибута Position, який публікує сервер.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8294,7 +10924,7 @@ end
 
 return BoardView
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
+<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">CameraRig</string><ProtectedString name="Source"><![CDATA[-- Камера гравця за дошкою: під кутом, згори або вільна.
 -- У режимі "flat" дошку показує Board2D, а камера стоїть згори за нею.
 
 local GuiService = game:GetService("GuiService")
@@ -8416,7 +11046,7 @@ end
 
 return CameraRig
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Easing</string><ProtectedString name="Source"><![CDATA[-- Плавність рухів: частка шляху 0..1. Ті самі криві, що й у макеті «Анімації Traitor Chess».
+<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">Easing</string><ProtectedString name="Source"><![CDATA[-- Плавність рухів: частка шляху 0..1. Ті самі криві, що й у макеті «Анімації Traitor Chess».
 
 local Easing = {}
 
@@ -8456,7 +11086,7 @@ end
 
 return Easing
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
+<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">Effects</string><ProtectedString name="Source"><![CDATA[-- Спалахи, хвилі та іскри на дошці. Живуть лише на екрані гравця.
 -- Кольори, розміри й тривалості взято з макета «Анімації Traitor Chess» у Claude Design.
 
 local Lighting = game:GetService("Lighting")
@@ -8725,7 +11355,7 @@ end
 
 return Effects
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
+<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">Hud</string><ProtectedString name="Source"><![CDATA[-- Вікна гри: кнопка Play, пошук суперника, вибір зрадника, партія, сцена зради, результат,
 -- перетворення пішака, повідомлення. Вікно розбору партії лежить окремо, у HudReview, а вибір часу — у HudTime.
 -- Намальовані в Claude Design (сторінка «Вікна»). На телефоні вікна мають власну, компактну розкладку.
 
@@ -8737,6 +11367,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Animals = require(script.Parent:WaitForChild("Animals"))
 local Easing = require(script.Parent:WaitForChild("Easing"))
 local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
+local HudLesson = require(script.Parent:WaitForChild("HudLesson"))
 local HudPuzzle = require(script.Parent:WaitForChild("HudPuzzle"))
 local HudReview = require(script.Parent:WaitForChild("HudReview"))
 local HudTime = require(script.Parent:WaitForChild("HudTime"))
@@ -8751,6 +11382,9 @@ for name, method in pairs(HudReview) do
 	Hud[name] = method
 end
 for name, method in pairs(HudTime) do
+	Hud[name] = method
+end
+for name, method in pairs(HudLesson) do
 	Hud[name] = method
 end
 
@@ -9062,6 +11696,7 @@ function Hud:buildHome()
 		Kit.label("strong", if small then 14 else 16, colors.lilac, "One of their pieces works for you!", {
 			TextXAlignment = CENTER,
 		}),
+		self:lessonKey(keyHeight),
 		sideBySide(keyHeight, classic, self:timeKey(keyHeight, if small then 14 else 15), if small then 104 else 118),
 		Kit.button("Puzzles", colors.card, keyHeight, self.handlers.puzzles, { size = if small then 17 else 19 }),
 	}, 12, {
@@ -9370,6 +12005,7 @@ function Hud:buildMatch()
 	self:keepAlive(self.opponentFace.face, "match")
 	self:buildTraitor()
 	self:buildHint()
+	self:buildLesson()
 
 	local function key(caption, onClick)
 		return Kit.button(caption, colors.card, 48, onClick, { size = if L.compact then 13 else 15 })
@@ -9394,6 +12030,12 @@ function Hud:buildMatch()
 		key("Resign", resign),
 		key("View", handlers.camera),
 		facesKey(),
+	})
+
+	self.lessonKeys = Kit.grid(3, 48, 8, {
+		key("Draw", handlers.draw),
+		key("Resign", resign),
+		key("View", handlers.camera),
 	})
 
 	-- Нічию запропоновано: вдруге не запропонуєш, а решта кнопок працює.
@@ -9423,10 +12065,12 @@ function Hud:buildMatch()
 		self.match = self:window({
 			self.opponent.frame,
 			self.opponentFace.frame,
+			self.lesson,
 			self.hint,
 			self.traitor.frame,
 			self.me.frame,
 			self.keys,
+			self.lessonKeys,
 			self.pendingKeys,
 			self.question,
 		}, 0, { BackgroundTransparency = 1 })
@@ -9435,11 +12079,13 @@ function Hud:buildMatch()
 		self.match = self:window({
 			self.opponent.frame,
 			self.opponentFace.frame,
+			self.lesson,
 			self.moves,
 			self.hint,
 			self.traitor.frame,
 			self.me.frame,
 			self.keys,
+			self.lessonKeys,
 			self.pendingKeys,
 			self.question,
 		}, L.pad)
@@ -9717,7 +12363,7 @@ function Hud:showToast(message, piece)
 	self.toastToken = token
 	local x = if self.view then UDim.new(0, self.boardMiddle) else UDim.new(0.5, 0)
 	-- Не на дошці внизу стоїть кнопка Play, тож напис з'являється над нею.
-	local lift = if self.view then 20 else 210 * self.scales[1].Scale
+	local lift = if self.view then 20 else 270 * self.scales[1].Scale
 	local shown, hidden = UDim2.new(x, UDim.new(1, -lift)), UDim2.new(x, UDim.new(1, 120))
 	toast.Position = hidden
 	toast.Visible = true
@@ -9736,7 +12382,9 @@ end
 function Hud:showKeys()
 	local view, question = self.view, self.asking
 	self.question.Visible = question ~= nil
-	self.keys.Visible = question == nil and not view.drawPending
+	local free = question == nil and not view.drawPending
+	self.keys.Visible = free and not view.lesson
+	self.lessonKeys.Visible = free and view.lesson ~= nil
 	self.pendingKeys.Visible = question == nil and view.drawPending
 	self:setHint(view.hint)
 	if question == "resign" then
@@ -9990,7 +12638,7 @@ end
 
 function Hud:renderCards(view)
 	local rival = if view.side == "w" then "b" else "w"
-	local withFace = self.faces and view.face ~= nil
+	local withFace = self.faces and view.face ~= nil and not view.lesson
 	self.opponent.frame.Visible, self.opponentFace.frame.Visible = not withFace, withFace
 	if withFace ~= self.facesShown then
 		self.facesShown = withFace
@@ -10132,7 +12780,7 @@ function Hud:open(window)
 	end
 	if last == self.home then
 		HudMotions.stop("play")
-		self:slide(last, 0, 225, 0.3, true)
+		self:slide(last, 0, 285, 0.3, true)
 	elseif last and last == self.match and self.scene then
 		self:slide(last, 420, 0, 0.35, true)
 	elseif last then
@@ -10141,7 +12789,7 @@ function Hud:open(window)
 	end
 
 	if window == self.home then
-		self:slide(window, 0, 205, 0.45)
+		self:slide(window, 0, 265, 0.45)
 		self:invite()
 	elseif window == self.picking then
 		self:slide(window, 420, 0, 0.4)
@@ -10211,6 +12859,7 @@ function Hud:fill(phase, view)
 		end
 		self.heardOffer = view.drawOffered
 		self:renderCards(view)
+		self:renderLesson(view)
 		self:renderMoves(view.moves)
 		self:renderTraitor(view)
 		self:showKeys()
@@ -10280,7 +12929,7 @@ end
 
 return Hud
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
+<Item class="ModuleScript" referent="RBX32"><Properties><string name="Name">HudKit</string><ProtectedString name="Source"><![CDATA[-- Цеглинки інтерфейсу: кольори, шрифти, написи, кнопки й маленькі 3D-фігури.
 -- Розміри й кольори взято з макета вікон у Claude Design.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10648,7 +13297,7 @@ end
 
 return Kit
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">HudMotions</string><ProtectedString name="Source"><![CDATA[-- Програє рухи вікон. Поза — функція від секунд, що розставляє елементи.
+<Item class="ModuleScript" referent="RBX33"><Properties><string name="Name">HudMotions</string><ProtectedString name="Source"><![CDATA[-- Програє рухи вікон. Поза — функція від секунд, що розставляє елементи.
 -- Рухи з однаковою назвою замінюють один одного.
 
 local GuiService = game:GetService("GuiService")
@@ -10716,7 +13365,192 @@ end
 
 return HudMotions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">HudPuzzle</string><ProtectedString name="Source"><![CDATA[local Kit = require(script.Parent:WaitForChild("HudKit"))
+<Item class="ModuleScript" referent="RBX34"><Properties><string name="Name">HudLesson</string><ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Phrases = require(ReplicatedStorage.Shared.Phrases)
+local Animals = require(script.Parent:WaitForChild("Animals"))
+local HudMotions = require(script.Parent:WaitForChild("HudMotions"))
+local Kit = require(script.Parent:WaitForChild("HudKit"))
+
+local HudLesson = {}
+
+local colors, make = Kit.colors, Kit.make
+local SPEECH = "rbxasset://fonts/families/SourceSansPro.json"
+local SPEECH_RATIO = 1.26
+local READING_SECONDS = 2.2
+
+local function speechText(size, weight)
+	return Kit.paragraph(size, colors.text, "", {
+		FontFace = Font.new(SPEECH, weight),
+		TextSize = math.round(size * SPEECH_RATIO),
+	})
+end
+
+function HudLesson:lessonKey(height)
+	return Kit.button("Learn with the coach", colors.green, height, function()
+		self.handlers.learn()
+	end, { size = if self.layout.compact then 16 else 18, color = colors.white })
+end
+
+function HudLesson:buildLesson()
+	local small, handlers = self.layout.compact, self.handlers
+	local owlSize = if small then 44 else 60
+	local keyHeight = if small then 26 else 28
+	local parts = {}
+	self.lessonParts, self.lessonHeard, self.lessonToken = parts, nil, nil
+
+	parts.owl = Animals.face(owlSize)
+	parts.owl.show({ animal = "owl" }, "b")
+	self:keepAlive(parts.owl, "match")
+	parts.voiceKey = Kit.button("", colors.card, keyHeight, function()
+		self.voice = not self.voice
+		if not self.voice then
+			handlers.teach(nil)
+			self:showLessonBars(false)
+		end
+		self:renderLessonKeys()
+	end, { size = 12 })
+	parts.languageKey = Kit.button("", colors.card, keyHeight, function()
+		handlers.language()
+	end, { size = 13 })
+	for index, key in ipairs({ parts.voiceKey, parts.languageKey }) do
+		key.Position = UDim2.fromOffset(0, owlSize + 6 + (index - 1) * (keyHeight + 6))
+		key.Size = UDim2.fromOffset(owlSize, keyHeight)
+	end
+	local side = make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(owlSize, owlSize + 2 * (keyHeight + 6)),
+	}, { parts.owl.frame, parts.voiceKey, parts.languageKey })
+
+	parts.bars = {}
+	for index = 1, 4 do
+		parts.bars[index] = make("Frame", {
+			BackgroundColor3 = colors.gold,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, (index - 1) * 6, 1, 0),
+			Size = UDim2.fromOffset(3, 12),
+		})
+	end
+	parts.voiceBars = make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(21, 12),
+		Visible = false,
+	}, parts.bars)
+	parts.line = speechText(if small then 15 else 17, Enum.FontWeight.Regular)
+	parts.better = speechText(if small then 15 else 17, Enum.FontWeight.Bold)
+	parts.better.TextColor3 = colors.gold
+	local bubble = Kit.column(4, {
+		make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20) }, {
+			Kit.row(8, {
+				Kit.label("bold", 15, colors.muted, "Coach", {
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, 20),
+				}),
+				parts.voiceBars,
+			}),
+		}),
+		parts.line,
+		parts.better,
+	}, {
+		BackgroundColor3 = colors.ink,
+		BackgroundTransparency = 0,
+		Position = UDim2.fromOffset(owlSize + 8, 0),
+		Size = UDim2.new(1, -owlSize - 8, 0, 0),
+	})
+	Kit.corner(12).Parent = bubble
+	Kit.padding(if small then 10 else 12, 8).Parent = bubble
+
+	self.lesson = make("Frame", {
+		BackgroundColor3 = colors.panel,
+		BackgroundTransparency = if small then 0 else 1,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Visible = false,
+	}, { side, bubble })
+	if small then
+		Kit.corner(12).Parent = self.lesson
+		Kit.padding(8, 8).Parent = self.lesson
+	end
+end
+
+function HudLesson:renderLessonKeys()
+	local key = self.lessonParts.voiceKey
+	key.Text = if self.layout.compact then "Voice" elseif self.voice then "Voice on" else "Voice off"
+	key.BackgroundColor3 = if self.voice then colors.card else colors.ink
+	key.TextColor3 = if self.voice then colors.text else colors.muted
+end
+
+function HudLesson:showLessonBars(on)
+	local parts = self.lessonParts
+	parts.voiceBars.Visible = on
+	if on then
+		HudMotions.loop("lesson", 0.8, function(t)
+			for index, bar in ipairs(parts.bars) do
+				local height = 4 + 8 * math.abs(math.sin((t / 0.8 + index * 0.23) * math.pi * 2))
+				bar.Size = UDim2.fromOffset(3, height)
+			end
+		end)
+	else
+		HudMotions.stop("lesson")
+	end
+end
+
+function HudLesson:renderLesson(view)
+	local lesson = view.lesson
+	self.lesson.Visible = lesson ~= nil
+	if not lesson then
+		return
+	end
+	local parts = self.lessonParts
+	self:renderLessonKeys()
+	parts.languageKey.Text = Phrases.LABELS[lesson.language]
+	parts.line.Text = if lesson.topic then Phrases.LINES[lesson.language][lesson.topic][lesson.variant] else "…"
+	parts.better.Visible = lesson.better ~= ""
+	parts.better.Text = Phrases.BETTER[lesson.language] .. lesson.better
+	if lesson.topic then
+		self:teach(lesson)
+	end
+end
+
+function HudLesson:teach(lesson)
+	local heard = lesson.key .. ":" .. lesson.language
+	if heard == self.lessonHeard then
+		return
+	end
+	self.lessonHeard = heard
+	local again = heard == self.lessonSaid
+	self.lessonSaid = heard
+	local owl, rest = self.lessonParts.owl, Phrases.FACES[lesson.topic]
+	if again then
+		owl.set(rest)
+		return
+	end
+	owl.set("talking")
+	local seconds = if self.voice then self.handlers.teach(lesson.language, lesson.topic, lesson.variant) else nil
+	self:showLessonBars(seconds ~= nil)
+	local token = {}
+	self.lessonToken = token
+	task.delay(seconds or READING_SECONDS, function()
+		if self.lessonToken == token then
+			self.lessonToken = nil
+			owl.set(rest)
+			self:showLessonBars(false)
+		end
+	end)
+end
+
+function HudLesson:sayGoodbye(lesson)
+	self:showToast(Phrases.LINES[lesson.language][lesson.topic][lesson.variant])
+	if self.voice then
+		self.handlers.teach(lesson.language, lesson.topic, lesson.variant)
+	end
+end
+
+return HudLesson
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX35"><Properties><string name="Name">HudPuzzle</string><ProtectedString name="Source"><![CDATA[local Kit = require(script.Parent:WaitForChild("HudKit"))
 
 local HudPuzzle = {}
 
@@ -10799,7 +13633,7 @@ end
 
 return HudPuzzle
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX32"><Properties><string name="Name">HudReview</string><ProtectedString name="Source"><![CDATA[-- Вікно розбору партії: тренер-сова пояснює ходи, поруч позначки, оцінка позиції та список ходів.
+<Item class="ModuleScript" referent="RBX36"><Properties><string name="Name">HudReview</string><ProtectedString name="Source"><![CDATA[-- Вікно розбору партії: тренер-сова пояснює ходи, поруч позначки, оцінка позиції та список ходів.
 -- Дивитися можна самому або разом із суперником: один веде, другий дивиться, або кожен окремо.
 -- Методи з цього файлу стають методами Hud (див. початок Hud.lua).
 
@@ -11373,7 +14207,7 @@ end
 
 return HudReview
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX33"><Properties><string name="Name">HudTime</string><ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+<Item class="ModuleScript" referent="RBX37"><Properties><string name="Name">HudTime</string><ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Kit = require(script.Parent:WaitForChild("HudKit"))
@@ -11539,7 +14373,7 @@ end
 
 return HudTime
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX34"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
+<Item class="ModuleScript" referent="RBX38"><Properties><string name="Name">Motions</string><ProtectedString name="Source"><![CDATA[-- Рухи фігур. Тривалості, висоти й кути взято з макета «Анімації Traitor Chess» у Claude Design.
 --
 -- Поза — функція від секунд, що повертає CFrame фігури і, якщо треба, її масштаб.
 
@@ -11730,11 +14564,13 @@ end
 
 return Motions
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX35"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
+<Item class="ModuleScript" referent="RBX39"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Звуки гри. Номери завантажених у Roblox файлів стоять у Config.SOUNDS.
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
+local CoachVoice = require(ReplicatedStorage.Shared.CoachVoice)
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local Sounds = {}
@@ -11788,10 +14624,15 @@ end
 
 -- Голос тренера: одна репліка за раз, нова обриває попередню. name: nil — замовкнути.
 -- Повертає, скільки секунд звучатиме репліка, або nil, якщо голосу для неї немає.
+local lessons, lesson = {}, nil
 local coach -- один Sound на всі репліки, тож файл завантажується лише раз
 function Sounds.speak(name)
 	if coach then
 		coach:Stop()
+	end
+	if lesson then
+		lesson:Stop()
+		lesson = nil
 	end
 	local id, start, stop = Sounds.voice(name)
 	if not id then
@@ -11808,6 +14649,55 @@ function Sounds.speak(name)
 	coach.PlaybackRegion = NumberRange.new(start, stop)
 	coach.TimePosition = start
 	coach:Play()
+	return stop - start
+end
+
+function Sounds.lesson(language, topic, variant)
+	local topics = CoachVoice[language]
+	local region = topics and topics[topic] and topics[topic][variant]
+	local id = region and Config.COACH_VOICES[language][region[1]]
+	if not id or id == 0 then
+		return nil
+	end
+	return "rbxassetid://" .. id, region[2], region[3]
+end
+
+function Sounds.prepareLessons(language)
+	local fresh = {}
+	for _, id in ipairs(Config.COACH_VOICES[language]) do
+		local address = "rbxassetid://" .. id
+		if id ~= 0 and not lessons[address] then
+			local sound = Instance.new("Sound")
+			sound.Name = "CoachLesson"
+			sound.Volume = Config.COACH_VOICES.volume
+			sound.PlaybackRegionsEnabled = true
+			sound.SoundId = address
+			sound.Parent = SoundService
+			lessons[address] = sound
+			fresh[#fresh + 1] = sound
+		end
+	end
+	if #fresh > 0 then
+		pcall(ContentProvider.PreloadAsync, ContentProvider, fresh)
+	end
+end
+
+function Sounds.teach(language, topic, variant)
+	Sounds.speak(nil)
+	local address, start, stop = nil, 0, 0
+	if language then
+		address, start, stop = Sounds.lesson(language, topic, variant)
+	end
+	if not address then
+		return nil
+	end
+	if not lessons[address] then
+		task.spawn(Sounds.prepareLessons, language)
+	end
+	lesson = lessons[address]
+	lesson.PlaybackRegion = NumberRange.new(start, stop)
+	lesson.TimePosition = start
+	lesson:Play()
 	return stop - start
 end
 
